@@ -17,7 +17,7 @@
 ## Pornirea unei sesiuni
 
 1. Alege **UDC-ul**, **indicativul propriu** si **primul serial**. Completeaza sectiunea/locatorul propriu daca regulamentul le foloseste; prefixul WPX propriu se poate completa explicit.
-2. **Incepe sesiunea**. Definitia trebuie sa fie suportata si sa permita RTTY (Mode=RTTY sau BOTH).
+2. **Incepe sesiunea**. Definitia trebuie sa fie suportata si sa permita RTTY (Mode=RTTY sau BOTH; in N1MM, BOTH inseamna toate modurile, deci si RTTY).
 3. Completeaza **Schimb fix (fara serial)** cu schimbul real cerut de regulament: zona, an, nume/QTH etc. Biblioteca nu poate transforma automat un text ca "SeeRules" intr-un schimb real.
 
 ## Redeschiderea

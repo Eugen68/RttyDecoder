@@ -123,6 +123,81 @@ public class ContestTests
         return Task.CompletedTask;
     });
 
+    private static void UseDefinition(Workspace work, string name, string extra)
+    {
+        string path = Path.Combine(work.Files.DefinitionsFolder, name + ".udc");
+        File.WriteAllText(path, $"[Contest]\nName={name}\nCabrilloName={name}\nMode=RTTY\nNumMults=0\nCabrilloFormat=0\n{extra}");
+        work.Model.RefreshDefinitions(path);
+        work.Model.CreateSession();
+    }
+
+    [Fact]
+    public Task GrabFillsTheFieldsTheDefinitionAsksFor() => Sta(() =>
+    {
+        // nume + stat (ca la NAQP): cuvintele merg pe rand in Nume, apoi in Schimb, nu mereu in Schimb
+        using var work = new Workspace();
+        UseDefinition(work, "NAME-STATE", "DefaultContestExchange=EUGEN YO\nEntryWindowInfo=RCVText, 450, NameText, 500, Exchange1Text, 500\n"
+            + "QsoErrorString=NameText_Any_not_Empty, Exchange1Text_Any_not_Empty\n");
+        work.Model.SentExchange = "EUGEN YO";
+        work.Model.SelectCallsign("K1ABC");
+        work.Model.GrabWord("579");
+        Assert.Equal("579", work.Model.Entry.Report);      // orice RST 5x9, nu doar 599
+        work.Model.GrabWord("BOB");
+        Assert.Equal("BOB", work.Model.Entry.Name);
+        work.Model.GrabWord("MA");
+        Assert.Equal("MA", work.Model.Entry.Exchange);
+        Assert.Equal("BOB", work.Model.Entry.Name);
+        // formularul arata doar ce cere concursul
+        Assert.True(work.Model.ShowName && work.Model.ShowExchange && work.Model.ShowReport);
+        Assert.False(work.Model.ShowSerial || work.Model.ShowSection || work.Model.ShowGrid || work.Model.ShowMisc || work.Model.ShowWpx || work.Model.ShowComment);
+        work.Model.LogContact();
+        var qso = Assert.Single(work.Model.Contacts).Qso;
+        Assert.Equal("BOB", qso.Received.Name);
+        Assert.Equal("MA", qso.Received.Value);
+        Assert.Equal("579", qso.Received.Report);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task RequiredFieldMissingFromTheEntryWindowIsStillShown() => Sta(() =>
+    {
+        // locatorul e obligatoriu (QsoErrorString) chiar daca EntryWindowInfo nu il pune in fereastra
+        using var work = new Workspace();
+        UseDefinition(work, "GRID-TEST", "DefaultContestExchange=KN25\nEntryWindowInfo=RCVText, 450, Exchange1Text, 500\nQsoErrorString=GridSquareText_Grid\n");
+        Assert.True(work.Model.ShowGrid);
+        Assert.False(work.Model.ShowName);
+        work.Model.SelectCallsign("DL1ABC");
+        work.Model.GrabWord("JO62QM");                      // un locator merge in Locator
+        Assert.Equal("JO62QM", work.Model.Entry.Grid);
+        Assert.Equal("", work.Model.Entry.Exchange);
+        work.Model.GrabWord("DOK");
+        Assert.Equal("DOK", work.Model.Entry.Exchange);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task WithoutEntryWindowInfoEverythingIsShown() => Sta(() =>
+    {
+        using var work = new Workspace();
+        UseDefinition(work, "PLAIN", "DefaultContestExchange=001\n");
+        Assert.True(work.Model.ShowName && work.Model.ShowMisc && work.Model.ShowSection && work.Model.ShowGrid && work.Model.ShowComment);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task QsoTimeIsTheLoggingTimeNotTheReservation() => Sta(() =>
+    {
+        using var work = new Workspace();
+        work.Start();
+        work.Model.ReserveSerial();
+        var reserved = DateTimeOffset.UtcNow;
+        Thread.Sleep(1200);
+        work.Model.LogContact();
+        var qso = Assert.Single(work.Model.Contacts).Qso;
+        Assert.True(qso.Time > reserved.AddSeconds(1), $"{qso.Time:O} vs {reserved:O}");
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task OnlyGrabbableWordsAreHighlighted() => Sta(() =>
     {

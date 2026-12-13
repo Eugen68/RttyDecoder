@@ -77,7 +77,7 @@ public partial class ContestWindow : Window
     /// <summary>ESM: dupe raport cursorul trece la numarul/schimbul primit, dupa logare la indicativ.</summary>
     private void OnFocusRequested(string target)
     {
-        var box = target == "received" ? (Model.ReceivesSerial && string.IsNullOrEmpty(SerialBox.Text) ? SerialBox : ExchangeBox) : CallBox;
+        var box = target == "received" ? ReceivedBox() : CallBox;
         Dispatcher.BeginInvoke(() => { box.Focus(); box.SelectAll(); }, System.Windows.Threading.DispatcherPriority.Input);
     }
     private void OnClosing(object? sender, CancelEventArgs e)
@@ -208,4 +208,17 @@ public partial class ContestWindow : Window
         };
         if (command?.CanExecute(null) == true) { command.Execute(null); e.Handled = true; }
     }
+
+    /// <summary>Primul camp primit gol cerut de concurs (Nr. intai, daca sunt seriale).</summary>
+    private System.Windows.Controls.TextBox ReceivedBox() => Model.ReceivedFocus() switch
+    {
+        ContestViewModel.ReceivedField.Report => ReportBox,
+        ContestViewModel.ReceivedField.Serial => SerialBox,
+        ContestViewModel.ReceivedField.Name => NameBox,
+        ContestViewModel.ReceivedField.Misc => MiscBox,
+        ContestViewModel.ReceivedField.Section => SectionBox,
+        ContestViewModel.ReceivedField.Grid => GridBox,
+        ContestViewModel.ReceivedField.Comment => CommentBox,
+        _ => ExchangeBox,
+    };
 }

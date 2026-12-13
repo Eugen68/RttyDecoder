@@ -89,9 +89,9 @@
                     <StackPanel><TextBlock Text="Frecventa RF · kHz" /><TextBox Width="115" Text="{Binding Entry.FrequencyKhz, UpdateSourceTrigger=PropertyChanged}"
                         IsReadOnly="{Binding Entry.UseCat}" ToolTip="Frecventa RF a semnalului (Mark-ul pe RF, ca in lista statiilor), nu VFO-ul si nu tonul audio. In AFSK VFO-ul e cu ~1,5-2 kHz mai jos." /></StackPanel>
                     <CheckBox Content="CAT" IsChecked="{Binding Entry.UseCat}" VerticalAlignment="Center" Margin="0,15,12,0" ToolTip="Citeste frecventa statiei conectate; fara CAT, debifati si introduceti frecventa manual" />
-                    <StackPanel><TextBlock Text="RST primit" /><TextBox Width="65" Text="{Binding Entry.Report, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-                    <StackPanel><TextBlock Text="Nr. primit" /><TextBox x:Name="SerialBox" Width="75" Text="{Binding Entry.Serial, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-                    <StackPanel><TextBlock Text="Schimb primit" /><TextBox x:Name="ExchangeBox" Width="135" Text="{Binding Entry.Exchange, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                    <StackPanel Visibility="{Binding ShowReport, Converter={StaticResource Visible}}"><TextBlock Text="RST primit" /><TextBox x:Name="ReportBox" Width="65" Text="{Binding Entry.Report, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                    <StackPanel Visibility="{Binding ShowSerial, Converter={StaticResource Visible}}"><TextBlock Text="Nr. primit" /><TextBox x:Name="SerialBox" Width="75" Text="{Binding Entry.Serial, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                    <StackPanel Visibility="{Binding ShowExchange, Converter={StaticResource Visible}}"><TextBlock Text="Schimb primit" /><TextBox x:Name="ExchangeBox" Width="135" Text="{Binding Entry.Exchange, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                     <StackPanel><TextBlock Text="Ora UTC (gol = acum)" />
                         <Grid Width="160">
                             <TextBox x:Name="TimeBox" Text="{Binding Entry.TimeUtc, UpdateSourceTrigger=PropertyChanged}" ToolTip="yyyy-MM-dd HH:mm:ss. Gol = ora logarii (cea gri)." />
@@ -100,14 +100,14 @@
                         </Grid>
                     </StackPanel>
                 </WrapPanel>
-                <Expander Header="Schimb suplimentar (dupa definitia UDC)" IsExpanded="True">
+                <Expander Header="Schimb suplimentar (dupa definitia UDC)" IsExpanded="True" Visibility="{Binding ShowExtra, Converter={StaticResource Visible}}">
                     <WrapPanel Margin="0,5,0,0">
-                        <StackPanel><TextBlock Text="Nume" /><TextBox Width="100" Text="{Binding Entry.Name, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-                        <StackPanel><TextBlock Text="Diverse / Misc" /><TextBox Width="110" Text="{Binding Entry.Misc, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-                        <StackPanel><TextBlock Text="Sectiune" /><TextBox Width="85" Text="{Binding Entry.Section, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-                        <StackPanel><TextBlock Text="Locator" /><TextBox Width="90" Text="{Binding Entry.Grid, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-                        <StackPanel><TextBlock Text="Prefix WPX" /><TextBox Width="85" Text="{Binding Entry.Wpx, UpdateSourceTrigger=PropertyChanged}" ToolTip="Pentru indicative portabile introduceti explicit prefixul WPX; indicativul simplu se poate completa automat la selectare" /></StackPanel>
-                        <StackPanel><TextBlock Text="Comentariu" /><TextBox Width="260" Text="{Binding Entry.Comment, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                        <StackPanel Visibility="{Binding ShowName, Converter={StaticResource Visible}}"><TextBlock Text="Nume" /><TextBox x:Name="NameBox" Width="100" Text="{Binding Entry.Name, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                        <StackPanel Visibility="{Binding ShowMisc, Converter={StaticResource Visible}}"><TextBlock Text="Diverse / Misc" /><TextBox x:Name="MiscBox" Width="110" Text="{Binding Entry.Misc, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                        <StackPanel Visibility="{Binding ShowSection, Converter={StaticResource Visible}}"><TextBlock Text="Sectiune" /><TextBox x:Name="SectionBox" Width="85" Text="{Binding Entry.Section, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                        <StackPanel Visibility="{Binding ShowGrid, Converter={StaticResource Visible}}"><TextBlock Text="Locator" /><TextBox x:Name="GridBox" Width="90" Text="{Binding Entry.Grid, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                        <StackPanel Visibility="{Binding ShowWpx, Converter={StaticResource Visible}}"><TextBlock Text="Prefix WPX" /><TextBox Width="85" Text="{Binding Entry.Wpx, UpdateSourceTrigger=PropertyChanged}" ToolTip="Pentru indicative portabile introduceti explicit prefixul WPX; indicativul simplu se poate completa automat la selectare" /></StackPanel>
+                        <StackPanel Visibility="{Binding ShowComment, Converter={StaticResource Visible}}"><TextBlock Text="Comentariu" /><TextBox x:Name="CommentBox" Width="260" Text="{Binding Entry.Comment, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                     </WrapPanel>
                 </Expander>
                 <WrapPanel Visibility="{Binding HasHistorySuggestion, Converter={StaticResource Visible}}" Margin="0,2,0,0">

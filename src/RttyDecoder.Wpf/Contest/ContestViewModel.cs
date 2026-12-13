@@ -8,7 +8,7 @@ using HamContest.Udc;
 
 namespace RttyDecoder.Wpf.Contest;
 
-public sealed class ContestViewModel : ObservableObject
+public sealed partial class ContestViewModel : ObservableObject
 {
     private readonly ContestFiles _files;
     private readonly ContestStationResolver _resolver;
@@ -308,7 +308,8 @@ public sealed class ContestViewModel : ObservableObject
         var rules = (UdcContestRules)_session!.Rules;
         string call = Entry.Callsign.Trim().ToUpperInvariant();
         if (_pending != null && call != _pending.Callsign) throw new InvalidOperationException("Indicativul difera de QSO-ul rezervat.");
-        DateTimeOffset time = _pending?.Time ?? DateTimeOffset.UtcNow;
+        // ora QSO-ului = ora logarii (ca in N1MM), nu momentul in care s-a fixat serialul
+        DateTimeOffset time = DateTimeOffset.UtcNow;
         if (Entry.TimeUtc.Length != 0)
         {
             if (!DateTimeOffset.TryParseExact(Entry.TimeUtc, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out time))
@@ -573,8 +574,9 @@ public sealed class ContestViewModel : ObservableObject
     };
 
     /// <summary>
-    /// Click pe un cuvant din terminal (nu indicativ): "599"/"5NN" = RST primit; un numar = Nr. primit
-    /// daca concursul are seriale si campul e gol, altfel schimbul primit; un cuvant = schimbul primit.
+    /// Click pe un cuvant din terminal (nu indicativ): un RST 5x9 / 5NN = RST primit; un numar = Nr. primit
+    /// daca concursul are seriale si campul e gol; altfel primul camp gol cerut de definitia UDC (vezi
+    /// <see cref="GrabTarget"/>).
     /// Cuvintele uzuale (DE, TU, K, CQ...) sunt ignorate.
     /// </summary>
     public void GrabWord(string word)
@@ -583,13 +585,16 @@ public sealed class ContestViewModel : ObservableObject
         if (IsEditing) { Status = "Terminati corectia inainte de a prelua din text."; return; }
         string w = GrabText(word);
         if (w.Length == 0 || CommonWords.Contains(w)) return;
-        if (w is "599" or "5NN") { Entry.Report = "599"; Status = "Preluat din text: RST 599"; return; }
+        if (IsReport(w)) { Entry.Report = w == "5NN" ? "599" : w; Status = "Preluat din text: RST " + Entry.Report; return; }
         if (w.All(char.IsDigit) && _session.Rules.UsesSerialNumbers && Entry.Serial.Trim().Length == 0)
         {
             Entry.Serial = w; Status = "Preluat din text: Nr. " + w;
             return;
         }
-        Entry.Exchange = w; Status = "Preluat din text: schimb " + w;
+        var target = GrabTarget(w);
+        SetValue(target, w);
+        NotifyFields();
+        Status = $"Preluat din text: {Label(target)} {w}";
     }
 
     private static string GrabText(string word) => word.Trim().Trim('/').ToUpperInvariant();
@@ -619,7 +624,9 @@ public sealed class ContestViewModel : ObservableObject
     /// <summary>Concursul cere un numar de la corespondent (pentru focus).</summary>
     public bool ReceivesSerial => _session?.Rules.UsesSerialNumbers == true;
 
-    private bool HasReceived => Entry.Serial.Trim().Length != 0 || Entry.Exchange.Trim().Length != 0;
+    // schimbul primit: Nr. sau oricare camp cerut de concurs (nume, sectiune, locator...), nu doar "Schimb primit"
+    private bool HasReceived => Entry.Serial.Trim().Length != 0 || Entry.Exchange.Trim().Length != 0
+        || (_fields ?? Array.Empty<ReceivedField>()).Any(f => f is not (ReceivedField.Report or ReceivedField.Comment) && Value(f).Trim().Length != 0);
 
     /// <summary>
     /// Enter in formular. Cu ESM:
@@ -687,6 +694,7 @@ public sealed class ContestViewModel : ObservableObject
     private void NotifyState()
     {
         foreach (string property in new[] { nameof(HasSession), nameof(IsSetup), nameof(IsReserved), nameof(CanChangeCall), nameof(CanChangeSent), nameof(IsEditing), nameof(LogButtonText), nameof(SessionTitle), nameof(SerialText), nameof(SentReport), nameof(SentExchange) }) OnPropertyChanged(property);
+        UpdateFields();
         CommandManager.InvalidateRequerySuggested();
     }
     public string ExportCabrillo()
