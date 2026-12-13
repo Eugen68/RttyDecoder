@@ -63,12 +63,12 @@ public sealed class RttyVerifier
 
     public void Push(ReadOnlySpan<float> audio)
     {
+        Span<float> p = stackalloc float[Freqs.Length];
         foreach (float x in audio)
         {
             _buf[_fill++] = x;
             if (_fill < Block) continue;
             _fill = 0;
-            Span<float> p = stackalloc float[Freqs.Length];
             for (int f = 0; f < Freqs.Length; f++)
             {
                 float re = 0, im = 0;
