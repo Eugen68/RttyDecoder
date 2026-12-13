@@ -66,4 +66,4 @@ Serverul porneste si se opreste odata cu skimmer-ul.
 
 ## Procesorul
 
-Fiecare statie decodata foloseste DeepRTTY (acelasi model ca decodorul, o singura copie in memorie). **Decodoare** limiteaza cate statii se decodeaza simultan (cele mai puternice); **Prag dB** cat de mult peste zgomot trebuie sa fie un semnal ca sa fie gasit. Daca procesorul nu tine pasul, bara de jos arata intarzierea si blocurile pierdute.
+Fiecare statie decodata foloseste DeepRTTY (acelasi model ca decodorul, o singura copie in memorie). **Decodoare** limiteaza cate statii se decodeaza simultan (cele mai puternice); **Prag dB** cat de mult peste zgomot trebuie sa fie un semnal ca sa fie gasit. Daca procesorul nu tine pasul (intarziere peste 1,5 s), skimmer-ul renunta singur la decodarea celor mai slabe statii, ca celelalte sa ramana corecte; bara de jos arata "max N: procesorul nu tine pasul". Cand procesorul isi revine, statiile se adauga inapoi treptat. IQ-ul se arunca doar daca intarzierea trece totusi de 5 s ("s IQ pierdut").

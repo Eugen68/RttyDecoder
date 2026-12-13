@@ -545,10 +545,11 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     {
         if (_skimmer is not { } k) return;
         string lag = k.PendingSeconds >= 1 ? $", intarziere {k.PendingSeconds:0.0} s" : "";
-        string lost = k.Overruns > 0 ? $", {k.Overruns} blocuri pierdute (procesor prea incet)" : "";
+        string lost = k.Overruns > 0 ? $", {k.Overruns * 20 / 1000.0:0.0} s IQ pierdut (procesor prea incet)" : "";
+        string limited = k.LoadLimited ? $" (max {k.DecoderLimit}: procesorul nu tine pasul)" : "";
         string spots = _spots is { } sp ? $", spoturi {sp.SpotCount} la {sp.ClientCount} logger(e)" : "";
         string pending = k.PendingCount > 0 ? $" (+{k.PendingCount} in verificare)" : "";
-        Status = $"{Rows.Count} statii RTTY{pending}, {k.DecoderCount} decodate{spots}{lag}{lost}";
+        Status = $"{Rows.Count} statii RTTY{pending}, {k.DecoderCount} decodate{limited}{spots}{lag}{lost}";
     }
 
     private void ClearRows()

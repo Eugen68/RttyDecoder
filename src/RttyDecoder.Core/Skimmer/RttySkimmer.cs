@@ -94,6 +94,7 @@ public sealed class RttySkimmer : IDisposable
         if (sampleRate % ChannelMixer.OutRate != 0) throw new ArgumentException("Rata IQ trebuie sa fie multiplu de 3200 Hz.", nameof(sampleRate));
         SampleRate = sampleRate;
         _inference = inference;
+        _pending = new float[2 * (sampleRate / 50)];
         int n = 256;
         while (n * 2 <= sampleRate / 12.0 * 1.41) n *= 2;   // linii de ~12 Hz
         _fft = new ComplexFft(n);
@@ -242,9 +243,35 @@ public sealed class RttySkimmer : IDisposable
     public void Feed(float[] iq, int pairs, long centerHz)
     {
         if (_disposed || pairs <= 0) return;
+        // SDRplay cu decimare livreaza blocuri de cateva zeci de esantioane; fiecare bloc trece prin toate
+        // statiile, deci blocurile mici se aduna in bucati de ~20 ms (altfel costul fix pe bloc depaseste timpul real)
+        if (_pendingFill > 0 && centerHz != _pendingCenter) FlushPending();
+        _pendingCenter = centerHz;
+        int at = 0;
+        while (at < pairs)
+        {
+            int n = Math.Min(pairs - at, ChunkPairs - _pendingFill);
+            Array.Copy(iq, 2 * at, _pending, 2 * _pendingFill, 2 * n);
+            _pendingFill += n;
+            at += n;
+            if (_pendingFill == ChunkPairs) FlushPending();
+        }
+    }
+
+    private int ChunkPairs => _pending.Length / 2;
+    private float[] _pending = Array.Empty<float>();
+    private int _pendingFill;
+    private long _pendingCenter;
+
+    private void FlushPending()
+    {
+        int pairs = _pendingFill;
+        _pendingFill = 0;
+        if (pairs == 0) return;
         if (PendingSeconds > MaxQueueSeconds) { Overruns++; return; }
         var copy = new float[2 * pairs];
-        Array.Copy(iq, copy, 2 * pairs);
+        Array.Copy(_pending, copy, 2 * pairs);
+        long centerHz = _pendingCenter;
         Interlocked.Add(ref _queuedPairs, pairs);
         _queue.Add((copy, centerHz));
         if (_worker == null)
@@ -268,6 +295,7 @@ public sealed class RttySkimmer : IDisposable
             try { SetCenter(center); Process(block, pairs); }
             catch (Exception) { /* un bloc stricat nu opreste skimmer-ul */ }
             Interlocked.Add(ref _queuedPairs, -pairs);
+            try { AdaptLoad(); } catch (Exception) { }
         }
     }
 
@@ -601,12 +629,13 @@ public sealed class RttySkimmer : IDisposable
     {
         // canalul (si verificarea RTTY) pentru fiecare statie cu loc; DeepRTTY doar daca exista model.
         // Intai statiile confirmate, apoi cele mai puternice.
+        int max = DecoderLimit;
         int have = _stations.Count(s => s.Mixer != null);
-        if (have < MaxDecoders)
+        if (have < max)
         {
             foreach (var s in _stations.Where(s => s.Mixer == null).OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level))
             {
-                if (have >= MaxDecoders) break;
+                if (have >= max) break;
                 s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz);
                 if (_inference != null) s.Deep = new DeepRttyStream(_inference, DeepHop);
                 s.NeedsHistory = true;
@@ -614,5 +643,53 @@ public sealed class RttySkimmer : IDisposable
             }
         }
         _decoding = _stations.Where(s => s.Mixer != null).ToArray();
+    }
+
+    // ------------------------------------------------------------------
+    // Procesor prea incet: mai putine decodoare in loc de IQ aruncat (IQ aruncat strica decodarea tuturor)
+    // ------------------------------------------------------------------
+
+    private int _loadLimit = int.MaxValue;
+    private long _lastShed, _calmSince;
+
+    /// <summary>Cate statii se decodeaza acum: <see cref="MaxDecoders"/>, mai putine daca procesorul nu tine pasul.</summary>
+    public int DecoderLimit => Math.Max(1, Math.Min(MaxDecoders, _loadLimit));
+
+    /// <summary>Numarul de decodoare a fost redus ca procesorul sa tina pasul.</summary>
+    public bool LoadLimited => _loadLimit < MaxDecoders;
+
+    /// <summary>Intarzierea peste care se renunta la decodoarele celor mai slabe statii (secunde).</summary>
+    public double ShedSeconds { get; set; } = 1.5;
+
+    private void AdaptLoad()
+    {
+        long now = Environment.TickCount64;
+        double lag = PendingSeconds;
+        if (lag > ShedSeconds)
+        {
+            _calmSince = 0;
+            if (now - _lastShed < 2000) return;
+            _lastShed = now;
+            lock (_lock)
+            {
+                int active = _decoding.Length;
+                if (active <= 2) return;
+                _loadLimit = Math.Max(2, active * 3 / 4);
+                // pastreaza statiile confirmate si cele mai puternice
+                var keep = _decoding.OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level).Take(_loadLimit).ToHashSet();
+                foreach (var s in _decoding) if (!keep.Contains(s)) { s.Mixer = null; s.Deep = null; }
+                _decoding = _stations.Where(s => s.Mixer != null).ToArray();
+            }
+        }
+        else if (_loadLimit < MaxDecoders && lag < 0.3)
+        {
+            if (_calmSince == 0) _calmSince = now;
+            else if (now - _calmSince > 20_000)
+            {
+                // a tinut pasul 20 s: inca doua statii
+                _calmSince = now;
+                lock (_lock) { _loadLimit = _decoding.Length + 2 >= MaxDecoders ? int.MaxValue : _decoding.Length + 2; AssignDecoders(); }
+            }
+        }
     }
 }

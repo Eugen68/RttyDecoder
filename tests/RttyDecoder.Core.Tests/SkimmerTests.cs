@@ -273,6 +273,28 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         Assert.InRange(st.MarkHz, moved + 7_100 + 85 - 15, moved + 7_100 + 85 + 15);
     }
 
+    [Fact]
+    public void BlocuriMiciDeLaReceptorSeAduna()
+    {
+        // SDRplay cu decimare: cateva zeci de esantioane pe apel. Se aduna in bucati de 20 ms, altfel fiecare
+        // bloc trece prin toate statiile si procesarea ramane in urma timpului real.
+        using var sk = new RttySkimmer(Rate, null) { MaxQueueSeconds = 60 };
+        sk.SetCenter(Center);
+        var iq = Generate(5, new[] { new Station(-7_100, "CQ CQ DE W1AW W1AW CQ CQ DE W1AW W1AW K", 0.05) }, 0.01, 11);
+        var block = new float[64];
+        for (int p = 0; p + 32 <= iq.Length / 2; p += 32)
+        {
+            Array.Copy(iq, 2 * p, block, 0, 64);
+            sk.Feed(block, 32, Center);
+        }
+        for (int wait = 0; wait < 600 && sk.PendingSeconds > 0; wait++) Thread.Sleep(50);
+        Thread.Sleep(200);
+        Assert.Equal(0, sk.Overruns);
+        var st = Assert.Single(sk.Stations);
+        Assert.InRange(st.MarkHz, Center - 7_100 + 85 - 15, Center - 7_100 + 85 + 15);
+        Assert.Equal(sk.MaxDecoders, sk.DecoderLimit);
+    }
+
     [Theory]
     [InlineData(48_000)]
     [InlineData(96_000)]
