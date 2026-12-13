@@ -31,7 +31,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            string? cache = _smoke != null || _contestSmoke != null ? null : CallsignCache;
+            string? cache = IsSmoke ? null : CallsignCache;
             var data = await Task.Run(() => ReferenceData.Load(cache));
             _vm.UseReferenceData(data);
             if (cache != null) await ReferenceData.UpdateAsync(cache);
@@ -50,9 +50,11 @@ public partial class MainWindow : Window
         var args = Environment.GetCommandLineArgs();
         int contestSmoke = Array.IndexOf(args, "--contest-smoke");
         if (contestSmoke >= 0 && contestSmoke + 1 < args.Length) _contestSmoke = args[contestSmoke + 1];
+        int skimmerSmoke = Array.IndexOf(args, "--skimmer-smoke");
+        if (skimmerSmoke >= 0 && skimmerSmoke + 1 < args.Length) _skimmerSmoke = args[skimmerSmoke + 1];
         int i = Array.IndexOf(args, "--smoke");
         if (i >= 0 && i + 2 < args.Length) _smoke = args[(i + 1)..];
-        _settings = _smoke != null || _contestSmoke != null ? new AppSettings() : AppSettings.Load();
+        _settings = IsSmoke ? new AppSettings() : AppSettings.Load();
         _vm = new RttyDecoderViewModel();
         if (_settings.Rtty != null) _vm.ImportSettings(_settings.Rtty);
         _vm.SelectDevice(_settings.DeviceId);
@@ -81,7 +83,7 @@ public partial class MainWindow : Window
         InitializeContest();
         InitializeSkimmer();
         _callsignData = LoadCallsignDataAsync();
-        if (_smoke == null && _contestSmoke == null) Loaded += async (_, _) => await ConnectRigAsync();
+        if (!IsSmoke) Loaded += async (_, _) => await ConnectRigAsync();
 
         if (_settings.Width > 0 && _settings.Height > 0)
         {
@@ -101,6 +103,7 @@ public partial class MainWindow : Window
         if (_settings.Maximized) WindowState = WindowState.Maximized;
         if (_smoke != null) Loaded += async (_, _) => await RunSmokeTest(_smoke);
         if (_contestSmoke != null) Loaded += async (_, _) => await RunContestSmoke(_contestSmoke);
+        if (_skimmerSmoke != null) Loaded += async (_, _) => await RunSkimmerSmoke(_skimmerSmoke);
     }
 
     /// <summary>
@@ -356,7 +359,7 @@ public partial class MainWindow : Window
             return;
         }
         CloseSkimmer();
-        if (_smoke != null || _contestSmoke != null)
+        if (IsSmoke)
         {
             _vm.Dispose();
             base.OnClosing(e);

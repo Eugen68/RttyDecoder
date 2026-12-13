@@ -97,6 +97,25 @@ jobs:
           path: contest-artifacts
           if-no-files-found: ignore
 
+      # Skimmer-ul in aplicatia reala: WAV IQ sintetic cu 5 statii, gasite si decodate cu DeepRTTY.
+      - name: Test de fum Skimmer (WAV IQ, 5 statii, DeepRTTY)
+        shell: pwsh
+        run: |
+          $p = Start-Process publish\RttyDecoder.exe -ArgumentList '--skimmer-smoke', 'skimmer-artifacts' -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'Skimmer: timeout' }
+          Get-Content skimmer-artifacts\result.txt
+          if ($p.ExitCode -ne 0) { throw "Skimmer: exit $($p.ExitCode)" }
+          if ((Get-Content skimmer-artifacts\result.txt -Raw) -notmatch '^PASS:') { throw 'Skimmer smoke failed' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RttyDecoder-Skimmer-previews
+          path: |
+            skimmer-artifacts/*.png
+            skimmer-artifacts/*.txt
+          if-no-files-found: ignore
+
       - name: Arhiva Windows
         shell: pwsh
         run: Compress-Archive -Path publish\* -DestinationPath RttyDecoder-win-x64.zip

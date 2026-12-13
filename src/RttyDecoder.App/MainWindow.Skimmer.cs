@@ -1,5 +1,11 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using HamSdr;
+using RttyDecoder.Core.Baudot;
 using RttyDecoder.Wpf;
 using RttyDecoder.Wpf.Skimmer;
 
@@ -13,6 +19,10 @@ public partial class MainWindow
 {
     private SkimmerViewModel? _skimmerModel;
     private SkimmerWindow? _skimmerWindow;
+    private readonly string? _skimmerSmoke;
+
+    /// <summary>Test de fum pentru CI: setari curate, fara statie, nimic salvat.</summary>
+    private bool IsSmoke => _smoke != null || _contestSmoke != null || _skimmerSmoke != null;
 
     private void InitializeSkimmer()
     {
@@ -47,7 +57,7 @@ public partial class MainWindow
                 _settings.SkimmerWindow = PlacementOf(window) ?? _settings.SkimmerWindow;
                 // fereastra inchisa = receptorul eliberat (alt program il poate folosi)
                 _skimmerModel?.Stop();
-                _settings.Save();
+                if (!IsSmoke) _settings.Save();
             };
             window.Closed += (_, _) => _skimmerWindow = null;
             _skimmerWindow = window;
@@ -87,5 +97,108 @@ public partial class MainWindow
             Left = r.Left, Top = r.Top, Width = r.Width, Height = r.Height,
             Maximized = window.WindowState == WindowState.Maximized,
         };
+    }
+
+    // ------------------------------------------------------------------
+    // Test de fum: RttyDecoder.exe --skimmer-smoke folder
+    // ------------------------------------------------------------------
+
+    /// <summary>Statiile din WAV-ul IQ al testului: centrul perechii fata de centrul IQ, textul, amplitudinea.</summary>
+    private static readonly (double OffsetHz, string Call, double Amplitude)[] SmokeStations =
+    [
+        (-17_400, "W1AW", 0.05), (-6_215, "DL1ABC", 0.02), (2_885, "YO9VA", 0.04), (9_915, "OH2BH", 0.01), (15_000, "K1TTT", 0.03),
+    ];
+
+    private async Task RunSkimmerSmoke(string directory)
+    {
+        int code = 0;
+        directory = Path.GetFullPath(directory);
+        Directory.CreateDirectory(directory);
+        try
+        {
+            await _callsignData;
+            const int rate = 48_000;
+            const long center = 14_080_000;
+            string wav = Path.Combine(directory, "skimmer-iq.wav");
+            var iq = SmokeIq(rate, 24, out int pairs);
+            WavIqReader.Write(wav, iq, pairs, rate);
+            _vm.MyCall = "YO3ZZZ";
+            _settings.Skimmer = new SkimmerSettings { Source = SkimmerSourceKind.Wav, WavPath = wav, CenterHz = center };
+            ShowSkimmerWindow();
+            var window = _skimmerWindow ?? throw new InvalidOperationException("Skimmer window did not open.");
+            var model = _skimmerModel!;
+            if (window.Owner != null) throw new InvalidOperationException("Skimmer must not be above the decoder by default.");
+            await model.StartAsync();
+            if (!model.IsRunning) throw new InvalidOperationException("Skimmer did not start: " + model.Message);
+            var expected = SmokeStations.Select(s => s.Call).ToHashSet();
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (DateTime.UtcNow < deadline && model.Rows.Count(r => expected.Contains(r.Call)) < SmokeStations.Length)
+                await Task.Delay(500);
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+            var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(window);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var output = File.Create(Path.Combine(directory, "skimmer-window.png"))) encoder.Save(output);
+            string rows = string.Join(Environment.NewLine, model.Rows.Select(r =>
+                $"{r.FrequencyText} {r.Call,-8} cq={r.IsCq} snr={r.SnrDb:0} known={r.IsConfirmed} {r.Country} | {r.Text}"));
+            int found = model.Rows.Count(r => expected.Contains(r.Call));
+            // fiecare statie la +-15 Hz de Mark-ul ei
+            foreach (var (offset, call, _) in SmokeStations)
+            {
+                var row = model.Rows.FirstOrDefault(r => r.Call == call);
+                if (row != null && Math.Abs(row.MarkHz - (center + offset + 85)) > 15) throw new InvalidOperationException($"{call}: Mark {row.MarkHz}");
+            }
+            if (model.Rows.Count != SmokeStations.Length) throw new InvalidOperationException($"{model.Rows.Count} rows:{Environment.NewLine}{rows}");
+            if (found < SmokeStations.Length - 1) throw new InvalidOperationException($"only {found} calls:{Environment.NewLine}{rows}");
+            window.Close();
+            if (_skimmerModel is { IsRunning: true }) throw new InvalidOperationException("Closing the window must release the receiver.");
+            File.WriteAllText(Path.Combine(directory, "result.txt"),
+                $"PASS: {found}/{SmokeStations.Length} calls, separate window, receiver released on close.{Environment.NewLine}{rows}");
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(directory, "result.txt"), error.ToString()); code = 1; }
+        Application.Current.Shutdown(code);
+    }
+
+    /// <summary>IQ cu statiile de test: CQ-uri si un QSO, 45,45 Bd, shift 170, Mark sus pe RF, zgomot gaussian.</summary>
+    private static float[] SmokeIq(int rate, double seconds, out int pairs)
+    {
+        pairs = (int)(rate * seconds);
+        var iq = new double[2 * pairs];
+        foreach (var (offset, call, amplitude) in SmokeStations)
+        {
+            string text = call == "YO9VA"
+                ? "W1AW DE YO9VA YO9VA UR 599 599 NAME EUGEN EUGEN QTH ROMANIA W1AW DE YO9VA K "
+                : $"CQ CQ CQ DE {call} {call} {call} K   CQ CQ CQ DE {call} {call} {call} K ";
+            var bits = new List<bool>();
+            for (int i = 0; i < 30; i++) bits.Add(true);
+            var codec = new BaudotCodec();
+            void Char(int c)
+            {
+                bits.Add(false); bits.Add(false);
+                for (int b = 0; b < 5; b++) { bool m = ((c >> b) & 1) == 1; bits.Add(m); bits.Add(m); }
+                bits.Add(true); bits.Add(true); bits.Add(true);
+            }
+            for (int i = 0; i < 4; i++) Char(BaudotCodec.Ltrs);
+            while (bits.Count < seconds * 45.45 * 2 + 40)
+                foreach (char ch in text) foreach (int c in codec.Encode(ch)) Char(c);
+            double halfBit = rate / 45.45 / 2, phase = 0;
+            for (int i = 0; i < pairs; i++)
+            {
+                bool mark = bits[Math.Min(bits.Count - 1, (int)(i / halfBit))];
+                phase += 2 * Math.PI * (offset + (mark ? 85 : -85)) / rate;
+                iq[2 * i] += amplitude * Math.Cos(phase);
+                iq[2 * i + 1] += amplitude * Math.Sin(phase);
+            }
+        }
+        var rnd = new Random(12345);
+        var result = new float[2 * pairs];
+        for (int i = 0; i < 2 * pairs; i++)
+        {
+            double u1 = 1 - rnd.NextDouble(), u2 = rnd.NextDouble();
+            result[i] = (float)(iq[i] + 0.01 * Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2));
+        }
+        return result;
     }
 }
