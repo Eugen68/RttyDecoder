@@ -166,6 +166,33 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
     }
 
     [Fact]
+    public void BenzileLateraleAleUneiStatiiPuterniceNuSuntStatii()
+    {
+        // statie locala foarte puternica (~65 dB peste zgomot): ritmul de 45,45 Bd face "perechi" la 170 Hz
+        // la +-340, 520, 700 Hz, cu 45-55 dB mai jos
+        var sk = new RttySkimmer(Rate, null);
+        sk.SetCenter(Center);
+        const string text = "CQ TEST YO9VA YO9VA RYRYRYRYRY CQ TEST YO9VA YO9VA RYRYRYRYRY ";
+        Run(sk, Generate(8, new[] { new Station(3_000, text + text, 0.3), new Station(-9_000, text + text, 0.1) }, 0.0003, 9));
+        var marks = sk.Stations.Select(st => st.MarkHz - Center - 85).OrderBy(x => x).ToArray();
+        Assert.Equal(2, marks.Length);
+        Assert.InRange(marks[0], -9_005, -8_995);
+        Assert.InRange(marks[1], 2_995, 3_005);
+    }
+
+    [Fact]
+    public void StatieSlabaLangaUnaTareRamane()
+    {
+        // 30 dB mai slaba, la 600 Hz de una foarte tare: e o statie (benzile laterale sunt cu ~47 dB mai jos acolo)
+        var sk = new RttySkimmer(Rate, null);
+        sk.SetCenter(Center);
+        Run(sk, Generate(6, new[] { new Station(3_000, "CQ CQ DE W1AW W1AW K", 0.3), new Station(3_600, "CQ CQ DE K1ABC K1ABC K", 0.3 / 31.6) }, 0.0003, 10));
+        Assert.Equal(2, sk.Stations.Count);
+        Assert.Contains(sk.Stations, st => Math.Abs(st.MarkHz - Center - 85 - 3_600) <= 5);
+        Assert.True(RttySkimmer.SkirtDb(600) > 40);
+    }
+
+    [Fact]
     public void CentrulVineCuBlocurileIq()
     {
         // receptorul mutat dupa VFO: blocurile deja in coada au centrul vechi, cele noi pe cel nou -

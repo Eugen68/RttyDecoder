@@ -458,7 +458,7 @@ public sealed class RttySkimmer : IDisposable
         pairs.Sort((x, y) => y.Snr.CompareTo(x.Snr));
         var kept = new List<(double Center, double Snr, double Level)>();
         foreach (var p in pairs)
-            if (kept.All(k => Math.Abs(k.Center - p.Center) >= MinSpacingHz)) kept.Add(p);
+            if (kept.All(k => Math.Abs(k.Center - p.Center) >= MinSpacingHz && !InSkirt(k, p))) kept.Add(p);
         pairs = kept;
 
         var added = new List<SkimmerStation>();
@@ -522,6 +522,24 @@ public sealed class RttySkimmer : IDisposable
         foreach (var s in removed) { s.Deep = null; s.Mixer = null; try { StationRemoved?.Invoke(s); } catch { } }
         foreach (var s in added) try { StationAdded?.Invoke(s); } catch { }
     }
+
+    /// <summary>
+    /// Benzile laterale ale manipularii unei statii foarte puternice (din ritmul de 45,45 Bd) fac si ele "perechi"
+    /// la 170 Hz, mai slabe cu ~45 dB la 340 Hz si tot mai slabe cu departarea (masurat: ~35 dB pe decada). O
+    /// pereche mai slaba decat <see cref="SkirtDb"/> fata de una mai tare de langa ea e o banda laterala, nu o statie.
+    /// </summary>
+    private static bool InSkirt((double Center, double Snr, double Level) strong, (double Center, double Snr, double Level) p)
+    {
+        double d = Math.Abs(strong.Center - p.Center);
+        if (d > SkirtMaxHz || strong.Level <= p.Level) return false;
+        return 10 * Math.Log10(strong.Level / Math.Max(p.Level, 1e-30)) > SkirtDb(d);
+    }
+
+    /// <summary>Cat de jos sunt benzile laterale ale unei statii la <paramref name="distanceHz"/> de ea (dB), cu rezerva.</summary>
+    public static double SkirtDb(double distanceHz) => 38 + 35 * Math.Log10(Math.Max(distanceHz, MinSpacingHz) / 340);
+
+    /// <summary>Mai departe de atat benzile laterale sunt sub ~60 dB: orice pereche e o statie.</summary>
+    public const double SkirtMaxHz = 1500;
 
     /// <summary>Frecventa RF a Mark-ului si mixerul pe centrul nou (sub lacat).</summary>
     private void Place(SkimmerStation st)
