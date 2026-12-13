@@ -1,0 +1,153 @@
+<Window x:Class="RttyDecoder.Wpf.Skimmer.SkimmerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sk="clr-namespace:RttyDecoder.Wpf.Skimmer"
+        Title="Skimmer RTTY · RTTY Decoder" Width="1180" Height="720" MinWidth="760" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="True"
+        Background="{DynamicResource Rtty.Background}" Foreground="{DynamicResource Rtty.Foreground}" FontFamily="Segoe UI" FontSize="12">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/RttyDecoder.Wpf;component/Theme.xaml" /></ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="Visible" />
+            <Style TargetType="TextBox" BasedOn="{StaticResource Rtty.Input}"><Setter Property="Margin" Value="2,0,8,0" /></Style>
+            <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E6E6E6" /><Setter Property="Margin" Value="4,0,10,0" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+            <Style TargetType="TextBlock" x:Key="Lbl"><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Foreground" Value="#9A9A9A" /><Setter Property="Margin" Value="0,0,4,0" /></Style>
+            <Style TargetType="Button" BasedOn="{StaticResource Rtty.ButtonBase}"><Setter Property="Margin" Value="2,0" /><Setter Property="MinWidth" Value="26" /></Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <DockPanel>
+        <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_Sursa">
+                <MenuItem Header="_SDRplay (RSP)" IsCheckable="True" x:Name="SourceRspItem" Click="OnSourceRsp" />
+                <MenuItem Header="Fisier _WAV IQ..." IsCheckable="True" x:Name="SourceWavItem" Click="OnSourceWav" />
+                <Separator />
+                <MenuItem Header="_Goleste lista" Command="{Binding ClearCommand}" />
+            </MenuItem>
+            <MenuItem x:Name="KeepAboveItem" Header="_Deasupra decodorului" IsCheckable="True"
+                      Checked="OnKeepAboveChanged" Unchecked="OnKeepAboveChanged"
+                      ToolTip="Bifat: skimmer-ul ramane deasupra decodorului. Debifat: ferestrele se pot suprapune liber." />
+            <MenuItem Header="_Ajutor">
+                <MenuItem Header="_Ajutor" Click="OnHelp" />
+            </MenuItem>
+        </Menu>
+
+        <!-- receptorul -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Rtty.Panel}" BorderBrush="{DynamicResource Rtty.Border}" BorderThickness="0,0,0,1" Padding="8,6">
+            <WrapPanel>
+                <Button Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" Style="{StaticResource Rtty.PrimaryButton}" MinWidth="90" Margin="0,0,10,0" />
+                <StackPanel Orientation="Horizontal" Visibility="{Binding IsRsp, Converter={StaticResource Visible}}">
+                    <TextBlock Text="Banda" Style="{StaticResource Lbl}" />
+                    <ComboBox ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SampleRateSetting}" Width="72" Margin="0,0,8,0"
+                              ToolTip="Latimea benzii IQ (Hz). 96 kHz acopera tot segmentul RTTY al unei benzi; 192 kHz cere mai mult procesor." />
+                    <TextBlock Text="LNA" Style="{StaticResource Lbl}" />
+                    <Button Content="−" Command="{Binding LnaDownCommand}" ToolTip="Mai putina atenuare (mai mult castig)" />
+                    <TextBlock Text="{Binding Lna}" MinWidth="18" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                    <Button Content="+" Command="{Binding LnaUpCommand}" ToolTip="Mai multa atenuare (impotriva suprasarcinii)" />
+                    <CheckBox Content="auto" IsChecked="{Binding AutoLnaEnabled}" ToolTip="LNA automat: urca la suprasarcini repetate, coboara dupa 5 minute de liniste" />
+                    <CheckBox Content="AGC" IsChecked="{Binding Agc}" />
+                    <TextBlock Text="IF" Style="{StaticResource Lbl}" />
+                    <TextBox Width="34" Text="{Binding GainReductionDb, UpdateSourceTrigger=LostFocus}" ToolTip="Atenuarea IF (20-59 dB), cand AGC e oprit" />
+                    <Border x:Name="OvlBadge" CornerRadius="3" Padding="6,1" Margin="0,0,10,0" VerticalAlignment="Center" Background="#3A1F15"
+                            Visibility="{Binding Overload, Converter={StaticResource Visible}}" ToolTip="Suprasarcina: mareste LNA (atenuarea) sau lasa LNA automat">
+                        <TextBlock Text="OVL" Foreground="#FF8A65" FontWeight="Bold" />
+                    </Border>
+                    <TextBlock Text="{Binding GainText}" Style="{StaticResource Lbl}" Margin="0,0,10,0" />
+                </StackPanel>
+                <CheckBox Content="dupa VFO" IsChecked="{Binding FollowVfo}" Visibility="{Binding IsRsp, Converter={StaticResource Visible}}"
+                          ToolTip="Receptorul se muta singur cand VFO-ul statiei iese din banda vazuta" />
+                <TextBlock Text="Centru kHz" Style="{StaticResource Lbl}" />
+                <TextBox Width="78" Text="{Binding CenterKhzText, UpdateSourceTrigger=LostFocus}"
+                         ToolTip="Centrul benzii IQ fara statie conectata (sau la ce frecventa a fost inregistrat WAV-ul)" />
+                <CheckBox Content="spectru inversat" IsChecked="{Binding Mirror}" ToolTip="Daca statiile apar oglindite (I si Q inversate pe drum)" />
+                <TextBlock Text="Prag dB" Style="{StaticResource Lbl}" />
+                <TextBox Width="34" Text="{Binding DetectDb, UpdateSourceTrigger=LostFocus}" ToolTip="Cat de mult peste zgomot trebuie sa fie o statie ca sa fie gasita (implicit 8)" />
+                <TextBlock Text="Decodoare" Style="{StaticResource Lbl}" />
+                <TextBox Width="34" Text="{Binding MaxDecoders, UpdateSourceTrigger=LostFocus}" ToolTip="Cate statii se decodeaza simultan (cele mai puternice). Fiecare foloseste DeepRTTY." />
+                <Expander Header="SDRplay" Foreground="#E6E6E6" VerticalAlignment="Center" Visibility="{Binding IsRsp, Converter={StaticResource Visible}}">
+                    <StackPanel Orientation="Horizontal" Margin="6,0,0,0">
+                        <TextBlock Text="ppm" Style="{StaticResource Lbl}" />
+                        <TextBox Width="44" Text="{Binding PpmText, UpdateSourceTrigger=LostFocus}" ToolTip="Corectia ceasului receptorului" />
+                        <CheckBox Content="notch AM/FM" IsChecked="{Binding BroadcastNotch}" />
+                        <TextBlock Text="Serie" Style="{StaticResource Lbl}" />
+                        <TextBox Width="90" Text="{Binding Serial, UpdateSourceTrigger=LostFocus}" ToolTip="Seria receptorului, daca sunt mai multe (gol = primul)" />
+                    </StackPanel>
+                </Expander>
+            </WrapPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Rtty.Panel}" BorderBrush="{DynamicResource Rtty.Border}" BorderThickness="0,1,0,0" Padding="8,3">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Foreground="#9A9A9A" />
+                <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="230" MinHeight="120" />
+                <RowDefinition Height="5" />
+                <RowDefinition Height="*" MinHeight="120" />
+            </Grid.RowDefinitions>
+            <sk:SkimmerBandControl x:Name="Band" Grid.Row="0"
+                                   ToolTip="Click: statia in lista. Dublu click: QSY pe ea. Rotita: mareste / micsoreaza." />
+            <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{DynamicResource Rtty.Border}" />
+            <DataGrid x:Name="Grid" Grid.Row="2" Style="{StaticResource Rtty.Grid}" ItemsSource="{Binding Rows}"
+                      MouseDoubleClick="OnRowDoubleClick" PreviewMouseRightButtonDown="OnRowRightButtonDown">
+                <DataGrid.ContextMenu>
+                    <ContextMenu Opened="OnMenuOpened">
+                        <MenuItem x:Name="QsyItem" Header="_QSY pe frecventa lui" Click="OnQsy" />
+                        <MenuItem x:Name="QrzItem" Header="_Look-up QRZ.com" Click="OnQrz" />
+                        <Separator />
+                        <MenuItem x:Name="CopyItem" Header="_Copiaza indicativul" Click="OnCopy" />
+                        <MenuItem x:Name="CopyTextItem" Header="Copiaza _textul" Click="OnCopyText" />
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ContestState}" Value="NewMultiplier">
+                                <Setter Property="Background" Value="{StaticResource Call.NewMult.Back}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Tuning}" Value="Near">
+                                <Setter Property="Background" Value="{StaticResource Call.FormatOnly.Back}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Tuning}" Value="Exact">
+                                <Setter Property="Background" Value="{StaticResource Call.Known.Back}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="kHz" Binding="{Binding FrequencyText}" Width="Auto" SortMemberPath="MarkHz" />
+                    <DataGridTextColumn Header="Indicativ" Binding="{Binding Call}" Width="Auto" MinWidth="86">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontWeight" Value="Bold" />
+                                <Setter Property="Foreground" Value="{StaticResource Call.FormatOnly}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsConfirmed}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource Call.Known}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ContestState}" Value="NewMultiplier">
+                                        <Setter Property="Foreground" Value="{StaticResource Call.NewMult}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ContestState}" Value="Dupe">
+                                        <Setter Property="Foreground" Value="{StaticResource Call.Dupe}" />
+                                        <Setter Property="TextDecorations" Value="Strikethrough" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridCheckBoxColumn Header="CQ" Binding="{Binding IsCq, Mode=OneWay}" Width="Auto" />
+                    <DataGridTextColumn Header="dB" Binding="{Binding SnrDb, StringFormat=0}" Width="Auto" />
+                    <DataGridTextColumn Header="UTC" Binding="{Binding LastSeenUtc, StringFormat=HH:mm:ss}" Width="Auto" />
+                    <DataGridTextColumn Header="Tara" Binding="{Binding Country}" Width="Auto" MaxWidth="160" />
+                    <DataGridTextColumn Header="Text" Binding="{Binding Text}" Width="*" FontFamily="Consolas" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+    </DockPanel>
+</Window>

@@ -79,6 +79,7 @@ public partial class MainWindow : Window
         _vm.SetOnlineCredentials(_settings.QrzUsername, _settings.GetQrzPassword(), _settings.HamQthUsername, _settings.GetHamQthPassword());
         Decoder.DataContext = _vm;
         InitializeContest();
+        InitializeSkimmer();
         _callsignData = LoadCallsignDataAsync();
         if (_smoke == null && _contestSmoke == null) Loaded += async (_, _) => await ConnectRigAsync();
 
@@ -354,6 +355,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, _contestModel.Status, "Salvare concurs", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
+        CloseSkimmer();
         if (_smoke != null || _contestSmoke != null)
         {
             _vm.Dispose();

@@ -10,6 +10,7 @@
 | Ctrl+O | Deschide WAV |
 | Ctrl+S | Salveaza textul din terminal |
 | Ctrl+Shift+C | Fereastra Contest |
+| Ctrl+Shift+K | Fereastra Skimmer RTTY |
 | Alt+F4 | Iesire |
 
 ## Fereastra Contest

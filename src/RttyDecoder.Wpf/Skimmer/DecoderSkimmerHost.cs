@@ -1,0 +1,17 @@
+using HamCallsign;
+using HamRig;
+using RttyDecoder.Core.DeepRtty;
+
+namespace RttyDecoder.Wpf.Skimmer;
+
+/// <summary>Skimmer-ul legat de decodorul principal: aceeasi statie, aceleasi indicative, acelasi model DeepRTTY.</summary>
+public sealed class DecoderSkimmerHost(RttyDecoderViewModel decoder) : ISkimmerHost
+{
+    public RigState RigState => decoder.RigState;
+    public double? DecoderMarkRfHz => decoder.DecoderMarkRfHz;
+    public CallsignMatch? Recognize(string word) => decoder.RecognizeWord(word);
+    public ContestCallState ContestStateOf(string call) => decoder.ContestStateOf(call);
+    public bool QsyTo(long markRfHz, string? call) => decoder.QsyToMarkRf(markRfHz, call);
+    public Task<DeepRttyModel?> GetDeepModelAsync() => decoder.Receiver.GetDeepModelAsync();
+    public void OpenQrz(Callsign call) => decoder.OpenQrz(call);
+}

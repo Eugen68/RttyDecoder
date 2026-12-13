@@ -165,6 +165,27 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         Assert.Empty(sk.Stations);
     }
 
+    [Fact]
+    public void CentrulVineCuBlocurileIq()
+    {
+        // receptorul mutat dupa VFO: blocurile deja in coada au centrul vechi, cele noi pe cel nou -
+        // statiile se reiau si se dau cu centrul nou
+        using var sk = new RttySkimmer(Rate, null) { MaxQueueSeconds = 60 };   // tot IQ-ul odata, fara pierderi
+        sk.SetCenter(Center);
+        var iq = Generate(5, new[] { new Station(7_100, "CQ CQ DE W1AW W1AW CQ CQ DE W1AW W1AW K", 0.05) }, 0.01, 8);
+        const int block = 1920;
+        long moved = Center + 50_000;
+        foreach (long center in new[] { Center, moved })
+            for (int p = 0; p < iq.Length / 2; p += block)
+                sk.Feed(iq[(2 * p)..Math.Min(iq.Length, 2 * (p + block))], Math.Min(block, iq.Length / 2 - p), center);
+        for (int wait = 0; wait < 600 && (sk.PendingSeconds > 0 || sk.CenterHz != moved); wait++) Thread.Sleep(50);
+        Thread.Sleep(200);
+        Assert.Equal(0, sk.Overruns);
+        Assert.Equal(moved, sk.CenterHz);
+        var st = Assert.Single(sk.Stations);
+        Assert.InRange(st.MarkHz, moved + 7_100 + 85 - 15, moved + 7_100 + 85 + 15);
+    }
+
     [Theory]
     [InlineData(48_000)]
     [InlineData(96_000)]

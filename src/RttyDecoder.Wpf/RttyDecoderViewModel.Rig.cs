@@ -311,6 +311,57 @@ public sealed partial class RttyDecoderViewModel
                   (fsk ? " - emisia FSK pe frecventa lui." : ".");
     }
 
+    /// <summary>
+    /// QSY pe o statie gasita de skimmer, data prin frecventa RF a Mark-ului (tonul de sus pe RF, standard).
+    /// RTTY-L / RTTY-U: afisajul statiei e Mark-ul (2125 NORM / 2295 REV) - emisia FSK pe frecventa lui.
+    /// USB/DATA-U: Mark-ul pe tonul de sus al perechii decodorului (REV); LSB/DATA-L: pe tonul de jos (NORM).
+    /// Null in CW / fara mod cunoscut.
+    /// </summary>
+    public static (long Dial, double MarkAudioHz, bool Reverse)? SkimmerQsyPlan(long dialHz, RigMode mode, long markRfHz, double decoderLowerHz)
+    {
+        if (dialHz <= 0 || markRfHz <= 0) return null;
+        (double markAudio, bool reverse) = mode switch
+        {
+            RigMode.RttyL => (FskMarkHz, false),
+            RigMode.RttyU => (FskMarkHz + RttySettings.ShiftHz, true),
+            RigMode.Usb or RigMode.DataU => (decoderLowerHz + RttySettings.ShiftHz, true),
+            RigMode.Lsb or RigMode.DataL => (decoderLowerHz, false),
+            _ => (double.NaN, false),
+        };
+        if (double.IsNaN(markAudio) || AudioToRf(dialHz, mode, markAudio) is not { } rf) return null;
+        return (dialHz + (long)Math.Round(markRfHz - rf), Math.Round(markAudio, 1), reverse);
+    }
+
+    /// <summary>Dublu click in skimmer: statia pe statia gasita (vezi <see cref="SkimmerQsyPlan"/>), decodorul pe perechea ei.</summary>
+    public bool QsyToMarkRf(long markRfHz, string? call = null)
+    {
+        string who = string.IsNullOrEmpty(call) ? RigMath.FormatFrequency(markRfHz) : call;
+        if (_rig == null || !_rigState.Connected)
+        {
+            Message = $"Skimmer {who}: QSY doar cu statia conectata.";
+            return false;
+        }
+        if (SkimmerQsyPlan(_rigState.FrequencyHz, _rigState.Mode, markRfHz, DecoderLowerHz) is not { } plan)
+        {
+            Message = $"Skimmer {who}: statia e in {RigMath.ModeName(_rigState.Mode)} - pune-o in RTTY, USB/LSB sau DATA.";
+            return false;
+        }
+        ForgetPendingQsy();
+        if (plan.Reverse != Reverse)
+        {
+            Receiver.Update(s => s.Reverse = plan.Reverse);
+            SyncFromSettings(Receiver.Settings);
+        }
+        SendQsy(plan.Dial);
+        _dispatcher.BeginInvoke(() => MarkFrequencyHz = plan.MarkAudioHz, System.Windows.Threading.DispatcherPriority.Background);
+        TuningChanged?.Invoke();
+        Message = $"QSY skimmer {who}: statia pe {RigMath.FormatFrequency(plan.Dial)} (Mark {RigMath.FormatFrequency(markRfHz)}).";
+        return true;
+    }
+
+    /// <summary>Frecventa RF a Mark-ului pe care e acordat acum decodorul (pentru marcajul din skimmer); null fara statie.</summary>
+    public double? DecoderMarkRfHz => StampFrequencyHz;
+
     /// <summary>Shift+click: semnalul auzit la <paramref name="audioHz"/> ajunge pe Mark-ul curent.</summary>
     public void Qsy(double audioHz)
     {

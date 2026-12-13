@@ -1,0 +1,500 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Windows.Threading;
+using HamCallsign;
+using HamRig;
+using HamSdr;
+using RttyDecoder.Core.DeepRtty;
+using RttyDecoder.Core.Skimmer;
+
+namespace RttyDecoder.Wpf.Skimmer;
+
+/// <summary>Ce ia skimmer-ul de la decodorul principal (statia, indicativele, concursul, QSY-ul).</summary>
+public interface ISkimmerHost
+{
+    RigState RigState { get; }
+
+    /// <summary>Frecventa RF a Mark-ului pe care e acum decodorul principal (null fara statie).</summary>
+    double? DecoderMarkRfHz { get; }
+
+    CallsignMatch? Recognize(string word);
+
+    ContestCallState ContestStateOf(string call);
+
+    /// <summary>Statia (si decodorul principal) pe statia gasita. True daca s-a facut QSY.</summary>
+    bool QsyTo(long markRfHz, string? call);
+
+    /// <summary>Modelul DeepRTTY al decodorului (acelasi, o singura copie in memorie).</summary>
+    Task<DeepRttyModel?> GetDeepModelAsync();
+
+    void OpenQrz(Callsign call);
+}
+
+/// <summary>Skimmer-ul RTTY: receptorul IQ, statiile gasite si decodate, urmarirea VFO-ului.</summary>
+public sealed class SkimmerViewModel : ObservableObject, IDisposable
+{
+    /// <summary>Pasul ferestrei (spectrul); lista se reface la doi pasi, urmarirea VFO-ului la patru.</summary>
+    public const int TickMs = 250;
+
+    private readonly ISkimmerHost _host;
+    private readonly Func<SkimmerSettings, long, IIqSource> _sourceFactory;
+    private readonly Dispatcher _dispatcher;
+    private readonly DispatcherTimer _timer;
+    private readonly AutoLna _autoLna = new();
+    private IIqSource? _source;
+    private RttySkimmer? _skimmer;
+    private readonly Dictionary<int, SkimmerRow> _rows = new();
+    private volatile float[]? _spectrum;
+    private int _tick;
+    private bool _starting;
+
+    public SkimmerViewModel(ISkimmerHost host, SkimmerSettings settings,
+        Func<SkimmerSettings, long, IIqSource>? sourceFactory = null, Dispatcher? dispatcher = null)
+    {
+        _host = host ?? throw new ArgumentNullException(nameof(host));
+        Settings = settings ?? new SkimmerSettings();
+        Settings.Sanitize();
+        _sourceFactory = sourceFactory ?? CreateSource;
+        _dispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
+        _timer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromMilliseconds(TickMs) };
+        _timer.Tick += (_, _) => OnTick();
+        StartStopCommand = new RelayCommand(() => { if (IsRunning) Stop(); else _ = StartAsync(); }, () => !_starting);
+        LnaUpCommand = new RelayCommand(() => Lna++);
+        LnaDownCommand = new RelayCommand(() => Lna--);
+        ClearCommand = new RelayCommand(() => { _skimmer?.Clear(); SyncRows(); });
+    }
+
+    public SkimmerSettings Settings { get; }
+
+    /// <summary>Statiile, in ordinea frecventei.</summary>
+    public ObservableCollection<SkimmerRow> Rows { get; } = new();
+
+    public RelayCommand StartStopCommand { get; }
+    public RelayCommand LnaUpCommand { get; }
+    public RelayCommand LnaDownCommand { get; }
+    public RelayCommand ClearCommand { get; }
+
+    /// <summary>Un rand nou de spectru (dB de la -Fs/2 la +Fs/2), pe firul UI, cu centrul si banda lui.</summary>
+    public event Action<float[], long, int>? SpectrumUpdated;
+
+    /// <summary>Lista s-a schimbat (statii noi, scoase, indicative): banda se redeseneaza.</summary>
+    public event Action? RowsChanged;
+
+    private bool _isRunning;
+    public bool IsRunning
+    {
+        get => _isRunning;
+        private set { if (Set(ref _isRunning, value)) OnPropertyChanged(nameof(StartStopText)); }
+    }
+
+    public string StartStopText => IsRunning ? "OPRESTE" : "PORNESTE";
+
+    private string _message = "Skimmer oprit. PORNESTE deschide receptorul (SDRplay sau WAV IQ).";
+    public string Message { get => _message; set => Set(ref _message, value); }
+
+    private string _status = "";
+    public string Status { get => _status; private set => Set(ref _status, value); }
+
+    private bool _overload;
+    /// <summary>Receptorul e (sau a fost in ultimele 2 s) in suprasarcina.</summary>
+    public bool Overload { get => _overload; private set => Set(ref _overload, value); }
+
+    private string _gainText = "";
+    public string GainText { get => _gainText; private set => Set(ref _gainText, value); }
+
+    public long CenterHz => _source?.CenterHz ?? Settings.CenterHz;
+
+    public int SampleRate => _source?.SampleRate ?? Settings.SampleRate;
+
+    public double? DecoderMarkRfHz => _host.DecoderMarkRfHz;
+
+    public bool IsRsp => Settings.Source == SkimmerSourceKind.Rsp;
+
+    // ------------------------------------------------------------------
+    // Setarile din fereastra (cele care se pot schimba din mers se aplica imediat)
+    // ------------------------------------------------------------------
+
+    public SkimmerSourceKind Source
+    {
+        get => Settings.Source;
+        set { if (Settings.Source == value) return; Settings.Source = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsRsp)); NeedsRestart(); }
+    }
+
+    public int[] SampleRates => SkimmerSettings.SampleRates;
+
+    public int SampleRateSetting
+    {
+        get => Settings.SampleRate;
+        set { if (Settings.SampleRate == value) return; Settings.SampleRate = value; OnPropertyChanged(); NeedsRestart(); }
+    }
+
+    public int Lna
+    {
+        get => Settings.Lna;
+        set
+        {
+            int max = _source is RspIqSource rsp && rsp.MaxLna > 0 ? rsp.MaxLna : 27;
+            value = Math.Clamp(value, 0, max);
+            if (Settings.Lna == value) return;
+            Settings.Lna = value;
+            _autoLna.Reset();
+            OnPropertyChanged();
+            ApplyRspOptions();
+        }
+    }
+
+    public int GainReductionDb
+    {
+        get => Settings.GainReductionDb;
+        set { value = Math.Clamp(value, 20, 59); if (Settings.GainReductionDb == value) return; Settings.GainReductionDb = value; OnPropertyChanged(); ApplyRspOptions(); }
+    }
+
+    public bool Agc
+    {
+        get => Settings.Agc;
+        set { if (Settings.Agc == value) return; Settings.Agc = value; OnPropertyChanged(); ApplyRspOptions(); }
+    }
+
+    public bool AutoLnaEnabled
+    {
+        get => Settings.AutoLna;
+        set { if (Settings.AutoLna == value) return; Settings.AutoLna = value; _autoLna.Reset(); OnPropertyChanged(); ApplyRspOptions(); }
+    }
+
+    public string PpmText
+    {
+        get => Settings.Ppm.ToString("0.##", CultureInfo.InvariantCulture);
+        set
+        {
+            if (!double.TryParse(value?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double ppm) || !double.IsFinite(ppm)) return;
+            ppm = Math.Clamp(ppm, -100, 100);
+            if (Settings.Ppm == ppm) return;
+            Settings.Ppm = ppm;
+            OnPropertyChanged();
+            ApplyRspOptions();
+        }
+    }
+
+    public bool BroadcastNotch
+    {
+        get => Settings.BroadcastNotch;
+        set { if (Settings.BroadcastNotch == value) return; Settings.BroadcastNotch = value; OnPropertyChanged(); ApplyRspOptions(); }
+    }
+
+    public string Serial
+    {
+        get => Settings.Serial;
+        set { value = (value ?? "").Trim(); if (Settings.Serial == value) return; Settings.Serial = value; OnPropertyChanged(); NeedsRestart(); }
+    }
+
+    public bool Mirror
+    {
+        get => Settings.Mirror;
+        set { if (Settings.Mirror == value) return; Settings.Mirror = value; OnPropertyChanged(); if (_skimmer != null) { _skimmer.Mirror = value; _skimmer.Clear(); } }
+    }
+
+    public bool FollowVfo
+    {
+        get => Settings.FollowVfo;
+        set { if (Settings.FollowVfo == value) return; Settings.FollowVfo = value; OnPropertyChanged(); if (value) Follow(); }
+    }
+
+    /// <summary>Centrul fara statie / pentru WAV, in kHz.</summary>
+    public string CenterKhzText
+    {
+        get => (Settings.CenterHz / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+        set
+        {
+            if (!double.TryParse(value?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double khz) || !double.IsFinite(khz)) return;
+            long hz = (long)Math.Round(khz * 1000);
+            if (hz < 100_000 || hz > 2_000_000_000 || hz == Settings.CenterHz) return;
+            Settings.CenterHz = hz;
+            OnPropertyChanged();
+            // fara urmarirea VFO-ului receptorul se muta pe centrul scris
+            if (_source is ITunableIqSource t && !(Settings.FollowVfo && _host.RigState.Connected)) t.Tune(hz);
+        }
+    }
+
+    public string? WavPath
+    {
+        get => Settings.WavPath;
+        set { if (Settings.WavPath == value) return; Settings.WavPath = value; OnPropertyChanged(); NeedsRestart(); }
+    }
+
+    public double DetectDb
+    {
+        get => Settings.DetectDb;
+        set { value = Math.Clamp(value, 4, 30); if (Settings.DetectDb == value) return; Settings.DetectDb = value; OnPropertyChanged(); if (_skimmer != null) _skimmer.DetectDb = value; }
+    }
+
+    public int MaxDecoders
+    {
+        get => Settings.MaxDecoders;
+        set { value = Math.Clamp(value, 1, 80); if (Settings.MaxDecoders == value) return; Settings.MaxDecoders = value; OnPropertyChanged(); if (_skimmer != null) _skimmer.MaxDecoders = value; }
+    }
+
+    private void NeedsRestart()
+    {
+        if (IsRunning) Message = "Schimbarea se aplica la urmatoarea pornire (OPRESTE, apoi PORNESTE).";
+    }
+
+    // ------------------------------------------------------------------
+    // Pornire / oprire
+    // ------------------------------------------------------------------
+
+    /// <summary>Unde porneste receptorul: langa VFO-ul statiei (un sfert de banda sub centru) sau centrul din setari.</summary>
+    public static long StartCenter(SkimmerSettings s, RigState rig)
+    {
+        if (s.Source == SkimmerSourceKind.Rsp && s.FollowVfo && rig.Connected && rig.FrequencyHz > 0)
+            return SdrFollow.FollowCenter(0, rig.FrequencyHz, s.SampleRate);
+        return s.CenterHz;
+    }
+
+    private static IIqSource CreateSource(SkimmerSettings s, long center) => s.Source switch
+    {
+        SkimmerSourceKind.Wav => new WavIqSource(
+            string.IsNullOrWhiteSpace(s.WavPath) ? throw new InvalidOperationException("alege un fisier WAV IQ") : s.WavPath, center, realTime: true),
+        _ => new RspIqSource(s.SampleRate, center, RspOptionsFor(s, 0)),
+    };
+
+    public static RspOptions RspOptionsFor(SkimmerSettings s, int extraLna) => new()
+    {
+        Lna = s.Lna + extraLna,
+        GainReductionDb = s.GainReductionDb,
+        Agc = s.Agc,
+        Ppm = s.Ppm,
+        BroadcastNotch = s.BroadcastNotch,
+        Serial = s.Serial,
+    };
+
+    public async Task StartAsync()
+    {
+        if (IsRunning || _starting) return;
+        _starting = true;
+        IIqSource? source = null;
+        RttySkimmer? skimmer = null;
+        try
+        {
+            Settings.Sanitize();
+            Message = "Pornesc: incarc DeepRTTY...";
+            var model = await _host.GetDeepModelAsync();
+            long center = StartCenter(Settings, _host.RigState);
+            source = _sourceFactory(Settings, center);
+            skimmer = new RttySkimmer(source.SampleRate, model == null ? null : model.RunConcurrent)
+            {
+                Mirror = Settings.Mirror,
+                DetectDb = Settings.DetectDb,
+                MaxDecoders = Settings.MaxDecoders,
+            };
+            skimmer.SetCenter(source.CenterHz);
+            skimmer.SpectrumRow += row => _spectrum = row;
+            var s = skimmer;
+            var src = source;
+            source.Iq += (iq, pairs, _) => s.Feed(iq, pairs, src.CenterHz);
+            source.Log += text => _dispatcher.BeginInvoke(() => Message = text);
+            if (source is WavIqSource wav)
+                wav.Finished += () => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(_source, src)) Message = "WAV IQ terminat."; });
+            _autoLna.Reset();
+            source.Start();
+            _source = source;
+            _skimmer = skimmer;
+            ClearRows();
+            IsRunning = true;
+            _tick = 0;
+            _timer.Start();
+            Message = (model == null ? "DeepRTTY indisponibil: skimmer-ul gaseste statiile, dar nu le decodeaza. " : "") +
+                      $"Skimmer pornit: {source.Name}, {source.SampleRate / 1000} kHz in jurul {RigMath.FormatFrequency(source.CenterHz)}.";
+            OnPropertyChanged(nameof(CenterHz));
+            OnPropertyChanged(nameof(SampleRate));
+            UpdateGain();
+        }
+        catch (Exception e)
+        {
+            try { source?.Dispose(); } catch { }
+            skimmer?.Dispose();
+            Message = "Skimmer: nu porneste - " + e.Message;
+        }
+        finally
+        {
+            _starting = false;
+            CommandManager_Refresh();
+        }
+    }
+
+    public void Stop()
+    {
+        _timer.Stop();
+        var source = _source;
+        var skimmer = _skimmer;
+        _source = null;
+        _skimmer = null;
+        try { source?.Stop(); } catch { }
+        try { source?.Dispose(); } catch { }
+        skimmer?.Dispose();
+        if (IsRunning) Message = "Skimmer oprit (receptorul eliberat).";
+        IsRunning = false;
+        Overload = false;
+        Status = "";
+    }
+
+    public void Dispose() => Stop();
+
+    private static void CommandManager_Refresh() => System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+
+    // ------------------------------------------------------------------
+    // Pasul ferestrei
+    // ------------------------------------------------------------------
+
+    private void OnTick()
+    {
+        if (_skimmer == null || _source == null) return;
+        _tick++;
+        if (_spectrum is { } row) { _spectrum = null; SpectrumUpdated?.Invoke(row, _skimmer.CenterHz, _skimmer.SampleRate); }
+        if (_tick % 2 == 0) SyncRows();
+        if (_tick % 4 == 0) { Follow(); UpdateAutoLna(); UpdateStatus(); }
+    }
+
+    /// <summary>Receptorul dupa VFO-ul statiei (cand VFO-ul iese din banda utila sau ajunge pe linia de continuu).</summary>
+    private void Follow()
+    {
+        if (!Settings.FollowVfo || _source is not ITunableIqSource t) return;
+        var rig = _host.RigState;
+        if (!rig.Connected || rig.FrequencyHz <= 0) return;
+        long next = SdrFollow.FollowCenter(t.CenterHz, rig.FrequencyHz, t.SampleRate);
+        if (next == t.CenterHz) return;
+        t.Tune(next);
+        Message = $"Receptorul mutat pe {RigMath.FormatFrequency(next)} (dupa VFO).";
+        OnPropertyChanged(nameof(CenterHz));
+    }
+
+    private void ApplyRspOptions()
+    {
+        if (_source is RspIqSource rsp)
+        {
+            try { Message = rsp.ApplyOptions(RspOptionsFor(Settings, Settings.AutoLna ? _autoLna.Extra : 0)); }
+            catch (Exception e) { Message = "SDRplay: " + e.Message; }
+        }
+        UpdateGain();
+    }
+
+    private void UpdateAutoLna()
+    {
+        if (_source is not RspIqSource rsp) return;
+        var now = DateTime.UtcNow;
+        Overload = RspIqSource.Overloaded || now - RspIqSource.LastOverloadUtc < TimeSpan.FromSeconds(2);
+        if (!Settings.AutoLna) return;
+        if (_autoLna.Update(now, RspIqSource.OverloadCount, RspIqSource.Overloaded, Settings.Lna, rsp.MaxLna))
+        {
+            ApplyRspOptions();
+            Message = _autoLna.Extra > 0
+                ? $"LNA automat: +{_autoLna.Extra} trepte (suprasarcina)."
+                : "LNA automat: inapoi la LNA ales.";
+        }
+    }
+
+    private void UpdateGain()
+    {
+        if (_source is RspIqSource rsp)
+        {
+            int lna = Settings.Lna + (Settings.AutoLna ? _autoLna.Extra : 0);
+            int db = rsp.LnaDb(lna);
+            GainText = $"LNA {lna}" + (db >= 0 ? $" (-{db} dB)" : "") + (Settings.AutoLna && _autoLna.Extra > 0 ? " auto" : "") +
+                       (Settings.Agc ? ", AGC" : $", IF -{Settings.GainReductionDb} dB");
+        }
+        else GainText = "";
+    }
+
+    private void UpdateStatus()
+    {
+        if (_skimmer is not { } k) return;
+        string lag = k.PendingSeconds >= 1 ? $", intarziere {k.PendingSeconds:0.0} s" : "";
+        string lost = k.Overruns > 0 ? $", {k.Overruns} blocuri pierdute (procesor prea incet)" : "";
+        Status = $"{Rows.Count} statii, {k.DecoderCount} decodate{lag}{lost}";
+    }
+
+    private void ClearRows()
+    {
+        Rows.Clear();
+        _rows.Clear();
+        RowsChanged?.Invoke();
+    }
+
+    /// <summary>Lista dupa statiile skimmer-ului (pe firul UI).</summary>
+    internal void SyncRows()
+    {
+        if (_skimmer == null) { if (Rows.Count > 0) ClearRows(); return; }
+        var stations = _skimmer.Stations;
+        bool changed = false;
+        var alive = new HashSet<int>();
+        foreach (var s in stations) alive.Add(s.Id);
+        for (int i = Rows.Count - 1; i >= 0; i--)
+        {
+            if (alive.Contains(Rows[i].Id)) continue;
+            _rows.Remove(Rows[i].Id);
+            Rows.RemoveAt(i);
+            changed = true;
+        }
+        double? rigMark = _host.DecoderMarkRfHz;
+        bool contest = _tick % 8 == 0;
+        foreach (var s in stations)
+        {
+            if (!_rows.TryGetValue(s.Id, out var row))
+            {
+                row = new SkimmerRow(s);
+                _rows[s.Id] = row;
+                row.Refresh(_host.Recognize, rigMark);
+                Insert(row);
+                row.ContestState = row.Call.Length > 0 ? _host.ContestStateOf(row.Call) : ContestCallState.None;
+                changed = true;
+                continue;
+            }
+            long before = row.MarkHz;
+            bool callChanged = row.Refresh(_host.Recognize, rigMark);
+            if (row.MarkHz != before)
+            {
+                Rows.Remove(row);
+                Insert(row);
+            }
+            if (callChanged || contest) row.ContestState = row.Call.Length > 0 ? _host.ContestStateOf(row.Call) : ContestCallState.None;
+            changed |= callChanged || row.MarkHz != before;
+        }
+        if (changed) RowsChanged?.Invoke();
+    }
+
+    private void Insert(SkimmerRow row)
+    {
+        int i = 0;
+        while (i < Rows.Count && Rows[i].MarkHz <= row.MarkHz) i++;
+        Rows.Insert(i, row);
+    }
+
+    // ------------------------------------------------------------------
+    // Actiuni pe o statie
+    // ------------------------------------------------------------------
+
+    public void Qsy(SkimmerRow? row)
+    {
+        if (row == null) return;
+        if (_host.QsyTo(row.MarkHz, row.Call.Length > 0 ? row.Call : null)) Message = $"QSY pe {(row.Call.Length > 0 ? row.Call : row.FrequencyText + " kHz")}.";
+    }
+
+    /// <summary>Click pe banda: statia cea mai apropiata de <paramref name="rfHz"/> (cel mult <paramref name="maxHz"/>).</summary>
+    public SkimmerRow? Nearest(double rfHz, double maxHz)
+    {
+        SkimmerRow? best = null;
+        double bestD = maxHz;
+        foreach (var r in Rows)
+        {
+            double d = Math.Abs(r.MarkHz - SkimmerStationShift / 2 - rfHz);
+            if (d <= bestD) { bestD = d; best = r; }
+        }
+        return best;
+    }
+
+    private const double SkimmerStationShift = RttySkimmer.ShiftHz;
+
+    public void OpenQrz(SkimmerRow? row)
+    {
+        if (row?.Callsign is { } c) _host.OpenQrz(c);
+    }
+}

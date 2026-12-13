@@ -138,6 +138,25 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
         get { lock (_lock) return !_disposed && _inference != null; }
     }
 
+    /// <summary>
+    /// Modelul DeepRTTY incarcat, acelasi pentru decodor si pentru skimmer (o singura copie in memorie): il incarca
+    /// in fundal daca inca nu e. Null daca nu se poate incarca (sau receptorul a primit doar o functie de inferenta).
+    /// </summary>
+    public async Task<DeepRttyModel?> GetDeepModelAsync()
+    {
+        Task? load;
+        lock (_lock)
+        {
+            if (_disposed) return null;
+            if (_model != null) return _model;
+            if (_modelFactory == null) return null;
+            StartModelLoad();
+            load = _modelLoad;
+        }
+        if (load != null) await load.ConfigureAwait(false);
+        lock (_lock) return _disposed ? null : _model;
+    }
+
     /// <summary>Inlocuieste toate setarile.</summary>
     public void ApplySettings(RttySettings settings) => Update(s => CopyInto(settings, s));
 

@@ -38,6 +38,10 @@
                 <MenuItem Header="Folder liste _SEC" Click="OnContestSupportFolder" />
                 <MenuItem Header="Folder _sesiuni salvate" Click="OnContestSessionsFolder" />
             </MenuItem>
+            <MenuItem Header="S_kimmer">
+                <MenuItem Header="Deschide _skimmer-ul RTTY..." Click="OnOpenSkimmer" InputGestureText="Ctrl+Shift+K"
+                          ToolTip="Fereastra separata: toate statiile RTTY din banda SDR (RSP1A pe iesirea RF a statiei), decodate simultan" />
+            </MenuItem>
             <MenuItem Header="_Setari">
                 <MenuItem Header="_Conexiune statie..." Click="OnRigSettings"
                           ToolTip="Direct pe portul serial (CAT Yaesu) sau prin OmniRig" />

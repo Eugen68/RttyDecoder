@@ -163,11 +163,16 @@ public sealed class RttySkimmer : IDisposable
     /// Centrul IQ s-a schimbat (receptorul s-a mutat): statiile vechi nu mai sunt la aceleasi linii, deci se
     /// scot; spectrul se reia.
     /// </summary>
+    /// <remarks>
+    /// Sincron, pentru apelantul lui <see cref="Process"/>. Cu <see cref="Feed(float[], int, long)"/> centrul vine
+    /// cu fiecare bloc si se schimba pe firul skimmer-ului exact intre blocurile vechi si cele noi.
+    /// </remarks>
     public void SetCenter(long hz)
     {
         if (hz == CenterHz) return;
         CenterHz = hz;
         Clear();
+        _historyFill = 0;   // IQ-ul vechi e din alta parte a benzii
     }
 
     public void Clear()
@@ -188,7 +193,7 @@ public sealed class RttySkimmer : IDisposable
     // Firul skimmer-ului
     // ------------------------------------------------------------------
 
-    private readonly BlockingCollection<float[]> _queue = new(new ConcurrentQueue<float[]>());
+    private readonly BlockingCollection<(float[] Iq, long CenterHz)> _queue = new(new ConcurrentQueue<(float[], long)>());
     private Thread? _worker;
     private long _queuedPairs;
     private bool _disposed;
@@ -206,14 +211,20 @@ public sealed class RttySkimmer : IDisposable
     /// IQ nou de la receptor (I, Q intercalate): se copiaza si se proceseaza pe firul skimmer-ului, deci firul
     /// receptorului nu asteapta niciodata decodarea.
     /// </summary>
-    public void Feed(float[] iq, int pairs)
+    public void Feed(float[] iq, int pairs) => Feed(iq, pairs, CenterHz);
+
+    /// <summary>
+    /// Ca <see cref="Feed(float[], int)"/>, cu frecventa centrala pe care a fost receptionat blocul (receptorul
+    /// mutat dupa VFO): blocurile deja in coada se proceseaza cu centrul lor, apoi statiile se reiau.
+    /// </summary>
+    public void Feed(float[] iq, int pairs, long centerHz)
     {
         if (_disposed || pairs <= 0) return;
         if (PendingSeconds > MaxQueueSeconds) { Overruns++; return; }
         var copy = new float[2 * pairs];
         Array.Copy(iq, copy, 2 * pairs);
         Interlocked.Add(ref _queuedPairs, pairs);
-        _queue.Add(copy);
+        _queue.Add((copy, centerHz));
         if (_worker == null)
         {
             lock (_lock)
@@ -229,10 +240,10 @@ public sealed class RttySkimmer : IDisposable
 
     private void Loop()
     {
-        foreach (var block in _queue.GetConsumingEnumerable())
+        foreach (var (block, center) in _queue.GetConsumingEnumerable())
         {
             int pairs = block.Length / 2;
-            try { Process(block, pairs); }
+            try { SetCenter(center); Process(block, pairs); }
             catch (Exception) { /* un bloc stricat nu opreste skimmer-ul */ }
             Interlocked.Add(ref _queuedPairs, -pairs);
         }

@@ -26,6 +26,10 @@ data) si in proprietatile exe-ului. Se schimba in `src/RttyDecoder.App/RttyDecod
 - **emisie RTTY prin FSK sau AFSK** (tonuri pe placa de sunet, de ex. IC-7300 in USB-D): 8 macro-uri (F1..F8), text trimis la Enter si modul LIVE
 - **Contest** intr-o fereastra separata (Ctrl+Shift+C): UDC/SEC prin HamContest, seriale persistente,
   jurnal, duble, punctaj si export ADIF/Cabrillo; [instructiuni](docs/contest.md)
+- **Skimmer RTTY** intr-o fereastra separata (Ctrl+Shift+K), pornit doar cand e nevoie: toate statiile RTTY
+  din banda unui SDR (SDRplay RSP1A pe iesirea RF a FTDX10, 48/96/192 kHz) sau dintr-un WAV IQ, gasite
+  si decodate simultan cu DeepRTTY; indicativ, CQ, tara, culori de concurs, dublu click = QSY (statia si
+  decodorul pe statia gasita), receptorul urmareste VFO-ul, LNA automat la suprasarcina
 - **MONITOR**: semnalul primit se aude in difuzoare (placa de iesire implicita), cu volum reglabil
 - **indicative** evidentiate in terminal si **lista statiilor auzite** (tara, continent, CQ, de cate
   ori, prima/ultima data), cu biblioteca [HamCallsign](https://github.com/Eugen68/HamCallsign)
@@ -278,7 +282,8 @@ activarea DNR/NB curata si intrarea lui. Rezultatele si metoda de masurare:
 |---|---|---|
 | `src/RttyDecoder.Core` | Decodarea: `RttyReceiver` (API-ul modulului), demodulatorul clasic, DeepRTTY, Baudot, reesantionare, spectru, A-TUNE. Fara UI, merge si pe Linux/macOS. | ONNX Runtime |
 | `src/RttyDecoder.Audio` | `WasapiInputSource` (placa de sunet, Windows), `WavFileSource` | NAudio |
-| `src/RttyDecoder.Wpf` | `RttyDecoderView` (UserControl), `RttyDecoderViewModel`, `WaterfallControl` | WPF, HamCallsign |
+| `src/RttyDecoder.Wpf` | `RttyDecoderView` (UserControl), `RttyDecoderViewModel`, `WaterfallControl`, fereastra Skimmer | WPF, HamCallsign |
+| `src/HamSdr` | IQ de la SDR pentru skimmer: SDRplay (sdrplay_api), WAV IQ, LNA automat (MIT, YO9VA) | |
 | `external/HamCallsign` | Submodul git: recunoasterea indicativelor (biblioteca comuna aplicatiilor noastre) | |
 | `external/HamRig` | Submodul git: controlul statiei (CAT Yaesu direct, OmniRig) | System.IO.Ports |
 | `src/RttyDecoder.App` | Fereastra aplicatiei si salvarea setarilor | |

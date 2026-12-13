@@ -89,6 +89,12 @@ public sealed class AppSettings
     /// <summary>Pozitia si marimea ferestrei Contest (null = implicit, centrata pe fereastra principala).</summary>
     public WindowBounds? ContestWindow { get; set; }
 
+    /// <summary>Skimmer-ul RTTY (receptorul SDR, pragurile); null = implicit.</summary>
+    public RttyDecoder.Wpf.Skimmer.SkimmerSettings? Skimmer { get; set; }
+
+    /// <summary>Pozitia si marimea ferestrei Skimmer.</summary>
+    public WindowBounds? SkimmerWindow { get; set; }
+
     /// <summary>Pozitia ferestrei (coltul stanga-sus, in pixeli WPF); null = centrata.</summary>
     public double? Left { get; set; }
 

@@ -1,0 +1,230 @@
+using HamCallsign;
+using HamRig;
+using HamSdr;
+using RttyDecoder.Core.DeepRtty;
+using RttyDecoder.Wpf.Skimmer;
+
+namespace RttyDecoder.Wpf.Tests;
+
+/// <summary>Fereastra skimmer-ului: indicativul statiei, QSY-ul pe ea, urmarirea VFO-ului, lista.</summary>
+public class SkimmerWindowTests
+{
+    private static readonly CallsignRecognizer Recognizer = new() { MyCall = "YO9VA" };
+
+    private static string? CallOf(string text) => SkimmerCalls.Best(text, Recognizer.Recognize)?.Match.Callsign.Full;
+
+    [Fact]
+    public void IndicativulDupaDeSauCq()
+    {
+        Assert.Equal("W1AW", CallOf("CQ CQ DE W1AW W1AW K"));
+        Assert.Equal("DL1ABC", CallOf("CQ TEST DL1ABC DL1ABC"));
+        // corespondentul pomenit primul nu e statia care emite
+        Assert.Equal("W1AW", CallOf("YO3XYZ DE W1AW TU 73"));
+    }
+
+    [Fact]
+    public void CorespondentulCuRaportNuEStatia()
+    {
+        // statia care conduce concursul trimite indicativul celui care a chemat, urmat de raport
+        Assert.Equal("DL1ABC", CallOf("TEST DL1ABC DL1ABC   OK1XYZ 599 012 012   TU DL1ABC"));
+    }
+
+    [Fact]
+    public void IndicativulPropriuNiciodata()
+    {
+        Assert.Null(CallOf("YO9VA YO9VA 599 001"));
+        Assert.Equal("K1ABC", CallOf("YO9VA DE K1ABC K1ABC"));
+    }
+
+    [Fact]
+    public void CqDoarCaCuvant()
+    {
+        Assert.True(SkimmerCalls.IsCalling("CQ CQ DE W1AW"));
+        Assert.False(SkimmerCalls.IsCalling("W1AW DE CQAB 599"));
+        // doar ultimele caractere: un CQ vechi nu mai conteaza
+        Assert.False(SkimmerCalls.IsCalling("CQ " + new string('E', 300)));
+    }
+
+    [Theory]
+    // RTTY-L: afisajul e Mark-ul, NORM (Mark pe 2125)
+    [InlineData(RigMode.RttyL, 14_080_000, 14_083_270, 14_083_270, 2125, false)]
+    // RTTY-U: afisajul e Mark-ul, REV (Mark pe 2295)
+    [InlineData(RigMode.RttyU, 14_080_000, 14_083_270, 14_083_270, 2295, true)]
+    // USB / DATA-U: Mark-ul pe tonul de sus al perechii decodorului (1500 + 170), REV
+    [InlineData(RigMode.DataU, 14_080_000, 14_083_270, 14_083_270 - 1670, 1670, true)]
+    // LSB: Mark-ul pe tonul de jos (1500), NORM
+    [InlineData(RigMode.Lsb, 7_040_000, 7_043_000, 7_043_000 + 1500, 1500, false)]
+    public void QsyPeStatiaDinSkimmer(RigMode mode, long dial, long markRf, long expectedDial, double markAudio, bool reverse)
+    {
+        var plan = RttyDecoderViewModel.SkimmerQsyPlan(dial, mode, markRf, 1500);
+        Assert.NotNull(plan);
+        Assert.Equal(expectedDial, plan.Value.Dial);
+        Assert.Equal(markAudio, plan.Value.MarkAudioHz);
+        Assert.Equal(reverse, plan.Value.Reverse);
+        // dupa QSY, Mark-ul decodorului e exact pe Mark-ul statiei gasite
+        Assert.Equal(markRf, RttyDecoderViewModel.AudioToRf(plan.Value.Dial, mode, markAudio));
+    }
+
+    [Fact]
+    public void FaraQsyInCw()
+    {
+        Assert.Null(RttyDecoderViewModel.SkimmerQsyPlan(14_080_000, RigMode.CwU, 14_083_000, 1500));
+        Assert.Null(RttyDecoderViewModel.SkimmerQsyPlan(0, RigMode.RttyL, 14_083_000, 1500));
+    }
+
+    [Fact]
+    public void AcordulFataDeStatie()
+    {
+        Assert.Equal(SkimmerTuning.Exact, SkimmerRow.TuningFor(14_083_280, 14_083_270));
+        Assert.Equal(SkimmerTuning.Near, SkimmerRow.TuningFor(14_083_310, 14_083_270));
+        Assert.Equal(SkimmerTuning.None, SkimmerRow.TuningFor(14_083_500, 14_083_270));
+        Assert.Equal(SkimmerTuning.None, SkimmerRow.TuningFor(null, 14_083_270));
+    }
+
+    [Fact]
+    public void PornesteLangaVfo()
+    {
+        var s = new SkimmerSettings { SampleRate = 96000, CenterHz = 7_040_000 };
+        var rig = new RigState(true, 14_080_000, RigMode.RttyL, false, "");
+        // VFO-ul la un sfert de banda sub centru
+        Assert.Equal(14_104_000, SkimmerViewModel.StartCenter(s, rig));
+        s.FollowVfo = false;
+        Assert.Equal(7_040_000, SkimmerViewModel.StartCenter(s, rig));
+        s.FollowVfo = true;
+        s.Source = SkimmerSourceKind.Wav;
+        Assert.Equal(7_040_000, SkimmerViewModel.StartCenter(s, rig));
+    }
+
+    [Fact]
+    public void SetarileStricateSeRepara()
+    {
+        var s = new SkimmerSettings { SampleRate = 12345, Lna = 99, GainReductionDb = 5, Ppm = double.NaN, CenterHz = 5, DetectDb = 0, MaxDecoders = 0, Serial = null! };
+        s.Sanitize();
+        Assert.Equal(96000, s.SampleRate);
+        Assert.Equal(27, s.Lna);
+        Assert.Equal(20, s.GainReductionDb);
+        Assert.Equal(0, s.Ppm);
+        Assert.Equal(14_080_000, s.CenterHz);
+        Assert.Equal(4, s.DetectDb);
+        Assert.Equal(1, s.MaxDecoders);
+        Assert.Equal("", s.Serial);
+    }
+
+    [Fact]
+    public void OptiunileReceptorului()
+    {
+        var s = new SkimmerSettings { Lna = 2, GainReductionDb = 45, Agc = true, Ppm = 1.5, BroadcastNotch = true, Serial = "1234" };
+        var o = SkimmerViewModel.RspOptionsFor(s, extraLna: 2);
+        Assert.Equal(4, o.Lna);
+        Assert.Equal(45, o.GainReductionDb);
+        Assert.True(o.Agc);
+        Assert.Equal(1.5, o.Ppm);
+        Assert.True(o.BroadcastNotch);
+        Assert.Equal("1234", o.Serial);
+    }
+
+    [Theory]
+    [InlineData(900, 1000)]
+    [InlineData(1500, 2000)]
+    [InlineData(4100, 5000)]
+    [InlineData(12000, 20000)]
+    public void PasulScarii(double raw, double step) => Assert.Equal(step, SkimmerBandControl.NiceStep(raw));
+
+    // ------------------------------------------------------------------
+    // Lista: o sursa IQ falsa cu doua statii RTTY (fara DeepRTTY: doar gasirea lor)
+    // ------------------------------------------------------------------
+
+    private sealed class FakeHost : ISkimmerHost
+    {
+        public RigState RigState { get; set; } = RigState.Disconnected("test");
+        public double? DecoderMarkRfHz { get; set; }
+        public CallsignMatch? Recognize(string word) => Recognizer.Recognize(word);
+        public ContestCallState ContestStateOf(string call) => ContestCallState.None;
+        public long? QsyMark;
+        public bool QsyTo(long markRfHz, string? call) { QsyMark = markRfHz; return true; }
+        public Task<DeepRttyModel?> GetDeepModelAsync() => Task.FromResult<DeepRttyModel?>(null);
+        public void OpenQrz(Callsign call) { }
+    }
+
+    private sealed class FakeSource(int rate, long center) : IIqSource
+    {
+        public string Name => "test";
+        public int SampleRate => rate;
+        public long CenterHz => center;
+        public event Action<float[], int, int>? Iq;
+        public event Action<string>? Log { add { } remove { } }
+        public bool Started, Stopped;
+        public void Start() => Started = true;
+        public void Stop() => Stopped = true;
+        public void Dispose() => Stop();
+        public void Push(float[] iq) => Iq?.Invoke(iq, iq.Length / 2, rate);
+    }
+
+    /// <summary>Doua statii RTTY 45,45 Bd / 170 Hz la Mark-urile date fata de centru (biti aleatori).</summary>
+    private static float[] TwoStations(int rate, double seconds, double mark1, double mark2)
+    {
+        int n = (int)(rate * seconds);
+        var iq = new float[2 * n];
+        var rnd = new Random(7);
+        double samplesPerBit = rate / 45.45;
+        double p1 = 0, p2 = 0;
+        bool b1 = true, b2 = true;
+        var noise = new Random(3);
+        for (int i = 0; i < n; i++)
+        {
+            if (i % (int)samplesPerBit == 0) { b1 = rnd.Next(2) == 0; b2 = rnd.Next(2) == 0; }
+            p1 += 2 * Math.PI * (b1 ? mark1 : mark1 - 170) / rate;
+            p2 += 2 * Math.PI * (b2 ? mark2 : mark2 - 170) / rate;
+            iq[2 * i] = (float)(0.05 * Math.Cos(p1) + 0.02 * Math.Cos(p2) + 0.002 * (noise.NextDouble() - 0.5));
+            iq[2 * i + 1] = (float)(0.05 * Math.Sin(p1) + 0.02 * Math.Sin(p2) + 0.002 * (noise.NextDouble() - 0.5));
+        }
+        return iq;
+    }
+
+    [Fact]
+    public async Task ListaGasesteStatiileSiFaceQsy()
+    {
+        const int rate = 48000;
+        const long center = 14_080_000;
+        var host = new FakeHost();
+        FakeSource? source = null;
+        var vm = new SkimmerViewModel(host, new SkimmerSettings { Source = SkimmerSourceKind.Wav, CenterHz = center },
+            (s, c) => source = new FakeSource(rate, c));
+        await vm.StartAsync();
+        try
+        {
+            Assert.True(vm.IsRunning, vm.Message);
+            Assert.NotNull(source);
+            Assert.True(source!.Started);
+            var iq = TwoStations(rate, 8, 3000, -9000);
+            for (int i = 0; i < iq.Length; i += 2 * 960) source.Push(iq[i..Math.Min(iq.Length, i + 2 * 960)]);
+            for (int wait = 0; wait < 300 && vm.Rows.Count < 2; wait++)
+            {
+                await Task.Delay(50);
+                vm.SyncRows();
+            }
+            Assert.Equal(2, vm.Rows.Count);
+            // in ordinea frecventei, Mark-ul la +-15 Hz
+            Assert.InRange(vm.Rows[0].MarkHz, center - 9000 - 15, center - 9000 + 15);
+            Assert.InRange(vm.Rows[1].MarkHz, center + 3000 - 15, center + 3000 + 15);
+            Assert.Same(vm.Rows[1], vm.Nearest(center + 3000 - 85 + 40, 150));
+            vm.Qsy(vm.Rows[1]);
+            Assert.Equal(vm.Rows[1].MarkHz, host.QsyMark);
+        }
+        finally
+        {
+            vm.Stop();
+        }
+        Assert.False(vm.IsRunning);
+        Assert.True(source!.Stopped);
+    }
+
+    [Fact]
+    public async Task SursaCareNuPornesteNuLasaSkimmerulPornit()
+    {
+        var vm = new SkimmerViewModel(new FakeHost(), new SkimmerSettings(), (_, _) => throw new InvalidOperationException("sdrplay_api lipsa"));
+        await vm.StartAsync();
+        Assert.False(vm.IsRunning);
+        Assert.Contains("sdrplay_api lipsa", vm.Message);
+    }
+}
