@@ -77,6 +77,12 @@ public partial class SkimmerWindow : Window
 
     private void OnGridMouseLeave(object sender, MouseEventArgs e) => Band.SetPointer(null);
 
+    /// <summary>Click pe o statie din lista: daca banda marita nu o arata, se deruleaza la ea.</summary>
+    private void OnRowClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row }) Band.ScrollTo(row.MarkHz);
+    }
+
     /// <summary>Triunghiul pe o statie (ca la mouse peste rand) - pentru testul de fum.</summary>
     public void PointAt(SkimmerRow? row) => Band.SetPointer(row?.MarkHz);
 

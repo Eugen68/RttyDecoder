@@ -32,6 +32,123 @@ public sealed class SkimmerBandControl : FrameworkElement
         ClipToBounds = true;
         Cursor = Cursors.Hand;
         SizeChanged += (_, _) => ResetBitmap();
+        _scrollTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        _scrollTimer.Tick += (_, _) => EdgeScroll();
+    }
+
+    // ------------------------------------------------------------------
+    // Derulare cu zoom: la marginile benzii (cursorul devine triunghi spre exterior) si la o statie din afara vederii
+    // ------------------------------------------------------------------
+
+    /// <summary>Latimea zonei de la margine (px) in care banda marita se deruleaza singura.</summary>
+    public const double EdgeZone = 28;
+
+    private readonly System.Windows.Threading.DispatcherTimer _scrollTimer;
+    private int _edgeDir;            // -1 = spre stanga (frecvente mai mici), +1 = spre dreapta, 0 = nu
+    private Point _mouse;
+
+    /// <summary>Banda e marita (nu se vede toata banda IQ).</summary>
+    public bool IsZoomed => _rate > 0 && SpanHz < _rate;
+
+    /// <summary>Directia de derulare pentru cursorul la <paramref name="x"/>: doar cu zoom si daca mai e loc in acea parte.</summary>
+    public int EdgeDirection(double x)
+    {
+        if (!IsZoomed || ActualWidth < 4 * EdgeZone) return 0;
+        double half = (_rate - SpanHz) / 2;
+        if (x <= EdgeZone && _viewOffsetHz > -half + 1) return -1;
+        if (x >= ActualWidth - EdgeZone && _viewOffsetHz < half - 1) return 1;
+        return 0;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        _mouse = e.GetPosition(this);
+        SetEdge(EdgeDirection(_mouse.X));
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        SetEdge(0);
+    }
+
+    private void SetEdge(int dir)
+    {
+        if (dir == _edgeDir) { if (dir != 0) InvalidateVisual(); return; }
+        _edgeDir = dir;
+        // cursorul ascuns: in locul lui se deseneaza triunghiul (OnRender)
+        Cursor = dir != 0 ? Cursors.None : Cursors.Hand;
+        if (dir != 0) _scrollTimer.Start(); else _scrollTimer.Stop();
+        InvalidateVisual();
+    }
+
+    private void EdgeScroll()
+    {
+        int dir = EdgeDirection(_mouse.X);
+        if (dir == 0 || !IsMouseOver) { SetEdge(0); return; }
+        // mai repede cu cat cursorul e mai aproape de margine: 2..10 px la fiecare 40 ms
+        double depth = dir < 0 ? EdgeZone - _mouse.X : _mouse.X - (ActualWidth - EdgeZone);
+        int px = (int)Math.Round(2 + 8 * Math.Clamp(depth / EdgeZone, 0, 1));
+        ScrollPixels(dir * px);
+    }
+
+    /// <summary>Muta vederea cu <paramref name="dx"/> pixeli (pozitiv = spre frecvente mai mari), cu tot cu istoria waterfall-ului.</summary>
+    private void ScrollPixels(int dx)
+    {
+        if (dx == 0 || ActualWidth <= 0) return;
+        double before = _viewOffsetHz;
+        _viewOffsetHz += dx * SpanHz / ActualWidth;
+        ClampView();
+        int moved = (int)Math.Round((_viewOffsetHz - before) / SpanHz * _w);
+        if (moved == 0) return;
+        // istoria se muta in sens invers; coloanele noi raman goale pana la randurile urmatoare
+        for (int y = 0; y < _h; y++)
+        {
+            int row = y * _w;
+            if (Math.Abs(moved) >= _w) { Array.Fill(_pixels, Palette[0], row, _w); continue; }
+            if (moved > 0)
+            {
+                Array.Copy(_pixels, row + moved, _pixels, row, _w - moved);
+                Array.Fill(_pixels, Palette[0], row + _w - moved, moved);
+            }
+            else
+            {
+                Array.Copy(_pixels, row, _pixels, row - moved, _w + moved);
+                Array.Fill(_pixels, Palette[0], row, -moved);
+            }
+        }
+        _bitmap?.WritePixels(new Int32Rect(0, 0, _w, _h), _pixels, _w * 4, 0);
+        InvalidateVisual();
+    }
+
+    /// <summary>Frecventa (Mark-ul unei statii) se vede pe banda.</summary>
+    public bool ShowsMark(long markHz)
+    {
+        double x = HzToX(markHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2);
+        return x >= 0 && x <= ActualWidth;
+    }
+
+    /// <summary>Vederea data direct (teste): latimea si mijlocul fata de centrul IQ.</summary>
+    internal void SetView(double spanHz, double offsetHz)
+    {
+        _spanHz = spanHz;
+        _viewOffsetHz = offsetHz;
+        ClampView();
+        ResetBitmap();
+    }
+
+    internal double ViewOffsetHz => _viewOffsetHz;
+
+    internal void Scroll(int dx) => ScrollPixels(dx);
+
+    /// <summary>Statia din afara vederii (cu zoom): banda se deruleaza ca ea sa ajunga la mijloc.</summary>
+    public void ScrollTo(long markHz)
+    {
+        if (!IsZoomed || ActualWidth <= 0 || ShowsMark(markHz) && HzToX(markHz) > EdgeZone && HzToX(markHz) < ActualWidth - EdgeZone) return;
+        double target = markHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2;
+        int dx = (int)Math.Round((target - (LowHz + SpanHz / 2)) / SpanHz * ActualWidth);
+        ScrollPixels(dx);
     }
 
     /// <summary>Click pe banda: frecventa RF de sub cursor si numarul de click-uri (2 = dublu click).</summary>
@@ -232,7 +349,14 @@ public sealed class SkimmerBandControl : FrameworkElement
         if (_pointerMarkHz is { } pm)
         {
             double x = HzToX(pm - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2);
-            if (x >= 0 && x <= w)
+            if (x < 0 || x > w)
+            {
+                // statia e in afara vederii (zoom): triunghiul la margine, cu varful spre ea
+                int side = x < 0 ? -1 : 1;
+                double xe = side < 0 ? 2 : w - 2;
+                dc.DrawGeometry(KnownBrush, null, Triangle(new Point(xe, laneTop + PointerLane / 2), side, 9));
+            }
+            else
             {
                 var tri = new StreamGeometry();
                 using (var g = tri.Open())
@@ -246,6 +370,24 @@ public sealed class SkimmerBandControl : FrameworkElement
                 dc.DrawLine(PointerPen, new Point(x, wf.Top), new Point(x, wf.Bottom));
             }
         }
+
+        // cursorul la marginea benzii marite: triunghi cu varful spre exterior (sensul derularii)
+        if (_edgeDir != 0)
+            dc.DrawGeometry(KnownBrush, EdgePen, Triangle(_mouse, _edgeDir, 11));
+    }
+
+    /// <summary>Triunghi cu varful in <paramref name="tip"/> spre stanga (-1) sau dreapta (+1).</summary>
+    private static StreamGeometry Triangle(Point tip, int dir, double size)
+    {
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            c.BeginFigure(tip, true, true);
+            c.LineTo(new Point(tip.X - dir * size * 1.4, tip.Y - size), true, false);
+            c.LineTo(new Point(tip.X - dir * size * 1.4, tip.Y + size), true, false);
+        }
+        g.Freeze();
+        return g;
     }
 
     private long? _pointerMarkHz;
@@ -307,6 +449,7 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush DupeBrush = Frozen(0x7A, 0x7A, 0x7A);
     private static readonly Brush ExactBack = Frozen(0x12, 0x38, 0x26);
     private static readonly Brush NearBack = Frozen(0x33, 0x2B, 0x00);
+    private static readonly Pen EdgePen = FrozenPen(Frozen(0x12, 0x38, 0x26), 1.5);
     private static readonly Brush LaneBrush = Frozen(0x1B, 0x1B, 0x1B);
     private static readonly Pen PointerPen = FrozenPen(Frozen(0x69, 0xF0, 0xAE, 0x90), 1);
     private static readonly Brush OutsideShade = Frozen(0x00, 0x00, 0x00, 0x90);

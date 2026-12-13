@@ -13,6 +13,12 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 - **Doar segmentele RTTY** (bifat implicit): statiile se cauta doar unde se lucreaza RTTY - 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul; cu extinderile din concursuri, fara balize). Pe banda, segmentele au o bara verde pe scara, restul e umbrit.
 - **Doar RTTY**: o pereche de tonuri gasita in spectru apare in lista abia dupa ce canalul ei arata RTTY - un singur ton odata, schimbari dese in ritmul bitilor (45,45 Bd), fara pauze. FT8/FT4, CW, purtatoarele sau doua semnale care se intampla sa fie la 170 Hz unul de altul nu apar; frecventa lor e ignorata 90 s. In bara de jos, "in verificare" sunt perechile care inca se verifica (cateva secunde). O statie RTTY care tine doar purtatoarea pe Mark (fara text) apare cand incepe sa transmita.
 
+## Banda
+
+- **Rotita** mouse-ului mareste / micsoreaza banda in jurul cursorului.
+- Cu banda marita, **cursorul la marginea din stanga sau din dreapta** devine un triunghi verde cu varful spre exterior si banda se deruleaza in acea parte (mai repede cu cat e mai aproape de margine).
+- **Mouse-ul peste o statie din lista**: triunghiul verde de sub banda arata unde e; daca e in afara vederii, triunghiul sta la margine, cu varful spre ea. **Click** pe ea in lista deruleaza banda pana la ea.
+
 ## QSY
 
 **Dublu click** pe o statie din lista sau pe eticheta ei din banda: statia (FTDX10) se muta pe ea, iar decodorul principal ii preia perechea de tonuri.
