@@ -5,6 +5,10 @@ Android [Yaesu-FTX1-CAT-Control](https://github.com/Eugen68/Yaesu-FTX1-CAT-Contr
 Gandit ca **modul**: decodarea, sursele audio si interfata sunt biblioteci separate, de inclus intr-o
 aplicatie mai mare.
 
+**Versiunea: 1.0.0.** Numerotare X.Y.Z: X = schimbare mare, Y = functii noi, Z = doar corecturi.
+Versiunea apare in titlul ferestrei, in *Ajutor > Despre* (impreuna cu numarul build-ului, commit-ul si
+data) si in proprietatile exe-ului. Se schimba in `src/RttyDecoder.App/RttyDecoder.App.csproj` (`<Version>`).
+
 - trei decodoare: **Chebyshev** (implicit), **Matched Filter** si **DeepRTTY** (model neural ONNX)
 - audio **live** de la placa de sunet / interfata radio / cablu virtual (WASAPI), orice rata
 - decodare din **fisiere WAV** (PCM 8/16/24/32 bit sau float, mono/stereo, orice rata), in timp

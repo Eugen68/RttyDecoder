@@ -45,6 +45,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // versiunea in titlu: se vede dintr-o privire ce versiune ruleaza
+        Title = $"RTTY Decoder {ApplicationVersion(Assembly.GetExecutingAssembly())} - YO9VA";
         var args = Environment.GetCommandLineArgs();
         int contestSmoke = Array.IndexOf(args, "--contest-smoke");
         if (contestSmoke >= 0 && contestSmoke + 1 < args.Length) _contestSmoke = args[contestSmoke + 1];
