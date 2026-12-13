@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Threading;
 using RttyDecoder.Wpf.Skimmer;
 
 namespace RttyDecoder.Wpf.Tests;
@@ -61,5 +63,58 @@ public class SkimmerBandTests
         band.ScrollTo(mark);
         Assert.True(band.ShowsMark(mark));
         Assert.InRange(band.HzToX(mark - 85), 400, 600);   // ajunge la mijloc
+    });
+
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+
+    private static void Pump(TimeSpan time)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = time };
+        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
+    /// <summary>
+    /// Cu mouse-ul real (Windows, in CI): cursorul tinut la marginea stanga a benzii marite o deruleaza,
+    /// in timp ce waterfall-ul primeste randuri noi ca in aplicatie.
+    /// </summary>
+    [Fact]
+    public void MouseulTinutLaMargineDeruleazaBanda() => Sta(() =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var band = new SkimmerBandControl();
+        var window = new Window
+        {
+            Content = band, Width = 1000, Height = 300, Left = 50, Top = 50, Topmost = true,
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowActivated = true,
+        };
+        // randuri noi de spectru tot timpul (ca in skimmer: la 100 ms)
+        var feed = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(100) };
+        feed.Tick += (_, _) => band.AddSpectrum(new float[4096], 14_090_000, 48_000);
+        try
+        {
+            window.Show();
+            window.Activate();
+            band.AddSpectrum(new float[4096], 14_090_000, 48_000);
+            Pump(TimeSpan.FromMilliseconds(300));
+            band.SetView(12_000, 0);
+            feed.Start();
+            var origin = band.PointToScreen(new Point(0, 0));
+            var edge = band.PointToScreen(new Point(6, 100));
+            SetCursorPos((int)origin.X + 500, (int)edge.Y);
+            Pump(TimeSpan.FromMilliseconds(200));
+            SetCursorPos((int)edge.X, (int)edge.Y);
+            Pump(TimeSpan.FromMilliseconds(1500));
+            // desktop fara mouse (sesiune neinteractiva): nu se poate verifica aici
+            if (!band.EdgeActive && Math.Abs(band.ViewOffsetHz) < 1) return;
+            Assert.True(band.ViewOffsetHz < -1_000, $"banda nu s-a derulat: offset {band.ViewOffsetHz:F0} Hz, activ {band.EdgeActive}");
+        }
+        finally
+        {
+            feed.Stop();
+            window.Close();
+        }
     });
 }

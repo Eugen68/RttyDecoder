@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -32,7 +33,12 @@ public sealed class SkimmerBandControl : FrameworkElement
         ClipToBounds = true;
         Cursor = Cursors.Hand;
         SizeChanged += (_, _) => ResetBitmap();
-        _scrollTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        // prioritate Input: pe prioritatea implicita (Background) ticurile pot fi amanate cat timp
+        // fereastra are mereu ceva de desenat (waterfall-ul, lista) si banda nu se mai deruleaza
+        _scrollTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input)
+        {
+            Interval = TimeSpan.FromMilliseconds(40),
+        };
         _scrollTimer.Tick += (_, _) => EdgeScroll();
     }
 
@@ -79,14 +85,23 @@ public sealed class SkimmerBandControl : FrameworkElement
         _edgeDir = dir;
         // cursorul ascuns: in locul lui se deseneaza triunghiul (OnRender)
         Cursor = dir != 0 ? Cursors.None : Cursors.Hand;
+        // tooltip-ul aparut peste banda nu trebuie sa intrerupa derularea
+        ToolTipService.SetIsEnabled(this, dir == 0);
         if (dir != 0) _scrollTimer.Start(); else _scrollTimer.Stop();
         InvalidateVisual();
     }
 
+    /// <summary>Derularea la margine e activa (cursorul e triunghi).</summary>
+    internal bool EdgeActive => _edgeDir != 0;
+
     private void EdgeScroll()
     {
-        int dir = EdgeDirection(_mouse.X);
-        if (dir == 0 || !IsMouseOver) { SetEdge(0); return; }
+        // pozitia reala a mouse-ului la fiecare tic (mouse-ul tinut nemiscat la margine nu mai trimite MouseMove)
+        var p = Mouse.GetPosition(this);
+        bool inside = p.X >= -1 && p.Y >= 0 && p.X <= ActualWidth + 1 && p.Y <= ActualHeight;
+        if (inside) _mouse = p;
+        int dir = inside ? EdgeDirection(_mouse.X) : 0;
+        if (dir == 0) { SetEdge(0); return; }
         // mai repede cu cat cursorul e mai aproape de margine: 2..10 px la fiecare 40 ms
         double depth = dir < 0 ? EdgeZone - _mouse.X : _mouse.X - (ActualWidth - EdgeZone);
         int px = (int)Math.Round(2 + 8 * Math.Clamp(depth / EdgeZone, 0, 1));
