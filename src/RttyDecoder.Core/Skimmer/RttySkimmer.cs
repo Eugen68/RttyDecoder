@@ -1,0 +1,540 @@
+using System.Collections.Concurrent;
+using System.Text;
+using RttyDecoder.Core.Baudot;
+using RttyDecoder.Core.DeepRtty;
+
+namespace RttyDecoder.Core.Skimmer;
+
+/// <summary>O statie RTTY gasita de skimmer.</summary>
+public sealed class SkimmerStation
+{
+    internal SkimmerStation(int id, double offsetHz) { Id = id; OffsetHz = offsetHz; FirstSeenUtc = LastSeenUtc = DateTime.UtcNow; }
+
+    public int Id { get; }
+
+    /// <summary>Centrul perechii Mark/Space fata de centrul IQ (Hz), fin (interpolat, mediat).</summary>
+    public double OffsetHz { get; internal set; }
+
+    /// <summary>Frecventa RF a Mark-ului (tonul de sus): cea pe care se acordeaza statia in RTTY-L.</summary>
+    public long MarkHz { get; internal set; }
+
+    /// <summary>Nivelul perechii peste zgomotul local (dB), din spectrul mediat.</summary>
+    public double SnrDb { get; internal set; }
+
+    public DateTime FirstSeenUtc { get; }
+    /// <summary>Ultima data cand perechea a fost vazuta in spectru.</summary>
+    public DateTime LastSeenUtc { get; internal set; }
+    /// <summary>Ultimul caracter decodat (MinValue: inca nimic).</summary>
+    public DateTime LastTextUtc { get; internal set; } = DateTime.MinValue;
+
+    /// <summary>Statia are decodor (DeepRTTY) acum.</summary>
+    public bool Decoding => Deep != null;
+
+    /// <summary>Cate caractere tinem pe statie.</summary>
+    public const int MaxText = 600;
+
+    /// <summary>Ultimele caractere decodate (cel mult <see cref="MaxText"/>).</summary>
+    public string Text { get { lock (Buffer) return Buffer.ToString(); } }
+
+    /// <summary>Caractere decodate de cand a fost gasita.</summary>
+    public int CharCount { get; internal set; }
+
+    internal readonly StringBuilder Buffer = new();
+    internal ChannelMixer? Mixer;
+    internal DeepRttyStream? Deep;
+    internal BaudotCodec Codec = new();
+    internal long SeenTick, TextTick;
+    /// <summary>Decodor nou: primeste intai istoricul IQ (inceputul transmisiei, de dinainte de detectie).</summary>
+    internal bool NeedsHistory;
+    internal double Level;
+}
+
+/// <summary>
+/// Skimmer RTTY pe un flux IQ (48, 96 sau 192 kHz, de exemplu un RSP pe tap-ul RF al statiei). O FFT complexa pe
+/// toata banda (linii de ~12 Hz) la fiecare 100 ms, mediata pe ~1,5 s, gaseste perechile Mark/Space la 170 Hz
+/// peste zgomotul local; o pereche vazuta de 3 ori la rand devine statie. Fiecare statie e scoasa din IQ ca audio
+/// de 3200 Hz (<see cref="ChannelMixer"/>) si decodata cu DeepRTTY, in paralel pe nucleele procesorului.
+/// <para>
+/// IQ-ul intra prin <see cref="Feed"/> (de pe firul receptorului, fara sa-l blocheze) si se proceseaza pe firul
+/// skimmer-ului; evenimentele vin pe acel fir. <see cref="Process"/> face acelasi lucru sincron (teste, fisiere).
+/// </para>
+/// </summary>
+public sealed class RttySkimmer : IDisposable
+{
+    public const double ShiftHz = 170;
+    /// <summary>Un pas de analiza: 100 ms.</summary>
+    public const double TickSeconds = 0.1;
+
+    private readonly ComplexFft _fft;
+    private readonly float[] _win, _re, _im, _avg, _floor, _sort, _ring;
+    private readonly int _hop;
+    private int _ringPos, _since;
+    private long _tick;
+    private readonly List<SkimmerStation> _stations = new();
+    private readonly List<Candidate> _candidates = new();
+    private readonly object _lock = new();
+    private int _nextId = 1;
+    private readonly RttyInference? _inference;
+    private SkimmerStation[] _decoding = Array.Empty<SkimmerStation>();
+
+    private sealed class Candidate { public double OffsetHz; public int Hits; public long Tick; }
+
+    /// <param name="sampleRate">Rata IQ, multiplu de 3200 (48000, 96000, 192000).</param>
+    /// <param name="inference">Modelul DeepRTTY (de obicei <c>model.RunConcurrent</c>); null = doar detectie.</param>
+    public RttySkimmer(int sampleRate, RttyInference? inference)
+    {
+        if (sampleRate % ChannelMixer.OutRate != 0) throw new ArgumentException("Rata IQ trebuie sa fie multiplu de 3200 Hz.", nameof(sampleRate));
+        SampleRate = sampleRate;
+        _inference = inference;
+        int n = 256;
+        while (n * 2 <= sampleRate / 12.0 * 1.41) n *= 2;   // linii de ~12 Hz
+        _fft = new ComplexFft(n);
+        _hop = (int)Math.Round(sampleRate * TickSeconds);
+        _win = new float[n];
+        double sum = 0;
+        for (int i = 0; i < n; i++) { _win[i] = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (n - 1))); sum += _win[i]; }
+        for (int i = 0; i < n; i++) _win[i] = (float)(_win[i] / sum);   // un ton de amplitudine A da A
+        _re = new float[n]; _im = new float[n]; _avg = new float[n]; _floor = new float[n];
+        _sort = new float[256];
+        _ring = new float[2 * n];
+        _history = new float[2 * (int)(sampleRate * HistorySeconds)];
+    }
+
+    public int SampleRate { get; }
+    public int FftSize => _fft.Size;
+    public double BinHz => (double)SampleRate / FftSize;
+
+    /// <summary>Frecventa RF din centrul fluxului IQ (Hz).</summary>
+    public long CenterHz { get; private set; }
+
+    /// <summary>Spectru inversat (I si Q schimbate de receptor): frecventele se citesc in oglinda.</summary>
+    public bool Mirror { get; set; }
+
+    /// <summary>Pragul de detectie: fiecare ton al perechii peste zgomotul local, in dB (puterea medie).</summary>
+    public double DetectDb { get; set; } = 8;
+
+    /// <summary>Distanta minima intre doua statii (centrele perechilor): mai aproape tonurile s-ar suprapune.</summary>
+    public const double MinSpacingHz = 150;
+
+    /// <summary>Cate statii se urmaresc cel mult.</summary>
+    public int MaxStations { get; set; } = 80;
+
+    /// <summary>Cate statii se decodeaza cel mult cu DeepRTTY (cele mai puternice).</summary>
+    public int MaxDecoders { get; set; } = 48;
+
+    /// <summary>O statie nevazuta si fara text atata timp se scoate.</summary>
+    public double DropAfterSeconds { get; set; } = 30;
+
+    /// <summary>Pasul DeepRTTY (esantioane la 3200 Hz); implicit Rapid (2 s).</summary>
+    public int DeepHop { get; set; } = DeepRttyConst.HopFor(DeepRttyLatency.Rapid);
+
+    /// <summary>Tabelul FIGS US-TTY in loc de ITA2.</summary>
+    public bool UsTty { get; set; }
+
+    /// <summary>Statie noua (pe firul skimmer-ului).</summary>
+    public event Action<SkimmerStation>? StationAdded;
+    /// <summary>Statie scoasa (pe firul skimmer-ului).</summary>
+    public event Action<SkimmerStation>? StationRemoved;
+    /// <summary>Text nou pe o statie (pe firul skimmer-ului).</summary>
+    public event Action<SkimmerStation, string>? Text;
+    /// <summary>Un rand de spectru mediat (dB, de la -Fs/2 la +Fs/2), la fiecare 200 ms, pentru banda din interfata.</summary>
+    public event Action<float[]>? SpectrumRow;
+
+    /// <summary>Copie a statiilor, in ordinea frecventei.</summary>
+    public List<SkimmerStation> Stations
+    {
+        get
+        {
+            lock (_lock)
+            {
+                var l = new List<SkimmerStation>(_stations);
+                l.Sort((a, b) => a.MarkHz.CompareTo(b.MarkHz));
+                return l;
+            }
+        }
+    }
+
+    public int StationCount { get { lock (_lock) return _stations.Count; } }
+
+    /// <summary>Statii decodate acum cu DeepRTTY.</summary>
+    public int DecoderCount => _decoding.Length;
+
+    /// <summary>
+    /// Centrul IQ s-a schimbat (receptorul s-a mutat): statiile vechi nu mai sunt la aceleasi linii, deci se
+    /// scot; spectrul se reia.
+    /// </summary>
+    public void SetCenter(long hz)
+    {
+        if (hz == CenterHz) return;
+        CenterHz = hz;
+        Clear();
+    }
+
+    public void Clear()
+    {
+        SkimmerStation[] removed;
+        lock (_lock)
+        {
+            removed = _stations.ToArray();
+            _stations.Clear();
+            _candidates.Clear();
+            _decoding = Array.Empty<SkimmerStation>();
+            Array.Clear(_avg);
+        }
+        foreach (var s in removed) try { StationRemoved?.Invoke(s); } catch { }
+    }
+
+    // ------------------------------------------------------------------
+    // Firul skimmer-ului
+    // ------------------------------------------------------------------
+
+    private readonly BlockingCollection<float[]> _queue = new(new ConcurrentQueue<float[]>());
+    private Thread? _worker;
+    private long _queuedPairs;
+    private bool _disposed;
+
+    /// <summary>Cel mult atatea secunde de IQ in asteptare; peste, blocurile noi se arunca (si se numara).</summary>
+    public double MaxQueueSeconds { get; set; } = 5;
+
+    /// <summary>Blocuri aruncate pentru ca procesorul nu a tinut pasul.</summary>
+    public long Overruns { get; private set; }
+
+    /// <summary>IQ in asteptare (secunde).</summary>
+    public double PendingSeconds => Interlocked.Read(ref _queuedPairs) / (double)SampleRate;
+
+    /// <summary>
+    /// IQ nou de la receptor (I, Q intercalate): se copiaza si se proceseaza pe firul skimmer-ului, deci firul
+    /// receptorului nu asteapta niciodata decodarea.
+    /// </summary>
+    public void Feed(float[] iq, int pairs)
+    {
+        if (_disposed || pairs <= 0) return;
+        if (PendingSeconds > MaxQueueSeconds) { Overruns++; return; }
+        var copy = new float[2 * pairs];
+        Array.Copy(iq, copy, 2 * pairs);
+        Interlocked.Add(ref _queuedPairs, pairs);
+        _queue.Add(copy);
+        if (_worker == null)
+        {
+            lock (_lock)
+            {
+                if (_worker == null)
+                {
+                    _worker = new Thread(Loop) { IsBackground = true, Name = "RTTY skimmer" };
+                    _worker.Start();
+                }
+            }
+        }
+    }
+
+    private void Loop()
+    {
+        foreach (var block in _queue.GetConsumingEnumerable())
+        {
+            int pairs = block.Length / 2;
+            try { Process(block, pairs); }
+            catch (Exception) { /* un bloc stricat nu opreste skimmer-ul */ }
+            Interlocked.Add(ref _queuedPairs, -pairs);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _queue.CompleteAdding();
+        _worker?.Join(3000);
+    }
+
+    // ------------------------------------------------------------------
+    // Procesarea
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Cat IQ se tine pentru un decodor nou: o statie devine "statie" dupa ~1,5-2 s de detectie, iar decodorul ei
+    /// porneste cu aceste secunde, deci primeste si inceputul transmisiei (de obicei CQ-ul si indicativul).
+    /// </summary>
+    public const double HistorySeconds = 4;
+
+    private readonly float[] _history;
+    private int _historyPos, _historyFill;
+
+    private void Remember(float[] iq, int pairs)
+    {
+        int cap = _history.Length / 2;
+        for (int p = 0; p < pairs; p++)
+        {
+            _history[2 * _historyPos] = iq[2 * p];
+            _history[2 * _historyPos + 1] = iq[2 * p + 1];
+            if (++_historyPos == cap) _historyPos = 0;
+        }
+        _historyFill = Math.Min(cap, _historyFill + pairs);
+    }
+
+    /// <summary>Istoricul IQ in ordine (cel mai vechi primul).</summary>
+    private float[] HistoryCopy(out int pairs)
+    {
+        int cap = _history.Length / 2;
+        pairs = _historyFill;
+        var copy = new float[2 * pairs];
+        int start = (_historyPos - pairs + cap) % cap;
+        for (int i = 0; i < pairs; i++)
+        {
+            int j = (start + i) % cap;
+            copy[2 * i] = _history[2 * j];
+            copy[2 * i + 1] = _history[2 * j + 1];
+        }
+        return copy;
+    }
+
+    /// <summary>Proceseaza sincron IQ (I, Q intercalate). Un singur apelant odata (firul skimmer-ului sau testele).</summary>
+    public void Process(float[] iq, int pairs)
+    {
+        if (Mirror)
+        {
+            // spectru inversat: Q cu semn schimbat o data, la intrare, si restul lucreaza ca de obicei
+            var flipped = new float[2 * pairs];
+            for (int i = 0; i < pairs; i++) { flipped[2 * i] = iq[2 * i]; flipped[2 * i + 1] = -iq[2 * i + 1]; }
+            iq = flipped;
+        }
+        int n = FftSize;
+        for (int p = 0; p < pairs; p++)
+        {
+            _ring[2 * _ringPos] = iq[2 * p];
+            _ring[2 * _ringPos + 1] = iq[2 * p + 1];
+            _ringPos = (_ringPos + 1) % n;
+            if (++_since >= _hop)
+            {
+                _since = 0;
+                Analyze();
+            }
+        }
+
+        var snap = _decoding;
+        float[]? history = null;
+        int historyPairs = 0;
+        if (snap.Any(s => s.NeedsHistory)) history = HistoryCopy(out historyPairs);
+        void One(SkimmerStation st)
+        {
+            var mixer = st.Mixer; var deep = st.Deep;
+            if (mixer == null || deep == null) return;
+            if (st.NeedsHistory)
+            {
+                st.NeedsHistory = false;
+                if (history != null && historyPairs > 0)
+                {
+                    var past = mixer.Process(history, historyPairs).ToArray();
+                    lock (deep) Decoded(st, deep.Push(past, past.Length));
+                }
+            }
+            var audio = mixer.Process(iq, pairs).ToArray();
+            lock (deep) Decoded(st, deep.Push(audio, audio.Length));
+        }
+        if (snap.Length == 1) One(snap[0]);
+        else if (snap.Length > 1) Parallel.ForEach(snap, One);
+        Remember(iq, pairs);
+    }
+
+    private void Decoded(SkimmerStation st, List<CtcToken> tokens)
+    {
+        if (tokens.Count == 0) return;
+        var sb = new StringBuilder();
+        foreach (var t in tokens)
+        {
+            char c = st.Codec.Decode(t.Index);
+            if (c != '\0') sb.Append(c);
+        }
+        if (sb.Length > 0) AddText(st, sb.ToString());
+    }
+
+    private void AddText(SkimmerStation st, string t)
+    {
+        lock (st.Buffer)
+        {
+            st.Buffer.Append(t);
+            if (st.Buffer.Length > SkimmerStation.MaxText) st.Buffer.Remove(0, st.Buffer.Length - SkimmerStation.MaxText);
+        }
+        if (t.Any(c => !char.IsWhiteSpace(c)))
+        {
+            st.CharCount += t.Count(c => !char.IsWhiteSpace(c));
+            st.TextTick = Interlocked.Read(ref _tick);
+            st.LastTextUtc = DateTime.UtcNow;
+        }
+        try { Text?.Invoke(st, t); } catch { }
+    }
+
+    private void Analyze()
+    {
+        int n = FftSize;
+        for (int i = 0, j = _ringPos; i < n; i++)
+        {
+            _re[i] = _ring[2 * j] * _win[i];
+            _im[i] = _ring[2 * j + 1] * _win[i];
+            if (++j == n) j = 0;
+        }
+        _fft.Forward(_re, _im);
+        const float a = (float)(TickSeconds / 1.5);   // medie pe ~1,5 s
+        for (int k = 0; k < n; k++)
+        {
+            float pw = _re[k] * _re[k] + _im[k] * _im[k];
+            _avg[k] += (pw - _avg[k]) * a;
+        }
+        long tick = Interlocked.Increment(ref _tick);
+        if (tick % 2 == 0 && SpectrumRow != null)
+        {
+            var row = new float[n];
+            for (int i = 0; i < n; i++) row[i] = (float)(10 * Math.Log10(_avg[(i + n / 2) % n] + 1e-20));
+            try { SpectrumRow(row); } catch { }
+        }
+        if (tick % 5 == 0) Detect(tick);
+    }
+
+    /// <summary>Linia FFT (0...N-1) -&gt; frecventa fata de centru (Hz, negativa sub centru), fara oglindire.</summary>
+    private double BinOffset(double k) => (k < FftSize / 2.0 ? k : k - FftSize) * BinHz;
+
+    private void Detect(long tick)
+    {
+        int n = FftSize;
+        // zgomotul: mediana puterii medii pe blocuri de 256 de linii (fondul se schimba de-a lungul benzii)
+        const int B = 256;
+        for (int s = 0; s < n; s += B)
+        {
+            int len = Math.Min(B, n - s);
+            Array.Copy(_avg, s, _sort, 0, len);
+            Array.Sort(_sort, 0, len);
+            float med = _sort[len / 2];
+            for (int k = s; k < s + len; k++) _floor[k] = med;
+        }
+        float thr = (float)Math.Pow(10, DetectDb / 10);
+        int edge = (int)(n * 0.05);
+        int dc = (int)Math.Ceiling(150 / BinHz);
+
+        // varfuri: maxime locale (+-2 linii) peste prag, in ordinea frecventei, cu pozitia interpolata
+        var peaks = new List<(double Hz, float Power, float Snr)>();
+        for (int i = edge; i < n - edge; i++)
+        {
+            int k = (i + n / 2) % n;
+            if (k <= dc || k >= n - dc) continue;
+            float h = _avg[k];
+            if (h < _floor[k] * thr) continue;
+            int k1 = (k - 1 + n) % n, k2 = (k + 1) % n;
+            if (h < _avg[k1] || h < _avg[k2] || h < _avg[(k - 2 + n) % n] || h < _avg[(k + 2) % n]) continue;
+            double y0 = Math.Log(_avg[k1] + 1e-30), y1 = Math.Log(h + 1e-30), y2 = Math.Log(_avg[k2] + 1e-30);
+            double den = y0 - 2 * y1 + y2;
+            double off = Math.Abs(den) < 1e-12 ? 0 : Math.Clamp(0.5 * (y0 - y2) / den, -0.5, 0.5);
+            peaks.Add((BinOffset(k + off), h, h / Math.Max(_floor[k], 1e-30f)));
+        }
+
+        // perechi: doua varfuri la 170 Hz (+-15), cu niveluri apropiate (cel mult 15 dB intre ele)
+        var pairs = new List<(double Center, double Snr, double Level)>();
+        for (int i = 0; i < peaks.Count; i++)
+        {
+            int best = -1;
+            double bestErr = 15;
+            for (int j = i + 1; j < peaks.Count && peaks[j].Hz - peaks[i].Hz <= ShiftHz + 15; j++)
+            {
+                double err = Math.Abs(peaks[j].Hz - peaks[i].Hz - ShiftHz);
+                float ratio = peaks[i].Power / peaks[j].Power;
+                if (err <= bestErr && ratio < 31.6f && ratio > 1 / 31.6f) { best = j; bestErr = err; }
+            }
+            if (best < 0) continue;
+            var lo = peaks[i]; var hi = peaks[best];
+            pairs.Add(((lo.Hz + hi.Hz) / 2, 10 * Math.Log10(Math.Min(lo.Snr, hi.Snr)), Math.Min(lo.Power, hi.Power)));
+        }
+
+        // benzile laterale ale modulatiei fac si ele "perechi" la 170 Hz langa una reala; doua statii RTTY nu pot
+        // sta la mai putin de MinSpacingHz (tonurile s-ar suprapune): dintre perechile apropiate ramane cea mai tare
+        pairs.Sort((x, y) => y.Snr.CompareTo(x.Snr));
+        var kept = new List<(double Center, double Snr, double Level)>();
+        foreach (var p in pairs)
+            if (kept.All(k => Math.Abs(k.Center - p.Center) >= MinSpacingHz)) kept.Add(p);
+        pairs = kept;
+
+        var added = new List<SkimmerStation>();
+        var removed = new List<SkimmerStation>();
+        lock (_lock)
+        {
+            foreach (var p in pairs)
+            {
+                // statie existenta aproape: frecventa urmarita lin
+                var st = _stations.FirstOrDefault(s => Math.Abs(s.OffsetHz - p.Center) <= 40);
+                if (st != null)
+                {
+                    st.OffsetHz += (p.Center - st.OffsetHz) * 0.3;
+                    st.SeenTick = tick;
+                    st.LastSeenUtc = DateTime.UtcNow;
+                    st.SnrDb = p.Snr;
+                    st.Level = p.Level;
+                    Place(st);
+                    continue;
+                }
+                // candidat: devine statie dupa 3 detectii la rand (~1,5 s), ca zgomotul sa nu faca statii
+                var c = _candidates.FirstOrDefault(x => Math.Abs(x.OffsetHz - p.Center) <= 30);
+                if (c == null) _candidates.Add(c = new Candidate { OffsetHz = p.Center });
+                else c.OffsetHz += (p.Center - c.OffsetHz) * 0.5;
+                c.Hits = c.Tick == tick - 5 ? c.Hits + 1 : 1;
+                c.Tick = tick;
+                if (c.Hits >= 3 && _stations.Count < MaxStations)
+                {
+                    _candidates.Remove(c);
+                    st = new SkimmerStation(_nextId++, c.OffsetHz) { SeenTick = tick, SnrDb = p.Snr, Level = p.Level, TextTick = tick };
+                    st.Codec.UsTty = UsTty;
+                    Place(st);
+                    _stations.Add(st);
+                    added.Add(st);
+                }
+            }
+            _candidates.RemoveAll(c => c.Tick != tick);
+
+            // doua statii pe aceeasi pereche: ramane cea care a decodat mai mult
+            for (int i = _stations.Count - 1; i >= 0; i--)
+            {
+                var s = _stations[i];
+                var other = _stations.FirstOrDefault(o => o != s && Math.Abs(o.OffsetHz - s.OffsetHz) < MinSpacingHz);
+                if (other == null) continue;
+                var loser = other.CharCount > s.CharCount || (other.CharCount == s.CharCount && other.Id < s.Id) ? s : other;
+                _stations.Remove(loser);
+                removed.Add(loser);
+                i = Math.Min(i, _stations.Count);
+            }
+
+            // statii disparute: nici vazute, nici text de DropAfterSeconds
+            long drop = (long)(DropAfterSeconds / TickSeconds);
+            for (int i = _stations.Count - 1; i >= 0; i--)
+            {
+                var s = _stations[i];
+                if (tick - s.SeenTick > drop && tick - s.TextTick > drop) { _stations.RemoveAt(i); removed.Add(s); }
+            }
+
+            AssignDecoders();
+        }
+        foreach (var s in removed) { s.Deep = null; s.Mixer = null; try { StationRemoved?.Invoke(s); } catch { } }
+        foreach (var s in added) try { StationAdded?.Invoke(s); } catch { }
+    }
+
+    /// <summary>Frecventa RF a Mark-ului si mixerul pe centrul nou (sub lacat).</summary>
+    private void Place(SkimmerStation st)
+    {
+        st.MarkHz = CenterHz + (long)Math.Round(st.OffsetHz + ShiftHz / 2);
+        if (st.Mixer != null && Math.Abs(st.Mixer.MixHz - st.OffsetHz) > 2) st.Mixer.Retune(st.OffsetHz);
+    }
+
+    /// <summary>DeepRTTY pe cele mai puternice statii fara decodor, pana la <see cref="MaxDecoders"/> (sub lacat).</summary>
+    private void AssignDecoders()
+    {
+        if (_inference == null) { _decoding = Array.Empty<SkimmerStation>(); return; }
+        int have = _stations.Count(s => s.Deep != null);
+        if (have < MaxDecoders)
+        {
+            foreach (var s in _stations.Where(s => s.Deep == null).OrderByDescending(s => s.Level))
+            {
+                if (have >= MaxDecoders) break;
+                s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz);
+                s.Deep = new DeepRttyStream(_inference, DeepHop);
+                s.NeedsHistory = true;
+                have++;
+            }
+        }
+        _decoding = _stations.Where(s => s.Deep != null).ToArray();
+    }
+}

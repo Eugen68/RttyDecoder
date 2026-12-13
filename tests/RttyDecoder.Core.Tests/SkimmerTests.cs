@@ -1,0 +1,201 @@
+using RttyDecoder.Core.Baudot;
+using RttyDecoder.Core.DeepRtty;
+using RttyDecoder.Core.Skimmer;
+
+namespace RttyDecoder.Core.Tests;
+
+/// <summary>Skimmer-ul RTTY pe IQ sintetic: mai multe statii pe frecvente diferite, Mark sus pe RF.</summary>
+public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
+{
+    private readonly DeepRttyModel _model;
+    public SkimmerTests(DeepRttyModelFixture fixture) => _model = fixture.Model;
+
+    private const int Rate = 96_000;
+    private const long Center = 14_080_000;
+
+    /// <summary>O statie: centrul perechii fata de centrul IQ, textul, amplitudinea.</summary>
+    private sealed record Station(double OffsetHz, string Text, double Amplitude, double StartSeconds = 0);
+
+    /// <summary>
+    /// IQ complex cu statii RTTY 45,45 baud, shift 170, faza continua: Mark = centru + 85 Hz (tonul de sus).
+    /// Fiecare statie: pauza pe Mark pana la start, 3 LTRS, textul, apoi Mark. Zgomot gaussian complex.
+    /// </summary>
+    private static float[] Generate(double seconds, IEnumerable<Station> stations, double noise, long seed)
+    {
+        int pairs = (int)(seconds * Rate);
+        var iq = new double[2 * pairs];
+        foreach (var st in stations)
+        {
+            // bitii: true = Mark; jumatati de bit ca la 1,5 biti de stop
+            var bits = new List<bool>();
+            int idleHalves = (int)(st.StartSeconds * 45.45 * 2) + 20;
+            for (int i = 0; i < idleHalves; i++) bits.Add(true);
+            var codec = new BaudotCodec();
+            void Char(int code)
+            {
+                bits.Add(false); bits.Add(false);
+                for (int b = 0; b < 5; b++) { bool m = ((code >> b) & 1) == 1; bits.Add(m); bits.Add(m); }
+                bits.Add(true); bits.Add(true); bits.Add(true);
+            }
+            for (int i = 0; i < 3; i++) Char(BaudotCodec.Ltrs);
+            foreach (char c in st.Text) foreach (int code in codec.Encode(c)) Char(code);
+            double halfBit = Rate / 45.45 / 2;
+            double phase = 0;
+            for (int i = 0; i < pairs; i++)
+            {
+                int idx = (int)(i / halfBit);
+                bool mark = idx >= bits.Count || bits[idx];
+                double f = st.OffsetHz + (mark ? 85 : -85);
+                phase += 2 * Math.PI * f / Rate;
+                iq[2 * i] += st.Amplitude * Math.Cos(phase);
+                iq[2 * i + 1] += st.Amplitude * Math.Sin(phase);
+            }
+        }
+        var rnd = new JavaRandom(seed);
+        var result = new float[2 * pairs];
+        for (int i = 0; i < 2 * pairs; i++) result[i] = (float)(iq[i] + noise * rnd.NextGaussian());
+        return result;
+    }
+
+    private static void Run(RttySkimmer sk, float[] iq)
+    {
+        const int block = 1920;   // 20 ms la 96 kHz
+        var buf = new float[2 * block];
+        int pairs = iq.Length / 2;
+        for (int p = 0; p < pairs; p += block)
+        {
+            int n = Math.Min(block, pairs - p);
+            Array.Copy(iq, 2 * p, buf, 0, 2 * n);
+            sk.Process(buf, n);
+        }
+    }
+
+    private static readonly Station[] Four =
+    {
+        new(-20_000, "", 0.05), new(-5_300, "", 0.02), new(7_100, "", 0.05), new(31_000, "", 0.01),
+    };
+
+    [Fact]
+    public void GasesteStatiileSiFrecventaMarkului()
+    {
+        var sk = new RttySkimmer(Rate, null);
+        sk.SetCenter(Center);
+        Run(sk, Generate(6, Four.Select(s => s with { Text = "RYRYRYRYRY CQ TEST" }), 0.01, 1));
+        var found = sk.Stations;
+        Assert.True(found.Count == 4, string.Join("; ", found.Select(f => $"{f.MarkHz - Center - 85} snr {f.SnrDb:0}")));
+        foreach (var st in Four)
+        {
+            long mark = Center + (long)st.OffsetHz + 85;
+            Assert.Contains(found, f => Math.Abs(f.MarkHz - mark) <= 5);
+        }
+    }
+
+    [Fact]
+    public void DoarZgomotFaraStatii()
+    {
+        var sk = new RttySkimmer(Rate, null);
+        sk.SetCenter(Center);
+        Run(sk, Generate(8, Array.Empty<Station>(), 0.02, 2));
+        Assert.Empty(sk.Stations);
+    }
+
+    [Fact]
+    public void UnTonSimpluNuEStatie()
+    {
+        // o purtatoare (CW, broadcast) nu are pereche la 170 Hz
+        int pairs = 6 * Rate;
+        var iq = Generate(6, Array.Empty<Station>(), 0.01, 3);
+        for (int i = 0; i < pairs; i++) { double p = 2 * Math.PI * 12_345.0 * i / Rate; iq[2 * i] += (float)(0.05 * Math.Cos(p)); iq[2 * i + 1] += (float)(0.05 * Math.Sin(p)); }
+        var sk = new RttySkimmer(Rate, null);
+        Run(sk, iq);
+        Assert.Empty(sk.Stations);
+    }
+
+    private static readonly string[] Texts =
+    {
+        "CQ TEST DE YO9VA YO9VA YO9VA K\nCQ TEST DE YO9VA YO9VA K\n",
+        "DL1ABC 599 001 001 DE PA4O PA4O K\nTU 73\n",
+        "CQ CQ DE W6IWI W6IWI W6IWI PSE K\nQRZ? DE W6IWI K\n",
+    };
+
+    [Fact]
+    public void DecodeazaMaiMulteStatiiDeodata()
+    {
+        var stations = new[] { new Station(-12_000, Texts[0], 0.04), new Station(3_300, Texts[1], 0.02), new Station(22_000, Texts[2], 0.03) };
+        var sk = new RttySkimmer(Rate, _model.RunConcurrent);
+        sk.SetCenter(Center);
+        Run(sk, Generate(28, stations, 0.01, 4));
+        Assert.True(sk.Stations.Count == 3, string.Join("; ", sk.Stations.Select(f => $"{f.MarkHz - Center - 85} dec {f.Decoding} txt '{f.Text}'")));
+        foreach (var st in stations)
+        {
+            var s = Assert.Single(sk.Stations, f => Math.Abs(f.MarkHz - (Center + (long)st.OffsetHz + 85)) <= 5);
+            Assert.True(s.Decoding);
+            string text = Synthetic.Normalize(s.Text);
+            Assert.Contains(Synthetic.Normalize(st.Text).Split(' ')[2], text);
+            Assert.True(Synthetic.Cer(st.Text, s.Text) < 0.1, $"{st.OffsetHz}: {s.Text}");
+        }
+    }
+
+    [Fact]
+    public void SpectruOglinditDaAceleasiStatii()
+    {
+        var stations = new[] { new Station(-9_000, Texts[0], 0.04), new Station(15_000, Texts[2], 0.03) };
+        var iq = Generate(24, stations, 0.01, 5);
+        // receptor cu I si Q inversate: in IQ totul e in oglinda
+        var mirrored = (float[])iq.Clone();
+        for (int i = 1; i < mirrored.Length; i += 2) mirrored[i] = -mirrored[i];
+        var sk = new RttySkimmer(Rate, _model.RunConcurrent) { Mirror = true };
+        sk.SetCenter(Center);
+        Run(sk, mirrored);
+        foreach (var st in stations)
+        {
+            var s = Assert.Single(sk.Stations, f => Math.Abs(f.MarkHz - (Center + (long)st.OffsetHz + 85)) <= 5);
+            Assert.True(Synthetic.Cer(st.Text, s.Text) < 0.1, s.Text);
+        }
+    }
+
+    [Fact]
+    public void CentrulNouScoateStatiile()
+    {
+        var sk = new RttySkimmer(Rate, null);
+        sk.SetCenter(Center);
+        Run(sk, Generate(5, Four, 0.01, 6));
+        Assert.NotEmpty(sk.Stations);
+        sk.SetCenter(Center + 50_000);
+        Assert.Empty(sk.Stations);
+    }
+
+    [Theory]
+    [InlineData(48_000)]
+    [InlineData(96_000)]
+    [InlineData(192_000)]
+    public void MixerulDa3200HzDinOriceRata(int rate)
+    {
+        var m = new ChannelMixer(rate, 1000);
+        int pairs = rate;   // 1 s
+        var iq = new float[2 * pairs];
+        int got = 0;
+        for (int i = 0; i < pairs; i += 4800) got += m.Process(iq.AsSpan(2 * i), Math.Min(4800, pairs - i)).Length;
+        Assert.InRange(got, 3199, 3201);
+    }
+
+    [Fact]
+    public void DouazeciSiCinciDeStatiiMaiRepedeDecatTimpulReal()
+    {
+        // ca intr-un concurs: 25 de statii la 1,5 kHz una de alta, niveluri diferite, 20 s
+        var stations = Enumerable.Range(0, 25)
+            .Select(i => new Station(-38_000 + i * 1_500 + (i % 3) * 170, $"CQ TEST DE YO{i % 10}AB{(char)('A' + i)} K ", 0.005 + 0.002 * (i % 5), i * 0.1))
+            .ToArray();
+        var iq = Generate(20, stations, 0.01, 7);
+        var sk = new RttySkimmer(Rate, _model.RunConcurrent);
+        sk.SetCenter(Center);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Run(sk, iq);
+        watch.Stop();
+        Assert.Equal(25, sk.StationCount);
+        Assert.Equal(25, sk.DecoderCount);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"{watch.Elapsed.TotalSeconds:0.0} s pentru 20 s de IQ");
+        int decoded = sk.Stations.Count(s => s.Text.Contains("CQ TEST", StringComparison.Ordinal));
+        Assert.True(decoded >= 23, $"{decoded} din 25 cu text");
+    }
+}

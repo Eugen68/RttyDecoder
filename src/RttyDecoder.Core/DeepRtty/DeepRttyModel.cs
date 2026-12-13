@@ -61,5 +61,17 @@ public sealed class DeepRttyModel : IDisposable
         }
     }
 
+    /// <summary>
+    /// Inferenta fara lacat, pentru mai multe statii in paralel (skimmer): ONNX Runtime permite apeluri Run
+    /// simultane pe aceeasi sesiune. Fiecare apel ramane pe un singur fir (IntraOpNumThreads = 1).
+    /// </summary>
+    public (float[] Data, long[] Dims)? RunConcurrent(float[] input, long[] dims)
+    {
+        var tensor = new DenseTensor<float>(input, dims.Select(d => (int)d).ToArray());
+        using var results = _session.Run(new[] { NamedOnnxValue.CreateFromTensor(_inputName, tensor) });
+        var output = results.First().AsTensor<float>();
+        return (output.ToArray(), output.Dimensions.ToArray().Select(d => (long)d).ToArray());
+    }
+
     public void Dispose() => _session.Dispose();
 }
