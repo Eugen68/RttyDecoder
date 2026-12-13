@@ -68,7 +68,10 @@ public static class Program
                 foreach (var item in corpus.Cases.Where(c => !options.TryGetValue("only", out var only) || c.Id == only))
                 {
                     if (item.GenerateNoiseSeconds > 0) GenerateNoise(Path.Combine(input, item.File), item.GenerateNoiseSeconds);
-                    foreach (string profile in item.Id == "noise" ? Profiles.Concat(["Chebyshev-no-SQL", "MatchedFilter-no-SQL"]) : Profiles)
+                    var profiles = item.Id == "noise" ? Profiles.Concat(["Chebyshev-no-SQL", "MatchedFilter-no-SQL"]) : Profiles;
+                    // --profiles DeepRTTY,MatchedFilter: doar configuratiile date (comparatii rapide)
+                    if (options.TryGetValue("profiles", out var only)) profiles = profiles.Where(p => only.Split(',').Contains(p, StringComparer.OrdinalIgnoreCase));
+                    foreach (string profile in profiles)
                     {
                         // Un proces per combinatie: varful de memorie nu mosteneste modelul cazului precedent.
                         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Gazda procesului nu poate fi identificata.");

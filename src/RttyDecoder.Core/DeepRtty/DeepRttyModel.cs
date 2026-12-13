@@ -21,7 +21,7 @@ public sealed class DeepRttyModel : IDisposable
 
     /// <summary>
     /// Implicit un singur fir de inferenta: cu mai multe, ONNX Runtime nu garanteaza rezultate
-    /// identice intre rulari (ordinea sumelor paralele), iar o fereastra de 12 s ia oricum doar
+    /// identice intre rulari (ordinea sumelor paralele), iar o fereastra de 6 s ia oricum doar
     /// cateva zeci de ms - de sute de ori mai repede decat timpul real.
     /// </summary>
     private static SessionOptions Options(int intraOpThreads)

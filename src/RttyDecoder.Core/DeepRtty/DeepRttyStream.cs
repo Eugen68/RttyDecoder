@@ -110,8 +110,8 @@ public static class DeepRttySpectrogram
 }
 
 /// <summary>
-/// Decodarea continua DeepRTTY (port al StreamingDecoder din rtty_stream.py): ferestre de 12 s
-/// pornite la ~8 s pe grila cadrelor de iesire, imbinate cu <see cref="OverlapMerger"/> - fiecare
+/// Decodarea continua DeepRTTY (port al StreamingDecoder din rtty_stream.py): ferestre de 6 s
+/// pornite la fiecare pas (implicit 4 s) pe grila cadrelor de iesire, imbinate cu <see cref="OverlapMerger"/> - fiecare
 /// caracter iese o singura data. <see cref="Preview"/> decodeaza coada inca neconfirmata.
 /// Nu e thread-safe: un singur fir de decodare.
 /// </summary>
@@ -131,7 +131,7 @@ public sealed class DeepRttyStream
     {
         _inferenta = inferenta;
         _hop = hop ?? DeepRttyConst.Hop;
-        if (_hop <= 0 || _hop > DeepRttyConst.Window || _hop % DeepRttyConst.OutputHopLength != 0)
+        if (_hop <= 0 || _hop > DeepRttyConst.MaxHop || _hop % DeepRttyConst.OutputHopLength != 0)
             throw new ArgumentOutOfRangeException(nameof(hop));
     }
 
@@ -186,8 +186,8 @@ public sealed class DeepRttyStream
 
     /// <summary>
     /// Coada neconfirmata: tokenii inca neconfirmati ai ultimei ferestre complete, pana la inceputul
-    /// zonei sigure a unei ferestre de final, plus fereastra de final (ultimele &lt;= 12 s, completate
-    /// in oglinda pana la 12 s, ca in referinta) de acolo incolo.
+    /// zonei sigure a unei ferestre de final, plus fereastra de final (ultimele &lt;= 6 s, completate
+    /// in oglinda pana la 6 s, ca in referinta) de acolo incolo.
     ///
     /// CORECTIE fata de port-ul Android: acolo coada era doar fereastra de final, iar tokenii ultimei
     /// ferestre dintre textul confirmat si inceputul ferestrei de final (pana la ~4 s) lipseau - din

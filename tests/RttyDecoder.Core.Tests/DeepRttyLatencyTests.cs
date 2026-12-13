@@ -14,7 +14,7 @@ public class DeepRttyLatencyTests : IClassFixture<DeepRttyModelFixture>
     private (string Text, double MedianLatency) Decode(short[] pcm, DeepRttyLatency latency)
     {
         var fe = new RttyFrontEnd(48000);
-        var stream = new DeepRttyStream(_model.Run, DeepRttyConst.HopFor((int)latency));
+        var stream = new DeepRttyStream(_model.Run, DeepRttyConst.HopFor(latency));
         var rx = new BaudotCodec();
         var sb = new StringBuilder();
         var lat = new List<double>();
@@ -48,22 +48,20 @@ public class DeepRttyLatencyTests : IClassFixture<DeepRttyModelFixture>
     {
         string text = Synthetic.Text + Synthetic.Text;
         var pcm = Generate(text, new Options { SnrDb = 0, Seed = 7 });
-        var precis = Decode(pcm, DeepRttyLatency.Precis);
         var normal = Decode(pcm, DeepRttyLatency.Normal);
         var rapid = Decode(pcm, DeepRttyLatency.Rapid);
-        Assert.True(Cer(text, precis.Text) < 0.01, precis.Text);
         Assert.True(Cer(text, normal.Text) < 0.01, normal.Text);
         Assert.True(Cer(text, rapid.Text) < 0.01, rapid.Text);
-        // masurat: ~13 s / ~7 s / ~4 s
-        Assert.True(normal.MedianLatency < precis.MedianLatency * 0.7, $"{normal.MedianLatency} vs {precis.MedianLatency}");
-        Assert.True(rapid.MedianLatency < normal.MedianLatency, $"{rapid.MedianLatency} vs {normal.MedianLatency}");
-        Assert.True(normal.MedianLatency < 8.5, normal.MedianLatency.ToString());
+        // masurat cu modelul din decembrie 2026: ~3,5 s / ~6,5 s
+        Assert.True(rapid.MedianLatency < normal.MedianLatency * 0.75, $"{rapid.MedianLatency} vs {normal.MedianLatency}");
+        Assert.True(rapid.MedianLatency < 5, rapid.MedianLatency.ToString());
+        Assert.True(normal.MedianLatency < 8, normal.MedianLatency.ToString());
     }
 
     [Theory]
     [InlineData(2.0)]
+    [InlineData(3.0)]
     [InlineData(4.0)]
-    [InlineData(8.0)]
     public void HopIsOnTheOutputFrameGrid(double seconds)
     {
         int hop = DeepRttyConst.HopFor(seconds);
@@ -72,9 +70,20 @@ public class DeepRttyLatencyTests : IClassFixture<DeepRttyModelFixture>
     }
 
     [Fact]
+    public void HopIsLimitedByTheWindowOverlap()
+    {
+        // fereastra de 6 s: suprapunerea fara margini trebuie sa cuprinda doua caractere (~4,6 s maxim)
+        Assert.Equal(DeepRttyConst.MaxHop, DeepRttyConst.HopFor(8.0));
+        Assert.InRange(DeepRttyConst.MaxHop / (double)DeepRttyConst.SampleRate, 4.5, 4.7);
+        Assert.True(DeepRttyConst.Window - DeepRttyConst.MaxHop - 2 * DeepRttyConst.EdgeGuard >= 2 * DeepRttyConst.CharacterSamples);
+        // setarea veche "Precis" = Normal
+        Assert.Equal(DeepRttyConst.HopFor(DeepRttyLatency.Normal), DeepRttyConst.HopFor(DeepRttyLatency.Precis));
+    }
+
+    [Fact]
     public void InvalidHopIsRejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new DeepRttyStream(_model.Run, 100));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DeepRttyStream(_model.Run, DeepRttyConst.Window + DeepRttyConst.OutputHopLength));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DeepRttyStream(_model.Run, DeepRttyConst.MaxHop + DeepRttyConst.OutputHopLength));
     }
 }

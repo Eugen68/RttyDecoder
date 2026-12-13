@@ -1,7 +1,7 @@
 # Componente terte
 
 ## DeepRTTY (modelul neural)
-`src/RttyDecoder.Core/Models/model_rtty_2026-10.onnx` si algoritmul de decodare in flux
+`src/RttyDecoder.Core/Models/model_rtty_2026-12.onnx` si algoritmul de decodare in flux
 (`DeepRtty/*`) provin din [e04/DeepRTTY](https://github.com/e04/DeepRTTY), licenta MIT.
 
 ## ONNX Runtime
