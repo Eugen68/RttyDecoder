@@ -47,6 +47,14 @@ public sealed class SkimmerStation
     /// <summary>Decodor nou: primeste intai istoricul IQ (inceputul transmisiei, de dinainte de detectie).</summary>
     internal bool NeedsHistory;
     internal double Level;
+
+    /// <summary>
+    /// Confirmata ca RTTY pe canalul ei (<see cref="RttyVerifier"/>): doar atunci apare in <see cref="RttySkimmer.Stations"/>.
+    /// Perechile de tonuri care nu sunt RTTY (FT8/FT4, CW, purtatoare) nu ajung niciodata in lista.
+    /// </summary>
+    public bool Verified { get; internal set; }
+
+    internal readonly RttyVerifier Verifier = new();
 }
 
 /// <summary>
@@ -140,24 +148,32 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>Un rand de spectru mediat (dB, de la -Fs/2 la +Fs/2), la fiecare 200 ms, pentru banda din interfata.</summary>
     public event Action<float[]>? SpectrumRow;
 
-    /// <summary>Copie a statiilor, in ordinea frecventei.</summary>
+    /// <summary>Copie a statiilor confirmate ca RTTY, in ordinea frecventei.</summary>
     public List<SkimmerStation> Stations
     {
         get
         {
             lock (_lock)
             {
-                var l = new List<SkimmerStation>(_stations);
+                var l = _stations.Where(s => s.Verified).ToList();
                 l.Sort((a, b) => a.MarkHz.CompareTo(b.MarkHz));
                 return l;
             }
         }
     }
 
-    public int StationCount { get { lock (_lock) return _stations.Count; } }
+    public int StationCount { get { lock (_lock) return _stations.Count(s => s.Verified); } }
+
+    /// <summary>Perechi gasite care inca se verifica (sau nu sunt RTTY si asteapta sa fie scoase).</summary>
+    public int PendingCount { get { lock (_lock) return _stations.Count(s => !s.Verified); } }
+
+    /// <summary>Cat se ignora o frecventa pe care s-a gasit altceva decat RTTY (FT8, CW...).</summary>
+    public double RejectSeconds { get; set; } = 90;
+
+    private readonly List<(double OffsetHz, long UntilTick)> _rejected = new();
 
     /// <summary>Statii decodate acum cu DeepRTTY.</summary>
-    public int DecoderCount => _decoding.Length;
+    public int DecoderCount => _decoding.Count(s => s.Deep != null);
 
     /// <summary>
     /// Centrul IQ s-a schimbat (receptorul s-a mutat): statiile vechi nu mai sunt la aceleasi linii, deci se
@@ -183,10 +199,11 @@ public sealed class RttySkimmer : IDisposable
             removed = _stations.ToArray();
             _stations.Clear();
             _candidates.Clear();
+            _rejected.Clear();
             _decoding = Array.Empty<SkimmerStation>();
             Array.Clear(_avg);
         }
-        foreach (var s in removed) try { StationRemoved?.Invoke(s); } catch { }
+        foreach (var s in removed) if (s.Verified) try { StationRemoved?.Invoke(s); } catch { }
     }
 
     // ------------------------------------------------------------------
@@ -328,18 +345,20 @@ public sealed class RttySkimmer : IDisposable
         void One(SkimmerStation st)
         {
             var mixer = st.Mixer; var deep = st.Deep;
-            if (mixer == null || deep == null) return;
+            if (mixer == null) return;
             if (st.NeedsHistory)
             {
                 st.NeedsHistory = false;
                 if (history != null && historyPairs > 0)
                 {
                     var past = mixer.Process(history, historyPairs).ToArray();
-                    lock (deep) Decoded(st, deep.Push(past, past.Length));
+                    if (!st.Verified) st.Verifier.Push(past);
+                    if (deep != null) lock (deep) Decoded(st, deep.Push(past, past.Length));
                 }
             }
             var audio = mixer.Process(iq, pairs).ToArray();
-            lock (deep) Decoded(st, deep.Push(audio, audio.Length));
+            if (!st.Verified) st.Verifier.Push(audio);
+            if (deep != null) lock (deep) Decoded(st, deep.Push(audio, audio.Length));
         }
         if (snap.Length == 1) One(snap[0]);
         else if (snap.Length > 1) Parallel.ForEach(snap, One);
@@ -371,7 +390,7 @@ public sealed class RttySkimmer : IDisposable
             st.TextTick = Interlocked.Read(ref _tick);
             st.LastTextUtc = DateTime.UtcNow;
         }
-        try { Text?.Invoke(st, t); } catch { }
+        if (st.Verified) try { Text?.Invoke(st, t); } catch { }
     }
 
     private void Analyze()
@@ -479,6 +498,8 @@ public sealed class RttySkimmer : IDisposable
                     Place(st);
                     continue;
                 }
+                // pe o frecventa unde s-a gasit FT8 / CW / purtatoare: nimic, o vreme
+                if (_rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 60)) continue;
                 // candidat: devine statie dupa 3 detectii la rand (~1,5 s), ca zgomotul sa nu faca statii
                 var c = _candidates.FirstOrDefault(x => Math.Abs(x.OffsetHz - p.Center) <= 30);
                 if (c == null) _candidates.Add(c = new Candidate { OffsetHz = p.Center });
@@ -492,10 +513,28 @@ public sealed class RttySkimmer : IDisposable
                     st.Codec.UsTty = UsTty;
                     Place(st);
                     _stations.Add(st);
-                    added.Add(st);
                 }
             }
             _candidates.RemoveAll(c => c.Tick != tick);
+            _rejected.RemoveAll(x => x.UntilTick < tick);
+
+            // verificarea pe canal: RTTY -> apare in lista; altceva -> scoasa, frecventa ignorata o vreme
+            for (int i = _stations.Count - 1; i >= 0; i--)
+            {
+                var s = _stations[i];
+                if (s.Verified) continue;
+                if (s.Verifier.Verdict == RttyVerdict.Rtty)
+                {
+                    s.Verified = true;
+                    added.Add(s);
+                }
+                else if (s.Verifier.Verdict == RttyVerdict.NotRtty)
+                {
+                    _stations.RemoveAt(i);
+                    removed.Add(s);
+                    _rejected.Add((s.OffsetHz, tick + (long)(RejectSeconds / TickSeconds)));
+                }
+            }
 
             // doua statii pe aceeasi pereche: ramane cea care a decodat mai mult
             for (int i = _stations.Count - 1; i >= 0; i--)
@@ -503,7 +542,8 @@ public sealed class RttySkimmer : IDisposable
                 var s = _stations[i];
                 var other = _stations.FirstOrDefault(o => o != s && Math.Abs(o.OffsetHz - s.OffsetHz) < MinSpacingHz);
                 if (other == null) continue;
-                var loser = other.CharCount > s.CharCount || (other.CharCount == s.CharCount && other.Id < s.Id) ? s : other;
+                var loser = other.Verified != s.Verified ? (s.Verified ? other : s)
+                    : other.CharCount > s.CharCount || (other.CharCount == s.CharCount && other.Id < s.Id) ? s : other;
                 _stations.Remove(loser);
                 removed.Add(loser);
                 i = Math.Min(i, _stations.Count);
@@ -519,7 +559,7 @@ public sealed class RttySkimmer : IDisposable
 
             AssignDecoders();
         }
-        foreach (var s in removed) { s.Deep = null; s.Mixer = null; try { StationRemoved?.Invoke(s); } catch { } }
+        foreach (var s in removed) { s.Deep = null; s.Mixer = null; if (s.Verified) try { StationRemoved?.Invoke(s); } catch { } }
         foreach (var s in added) try { StationAdded?.Invoke(s); } catch { }
     }
 
@@ -551,19 +591,20 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>DeepRTTY pe cele mai puternice statii fara decodor, pana la <see cref="MaxDecoders"/> (sub lacat).</summary>
     private void AssignDecoders()
     {
-        if (_inference == null) { _decoding = Array.Empty<SkimmerStation>(); return; }
-        int have = _stations.Count(s => s.Deep != null);
+        // canalul (si verificarea RTTY) pentru fiecare statie cu loc; DeepRTTY doar daca exista model.
+        // Intai statiile confirmate, apoi cele mai puternice.
+        int have = _stations.Count(s => s.Mixer != null);
         if (have < MaxDecoders)
         {
-            foreach (var s in _stations.Where(s => s.Deep == null).OrderByDescending(s => s.Level))
+            foreach (var s in _stations.Where(s => s.Mixer == null).OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level))
             {
                 if (have >= MaxDecoders) break;
                 s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz);
-                s.Deep = new DeepRttyStream(_inference, DeepHop);
+                if (_inference != null) s.Deep = new DeepRttyStream(_inference, DeepHop);
                 s.NeedsHistory = true;
                 have++;
             }
         }
-        _decoding = _stations.Where(s => s.Deep != null).ToArray();
+        _decoding = _stations.Where(s => s.Mixer != null).ToArray();
     }
 }

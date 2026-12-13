@@ -70,9 +70,12 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         }
     }
 
+    // statiile emit continuu (un CQ lung): skimmer-ul arata doar semnalele manipulate ca RTTY
+    private const string Cq = "CQ CQ TEST DE YO9VA YO9VA YO9VA TEST CQ CQ TEST DE YO9VA YO9VA YO9VA TEST CQ CQ TEST DE YO9VA YO9VA YO9VA TEST";
+
     private static readonly Station[] Four =
     {
-        new(-20_000, "", 0.05), new(-5_300, "", 0.02), new(7_100, "", 0.05), new(31_000, "", 0.01),
+        new(-20_000, Cq, 0.05), new(-5_300, Cq, 0.02), new(7_100, Cq, 0.05), new(31_000, Cq, 0.01),
     };
 
     [Fact]
@@ -186,10 +189,67 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         // 30 dB mai slaba, la 600 Hz de una foarte tare: e o statie (benzile laterale sunt cu ~47 dB mai jos acolo)
         var sk = new RttySkimmer(Rate, null);
         sk.SetCenter(Center);
-        Run(sk, Generate(6, new[] { new Station(3_000, "CQ CQ DE W1AW W1AW K", 0.3), new Station(3_600, "CQ CQ DE K1ABC K1ABC K", 0.3 / 31.6) }, 0.0003, 10));
+        Run(sk, Generate(6, new[] { new Station(3_000, Cq, 0.3), new Station(3_600, Cq, 0.3 / 31.6) }, 0.0003, 10));
         Assert.Equal(2, sk.Stations.Count);
         Assert.Contains(sk.Stations, st => Math.Abs(st.MarkHz - Center - 85 - 3_600) <= 5);
         Assert.True(RttySkimmer.SkirtDb(600) > 40);
+    }
+
+    /// <summary>Adauga in IQ un semnal complex cu frecventa instantanee data (Hz fata de centru) la fiecare esantion.</summary>
+    private static void AddTone(float[] iq, Func<int, double> hzAt, Func<int, double> ampAt)
+    {
+        double ph = 0;
+        for (int i = 0; i < iq.Length / 2; i++)
+        {
+            ph += 2 * Math.PI * hzAt(i) / Rate;
+            double a = ampAt(i);
+            if (a == 0) continue;
+            iq[2 * i] += (float)(a * Math.Cos(ph));
+            iq[2 * i + 1] += (float)(a * Math.Sin(ph));
+        }
+    }
+
+    [Fact]
+    public void DoarRttyNuFt8CwSauPurtatoare()
+    {
+        var iq = Generate(16, new[] { new Station(-20_000, Cq + Cq, 0.05), new Station(7_100, Cq + Cq, 0.02) }, 0.01, 11);
+        // doua FT8 la 170 Hz unul de altul (8 tonuri la 6,25 Hz, simboluri de 160 ms)
+        foreach (var (f0, seed) in new[] { (12_000.0, 1), (12_170.0, 2) })
+        {
+            var r = new Random(seed);
+            var tones = Enumerable.Range(0, 200).Select(_ => r.Next(8)).ToArray();
+            AddTone(iq, i => f0 + 6.25 * tones[i / (int)(0.16 * Rate)], _ => 0.04);
+        }
+        // doua CW (22 WPM) la 170 Hz unul de altul
+        foreach (var (f0, seed) in new[] { (-30_000.0, 3), (-29_830.0, 4) })
+        {
+            var r = new Random(seed);
+            var on = new bool[iq.Length / 2];
+            int dit = (int)(0.055 * Rate);
+            for (int i = 0; i < on.Length;)
+            {
+                int len = (r.Next(2) == 0 ? 1 : 3) * dit;
+                for (int k = 0; k < len && i < on.Length; k++, i++) on[i] = true;
+                i += (r.Next(4) == 0 ? 3 : 1) * dit;
+            }
+            AddTone(iq, _ => f0, i => on[i] ? 0.04 : 0);
+        }
+        // doua purtatoare la 170 Hz
+        AddTone(iq, _ => 25_000, _ => 0.03);
+        AddTone(iq, _ => 25_170, _ => 0.02);
+
+        var sk = new RttySkimmer(Rate, null);
+        sk.SetCenter(Center);
+        var shown = new List<long>();
+        sk.StationAdded += st => shown.Add(st.MarkHz - Center - 85);
+        Run(sk, iq);
+        // niciodata aratate, nici macar o clipa
+        Assert.Equal(2, shown.Count);
+        var marks = sk.Stations.Select(st => st.MarkHz - Center - 85).OrderBy(x => x).ToArray();
+        Assert.Equal(2, marks.Length);
+        Assert.InRange(marks[0], -20_005, -19_995);
+        Assert.InRange(marks[1], 7_095, 7_105);
+        Assert.Equal(0, sk.PendingCount);   // celelalte au fost scoase, nu asteapta la nesfarsit
     }
 
     [Fact]

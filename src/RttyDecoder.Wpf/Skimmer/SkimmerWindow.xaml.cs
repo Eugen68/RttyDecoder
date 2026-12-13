@@ -126,6 +126,40 @@ public partial class SkimmerWindow : Window
     {
         SourceRspItem.IsChecked = _vm.Source == SkimmerSourceKind.Rsp;
         SourceWavItem.IsChecked = _vm.Source == SkimmerSourceKind.Wav;
+        SourceSoundItem.IsChecked = _vm.Source == SkimmerSourceKind.SoundCard;
+    }
+
+    /// <summary>Intrarile audio, citite la fiecare deschidere (un cablu virtual instalat intre timp apare).</summary>
+    private void OnSoundMenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource != SourceSoundItem) return;
+        SourceSoundItem.Items.Clear();
+        IReadOnlyList<RttyDecoder.Audio.AudioDevice> devices;
+        try { devices = RttyDecoder.Audio.WasapiIqSource.ListDevices(); }
+        catch (Exception error)
+        {
+            SourceSoundItem.Items.Add(new MenuItem { Header = "Intrarile audio nu se pot citi: " + error.Message, IsEnabled = false });
+            return;
+        }
+        if (devices.Count == 0) SourceSoundItem.Items.Add(new MenuItem { Header = "(nicio intrare audio activa)", IsEnabled = false });
+        foreach (var d in devices)
+        {
+            var item = new MenuItem
+            {
+                Header = d.ToString(),
+                IsCheckable = true,
+                IsChecked = _vm.Source == SkimmerSourceKind.SoundCard && (_vm.AudioDeviceId ?? "") == d.Id,
+            };
+            item.Click += (_, _) =>
+            {
+                _vm.AudioDeviceId = d.Id;
+                _vm.Source = SkimmerSourceKind.SoundCard;
+                if (!_vm.IsRunning)
+                    _vm.Message = $"IQ din {d.Name} (stanga = I, dreapta = Q): scrie in Centru kHz frecventa centrala (LO) din programul SDR, apoi PORNESTE.";
+                UpdateSourceItems();
+            };
+            SourceSoundItem.Items.Add(item);
+        }
     }
 
     private void OnHelp(object sender, RoutedEventArgs e) => HelpRequested?.Invoke("12-skimmer");

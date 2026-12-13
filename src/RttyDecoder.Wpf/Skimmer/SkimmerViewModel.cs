@@ -107,7 +107,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     private string _gainText = "";
     public string GainText { get => _gainText; private set => Set(ref _gainText, value); }
 
-    public long CenterHz => _source?.CenterHz ?? Settings.CenterHz;
+    public long CenterHz => _source is ITunableIqSource t ? t.CenterHz : Settings.CenterHz;
 
     public int SampleRate => _source?.SampleRate ?? Settings.SampleRate;
 
@@ -214,7 +214,9 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             long hz = (long)Math.Round(khz * 1000);
             if (hz < 100_000 || hz > 2_000_000_000 || hz == Settings.CenterHz) return;
             Settings.CenterHz = hz;
+            Interlocked.Exchange(ref _manualCenter, hz);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CenterHz));
             // fara urmarirea VFO-ului receptorul se muta pe centrul scris
             if (_source is ITunableIqSource t && !(Settings.FollowVfo && _host.RigState.Connected)) t.Tune(hz);
         }
@@ -316,6 +318,15 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         }
     }
 
+    private long _manualCenter;
+
+    /// <summary>Intrarea audio IQ aleasa (null = implicita).</summary>
+    public string? AudioDeviceId
+    {
+        get => Settings.AudioDeviceId;
+        set { if (Settings.AudioDeviceId == value) return; Settings.AudioDeviceId = value; OnPropertyChanged(); NeedsRestart(); }
+    }
+
     private void NeedsRestart()
     {
         if (IsRunning) Message = "Schimbarea se aplica la urmatoarea pornire (OPRESTE, apoi PORNESTE).";
@@ -335,6 +346,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
 
     private static IIqSource CreateSource(SkimmerSettings s, long center) => s.Source switch
     {
+        SkimmerSourceKind.SoundCard => new RttyDecoder.Audio.WasapiIqSource(s.AudioDeviceId, center),
         SkimmerSourceKind.Wav => new WavIqSource(
             string.IsNullOrWhiteSpace(s.WavPath) ? throw new InvalidOperationException("alege un fisier WAV IQ") : s.WavPath, center, realTime: true),
         _ => new RspIqSource(s.SampleRate, center, RspOptionsFor(s, 0)),
@@ -373,7 +385,10 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             skimmer.SpectrumRow += row => _spectrum = row;
             var s = skimmer;
             var src = source;
-            source.Iq += (iq, pairs, _) => s.Feed(iq, pairs, src.CenterHz);
+            // receptorul acordat de program isi stie centrul; la WAV / cablu virtual il da utilizatorul (si il poate
+            // corecta din mers, cand muta LO-ul in programul SDR)
+            Interlocked.Exchange(ref _manualCenter, Settings.CenterHz);
+            source.Iq += (iq, pairs, _) => s.Feed(iq, pairs, src is ITunableIqSource ? src.CenterHz : Interlocked.Read(ref _manualCenter));
             source.Log += text => _dispatcher.BeginInvoke(() => Message = text);
             if (source is WavIqSource wav)
                 wav.Finished += () => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(_source, src)) Message = "WAV IQ terminat."; });
@@ -495,7 +510,8 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         string lag = k.PendingSeconds >= 1 ? $", intarziere {k.PendingSeconds:0.0} s" : "";
         string lost = k.Overruns > 0 ? $", {k.Overruns} blocuri pierdute (procesor prea incet)" : "";
         string spots = _spots is { } sp ? $", spoturi {sp.SpotCount} la {sp.ClientCount} logger(e)" : "";
-        Status = $"{Rows.Count} statii, {k.DecoderCount} decodate{spots}{lag}{lost}";
+        string pending = k.PendingCount > 0 ? $" (+{k.PendingCount} in verificare)" : "";
+        Status = $"{Rows.Count} statii RTTY{pending}, {k.DecoderCount} decodate{spots}{lag}{lost}";
     }
 
     private void ClearRows()

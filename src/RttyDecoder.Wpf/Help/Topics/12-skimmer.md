@@ -10,6 +10,7 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 - **Culori**: verde = indicativ cunoscut (MASTER.SCP / LoTW), galben = doar forma de indicativ. Cu fereastra Contest deschisa: roz = multiplicator nou, gri taiat = dublu.
 - **Randul verde / galben**: decodorul principal e acum pe statia aceea (sub 15 Hz) sau aproape (sub 50 Hz).
 - Un decodor nou primeste si ultimele 4 secunde de semnal, deci prinde de obicei si inceputul (CQ-ul cu indicativul).
+- **Doar RTTY**: o pereche de tonuri gasita in spectru apare in lista abia dupa ce canalul ei arata RTTY - un singur ton odata, schimbari dese in ritmul bitilor (45,45 Bd), fara pauze. FT8/FT4, CW, purtatoarele sau doua semnale care se intampla sa fie la 170 Hz unul de altul nu apar; frecventa lor e ignorata 90 s. In bara de jos, "in verificare" sunt perechile care inca se verifica (cateva secunde). O statie RTTY care tine doar purtatoarea pe Mark (fara text) apare cand incepe sa transmita.
 
 ## QSY
 
@@ -43,6 +44,14 @@ Bifeaza **spoturi telnet**: skimmer-ul porneste un server DX cluster pe portul d
 - **din retea**: si alte calculatoare (de ex. logger-ul pe alt PC); altfel doar acest calculator.
 
 Serverul porneste si se opreste odata cu skimmer-ul.
+
+## IQ din cablu virtual sau placa de sunet
+
+**Sursa > Cablu virtual / placa de sunet** arata intrarile audio; alege-o pe cea pe care vine IQ-ul (de exemplu **CABLE Output** de la VB-Cable sau **Line 1** de la VAC), trimis de alt program SDR (SDRuno, HDSDR, SDR Console...) pe iesirea lui IQ.
+
+- intrarea trebuie sa fie **stereo**: stanga = I, dreapta = Q (daca statiile apar oglindite, bifeaza **spectru inversat**);
+- banda e rata intrarii din Windows (Sunet > Inregistrare > Proprietati > Avansat): 48, 96 sau 192 kHz - pune acolo aceeasi rata ca in programul SDR;
+- **Centru kHz**: frecventa centrala (LO) din programul SDR; se poate corecta si din mers, cand muti LO-ul acolo. Skimmer-ul nu poate muta el acel receptor, deci **dupa VFO** nu se aplica.
 
 ## Fara receptor: WAV IQ
 

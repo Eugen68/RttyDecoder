@@ -7,6 +7,8 @@ public enum SkimmerSourceKind
     Rsp,
     /// <summary>Fisier WAV IQ (stereo I/Q), pentru proba fara receptor.</summary>
     Wav,
+    /// <summary>Intrare audio stereo cu IQ: cablu virtual (de la SDRuno, HDSDR, SDR Console...) sau placa de sunet.</summary>
+    SoundCard,
 }
 
 /// <summary>Setarile ferestrei Skimmer (salvate in settings.json).</summary>
@@ -48,6 +50,9 @@ public sealed class SkimmerSettings
     public long CenterHz { get; set; } = 14_080_000;
 
     public string? WavPath { get; set; }
+
+    /// <summary>Intrarea audio IQ (Id-ul WASAPI; null = cea implicita).</summary>
+    public string? AudioDeviceId { get; set; }
 
     /// <summary>Pragul de detectie peste zgomot (dB).</summary>
     public double DetectDb { get; set; } = 8;

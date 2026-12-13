@@ -144,8 +144,16 @@ public partial class MainWindow
             });
             var expected = SmokeStations.Select(s => s.Call).ToHashSet();
             var deadline = DateTime.UtcNow.AddSeconds(60);
+            int maxRows = 0;
             while (DateTime.UtcNow < deadline && model.Rows.Count(r => expected.Contains(r.Call)) < SmokeStations.Length)
+            {
                 await Task.Delay(500);
+                maxRows = Math.Max(maxRows, model.Rows.Count);
+            }
+            // FT8 si CW din WAV nu apar nici macar o clipa
+            if (maxRows > SmokeStations.Length) throw new InvalidOperationException($"{maxRows} rows at some point (non-RTTY shown)");
+            // si raman ascunse dupa ce s-au verificat
+            await Task.Delay(8000);
             await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             window.UpdateLayout();
             var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
@@ -212,6 +220,34 @@ public partial class MainWindow
                 phase += 2 * Math.PI * (offset + (mark ? 85 : -85)) / rate;
                 iq[2 * i] += amplitude * Math.Cos(phase);
                 iq[2 * i + 1] += amplitude * Math.Sin(phase);
+            }
+        }
+        // semnale care nu sunt RTTY si nu trebuie sa apara: doua FT8 si doua CW la 170 Hz unul de altul
+        var r8 = new Random(5);
+        int sym = (int)(0.16 * rate), dit = (int)(0.055 * rate);
+        foreach (double f0 in new[] { 19_000.0, 19_170.0 })
+        {
+            var tones = Enumerable.Range(0, (int)(seconds / 0.16) + 2).Select(_ => r8.Next(8)).ToArray();
+            double ph = 0;
+            for (int i = 0; i < pairs; i++)
+            {
+                ph += 2 * Math.PI * (f0 + 6.25 * tones[i / sym]) / rate;
+                iq[2 * i] += 0.03 * Math.Cos(ph);
+                iq[2 * i + 1] += 0.03 * Math.Sin(ph);
+            }
+        }
+        foreach (double f0 in new[] { -12_000.0, -11_830.0 })
+        {
+            for (int i = 0; i < pairs;)
+            {
+                int len = (r8.Next(2) == 0 ? 1 : 3) * dit;
+                for (int k = 0; k < len && i < pairs; k++, i++)
+                {
+                    double ph = 2 * Math.PI * f0 * i / rate;
+                    iq[2 * i] += 0.03 * Math.Cos(ph);
+                    iq[2 * i + 1] += 0.03 * Math.Sin(ph);
+                }
+                i += (r8.Next(4) == 0 ? 3 : 1) * dit;
             }
         }
         var rnd = new Random(12345);

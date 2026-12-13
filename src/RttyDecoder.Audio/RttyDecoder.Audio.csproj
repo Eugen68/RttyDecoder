@@ -12,4 +12,8 @@
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\HamSdr\HamSdr.csproj" />
+  </ItemGroup>
+
 </Project>

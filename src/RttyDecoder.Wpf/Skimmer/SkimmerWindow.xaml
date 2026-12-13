@@ -19,6 +19,10 @@
         <Menu DockPanel.Dock="Top">
             <MenuItem Header="_Sursa">
                 <MenuItem Header="_SDRplay (RSP)" IsCheckable="True" x:Name="SourceRspItem" Click="OnSourceRsp" />
+                <MenuItem Header="_Cablu virtual / placa de sunet (IQ stereo)" x:Name="SourceSoundItem" SubmenuOpened="OnSoundMenuOpened"
+                          ToolTip="IQ de la alt program SDR (SDRuno, HDSDR, SDR Console...) prin VAC / VB-Cable: stanga = I, dreapta = Q. Scrie centrul (LO-ul) in Centru kHz.">
+                    <MenuItem Header="(se cauta intrarile...)" IsEnabled="False" />
+                </MenuItem>
                 <MenuItem Header="Fisier _WAV IQ..." IsCheckable="True" x:Name="SourceWavItem" Click="OnSourceWav" />
                 <Separator />
                 <MenuItem Header="_Goleste lista" Command="{Binding ClearCommand}" />
