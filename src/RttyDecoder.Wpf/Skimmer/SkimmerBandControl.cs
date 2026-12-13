@@ -13,7 +13,7 @@ namespace RttyDecoder.Wpf.Skimmer;
 /// </summary>
 public sealed class SkimmerBandControl : FrameworkElement
 {
-    private const double LabelLane = 17, Lanes = 3, ScaleHeight = 18;
+    private const double LabelLane = 17, Lanes = 3, ScaleHeight = 18, PointerLane = 20;
     private const double DynamicDb = 36;
 
     private WriteableBitmap? _bitmap;
@@ -57,7 +57,7 @@ public sealed class SkimmerBandControl : FrameworkElement
 
     private double WaterfallTop => LabelLane * Lanes;
 
-    private Rect WaterfallRect => new(0, WaterfallTop, ActualWidth, Math.Max(0, ActualHeight - WaterfallTop - ScaleHeight));
+    private Rect WaterfallRect => new(0, WaterfallTop, ActualWidth, Math.Max(0, ActualHeight - WaterfallTop - ScaleHeight - PointerLane));
 
     /// <summary>Latimea vazuta (Hz).</summary>
     public double SpanHz => _spanHz > 0 && _rate > 0 ? Math.Min(_spanHz, _rate) : _rate;
@@ -173,7 +173,7 @@ public sealed class SkimmerBandControl : FrameworkElement
                     dc.DrawImage(_bitmap, wf);
                     dc.Pop();
                 }
-                dc.DrawRectangle(SegmentBrush, null, new Rect(x0, h - ScaleHeight - 3, x1 - x0, 3));
+                dc.DrawRectangle(SegmentBrush, null, new Rect(x0, h - PointerLane - ScaleHeight - 3, x1 - x0, 3));
             }
         }
 
@@ -213,7 +213,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         }
 
         // scara
-        double scaleTop = h - ScaleHeight;
+        double scaleTop = h - PointerLane - ScaleHeight;
         dc.DrawLine(ScalePen, new Point(0, scaleTop), new Point(w, scaleTop));
         double step = NiceStep(SpanHz / Math.Max(1, w / 90));
         double first = Math.Ceiling(LowHz / step) * step;
@@ -225,6 +225,37 @@ public sealed class SkimmerBandControl : FrameworkElement
             var t = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, ScaleFace, 10, MutedBrush, dpi);
             dc.DrawText(t, new Point(Math.Clamp(x - t.Width / 2, 0, Math.Max(0, w - t.Width)), scaleTop + 3));
         }
+
+        // sub scara, deasupra listei: triunghiul verde pe statia de sub mouse din lista
+        double laneTop = h - PointerLane;
+        dc.DrawRectangle(LaneBrush, null, new Rect(0, laneTop, w, PointerLane));
+        if (_pointerMarkHz is { } pm)
+        {
+            double x = HzToX(pm - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2);
+            if (x >= 0 && x <= w)
+            {
+                var tri = new StreamGeometry();
+                using (var g = tri.Open())
+                {
+                    g.BeginFigure(new Point(x, laneTop + 2), true, true);
+                    g.LineTo(new Point(x + 8, laneTop + PointerLane - 2), true, false);
+                    g.LineTo(new Point(x - 8, laneTop + PointerLane - 2), true, false);
+                }
+                tri.Freeze();
+                dc.DrawGeometry(KnownBrush, null, tri);
+                dc.DrawLine(PointerPen, new Point(x, wf.Top), new Point(x, wf.Bottom));
+            }
+        }
+    }
+
+    private long? _pointerMarkHz;
+
+    /// <summary>Statia de sub mouse in lista (Mark-ul ei): triunghiul verde sub banda; null = niciuna.</summary>
+    public void SetPointer(long? markHz)
+    {
+        if (_pointerMarkHz == markHz) return;
+        _pointerMarkHz = markHz;
+        InvalidateVisual();
     }
 
     public static double NiceStep(double raw)
@@ -276,6 +307,8 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush DupeBrush = Frozen(0x7A, 0x7A, 0x7A);
     private static readonly Brush ExactBack = Frozen(0x12, 0x38, 0x26);
     private static readonly Brush NearBack = Frozen(0x33, 0x2B, 0x00);
+    private static readonly Brush LaneBrush = Frozen(0x1B, 0x1B, 0x1B);
+    private static readonly Pen PointerPen = FrozenPen(Frozen(0x69, 0xF0, 0xAE, 0x90), 1);
     private static readonly Brush OutsideShade = Frozen(0x00, 0x00, 0x00, 0x90);
     private static readonly Brush SegmentBrush = Frozen(0x69, 0xF0, 0xAE);
     private static readonly Brush DecoderBand = Frozen(0x00, 0xE5, 0xFF, 0x30);

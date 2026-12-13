@@ -94,7 +94,7 @@
 
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="230" MinHeight="120" />
+                <RowDefinition Height="250" MinHeight="140" />
                 <RowDefinition Height="5" />
                 <RowDefinition Height="*" MinHeight="120" />
             </Grid.RowDefinitions>
@@ -102,7 +102,8 @@
                                    ToolTip="Click: statia in lista. Dublu click: QSY pe ea. Rotita: mareste / micsoreaza." />
             <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{DynamicResource Rtty.Border}" />
             <DataGrid x:Name="Grid" Grid.Row="2" Style="{StaticResource Rtty.Grid}" ItemsSource="{Binding Rows}"
-                      MouseDoubleClick="OnRowDoubleClick" PreviewMouseRightButtonDown="OnRowRightButtonDown">
+                      MouseDoubleClick="OnRowDoubleClick" PreviewMouseRightButtonDown="OnRowRightButtonDown"
+                      MouseMove="OnGridMouseMove" MouseLeave="OnGridMouseLeave">
                 <DataGrid.ContextMenu>
                     <ContextMenu Opened="OnMenuOpened">
                         <MenuItem x:Name="QsyItem" Header="_QSY pe frecventa lui" Click="OnQsy" />

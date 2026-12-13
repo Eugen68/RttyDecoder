@@ -71,6 +71,12 @@ public partial class SkimmerWindow : Window
 
     private SkimmerRow? Selected => Grid.SelectedItem as SkimmerRow;
 
+    /// <summary>Mouse-ul peste o statie din lista: triunghiul verde sub banda arata unde e ea.</summary>
+    private void OnGridMouseMove(object sender, MouseEventArgs e) =>
+        Band.SetPointer(e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row } ? row.MarkHz : null);
+
+    private void OnGridMouseLeave(object sender, MouseEventArgs e) => Band.SetPointer(null);
+
     private void OnRowDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row }) _vm.Qsy(row);
