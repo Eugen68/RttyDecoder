@@ -25,6 +25,9 @@ jobs:
       - name: Teste
         run: dotnet test tests/RttyDecoder.Core.Tests -c Release --logger "console;verbosity=normal"
 
+      - name: Teste HamSdr (SDRplay, IQ)
+        run: dotnet test tests/HamSdr.Tests -c Release --logger "console;verbosity=normal"
+
       - name: Teste WPF (surse, profiluri si waterfall)
         env:
           RTTY_UI_ARTIFACTS: ${{ github.workspace }}/ui-artifacts

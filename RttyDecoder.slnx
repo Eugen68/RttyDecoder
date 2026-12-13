@@ -4,6 +4,7 @@
     <Project Path="src/RttyDecoder.Audio/RttyDecoder.Audio.csproj" />
     <Project Path="src/RttyDecoder.Core/RttyDecoder.Core.csproj" />
     <Project Path="src/RttyDecoder.Wpf/RttyDecoder.Wpf.csproj" />
+    <Project Path="src/HamSdr/HamSdr.csproj" />
   </Folder>
   <Folder Name="/external/">
     <Project Path="external/HamCallsign/src/HamCallsign/HamCallsign.csproj" />
@@ -17,5 +18,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/RttyDecoder.Core.Tests/RttyDecoder.Core.Tests.csproj" />
     <Project Path="tests/RttyDecoder.Wpf.Tests/RttyDecoder.Wpf.Tests.csproj" />
+    <Project Path="tests/HamSdr.Tests/HamSdr.Tests.csproj" />
   </Folder>
 </Solution>
