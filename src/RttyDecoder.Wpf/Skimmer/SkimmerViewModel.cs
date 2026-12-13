@@ -320,6 +320,42 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
 
     private long _manualCenter;
 
+    /// <summary>Doar segmentele RTTY ale benzilor (implicit): FT8, CW, balizele si restul benzii nu se cauta deloc.</summary>
+    public bool BandPlanOnly
+    {
+        get => Settings.BandPlanOnly;
+        set
+        {
+            if (Settings.BandPlanOnly == value) return;
+            Settings.BandPlanOnly = value;
+            OnPropertyChanged();
+            if (_skimmer != null)
+            {
+                _skimmer.Allowed = value ? RttyBandPlan.Contains : null;
+                _skimmer.Clear();
+            }
+            CheckBandPlan();
+        }
+    }
+
+    /// <summary>Segmentele RTTY din banda vazuta acum (pentru banda din fereastra).</summary>
+    public IReadOnlyList<RttySegment> VisibleSegments =>
+        RttyBandPlan.Within(CenterHz - SampleRate / 2.0, CenterHz + SampleRate / 2.0).ToList();
+
+    private long _checkedCenter;
+
+    /// <summary>Spune o data pe centru cand banda vazuta nu are niciun segment RTTY (nu se va gasi nimic).</summary>
+    private void CheckBandPlan()
+    {
+        if (!IsRunning || !Settings.BandPlanOnly) return;
+        long c = CenterHz;
+        if (c == _checkedCenter) return;
+        _checkedCenter = c;
+        if (VisibleSegments.Count == 0)
+            Message = $"In banda vazuta ({RigMath.FormatFrequency(c - SampleRate / 2)} - {RigMath.FormatFrequency(c + SampleRate / 2)}) nu e niciun segment RTTY: " +
+                      "muta VFO-ul / centrul pe un segment, sau debifeaza \"doar segmente RTTY\".";
+    }
+
     /// <summary>Intrarea audio IQ aleasa (null = implicita).</summary>
     public string? AudioDeviceId
     {
@@ -380,6 +416,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
                 Mirror = Settings.Mirror,
                 DetectDb = Settings.DetectDb,
                 MaxDecoders = Settings.MaxDecoders,
+                Allowed = Settings.BandPlanOnly ? RttyBandPlan.Contains : null,
             };
             skimmer.SetCenter(source.CenterHz);
             skimmer.SpectrumRow += row => _spectrum = row;
@@ -451,7 +488,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         _tick++;
         if (_spectrum is { } row) { _spectrum = null; SpectrumUpdated?.Invoke(row, _skimmer.CenterHz, _skimmer.SampleRate); }
         if (_tick % 2 == 0) { SyncRows(); SendSpots(); }
-        if (_tick % 4 == 0) { Follow(); UpdateAutoLna(); UpdateStatus(); }
+        if (_tick % 4 == 0) { Follow(); UpdateAutoLna(); UpdateStatus(); CheckBandPlan(); }
     }
 
     /// <summary>Receptorul dupa VFO-ul statiei (cand VFO-ul iese din banda utila sau ajunge pe linia de continuu).</summary>

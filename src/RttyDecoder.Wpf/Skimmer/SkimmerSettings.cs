@@ -54,6 +54,9 @@ public sealed class SkimmerSettings
     /// <summary>Intrarea audio IQ (Id-ul WASAPI; null = cea implicita).</summary>
     public string? AudioDeviceId { get; set; }
 
+    /// <summary>Cauta doar in segmentele RTTY ale benzilor (<see cref="RttyDecoder.Core.Skimmer.RttyBandPlan"/>).</summary>
+    public bool BandPlanOnly { get; set; } = true;
+
     /// <summary>Pragul de detectie peste zgomot (dB).</summary>
     public double DetectDb { get; set; } = 8;
 

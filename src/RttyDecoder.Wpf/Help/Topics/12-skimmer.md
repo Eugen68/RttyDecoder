@@ -10,6 +10,7 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 - **Culori**: verde = indicativ cunoscut (MASTER.SCP / LoTW), galben = doar forma de indicativ. Cu fereastra Contest deschisa: roz = multiplicator nou, gri taiat = dublu.
 - **Randul verde / galben**: decodorul principal e acum pe statia aceea (sub 15 Hz) sau aproape (sub 50 Hz).
 - Un decodor nou primeste si ultimele 4 secunde de semnal, deci prinde de obicei si inceputul (CQ-ul cu indicativul).
+- **Doar segmentele RTTY** (bifat implicit): statiile se cauta doar unde se lucreaza RTTY - 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul; cu extinderile din concursuri, fara balize). Pe banda, segmentele au o bara verde pe scara, restul e umbrit.
 - **Doar RTTY**: o pereche de tonuri gasita in spectru apare in lista abia dupa ce canalul ei arata RTTY - un singur ton odata, schimbari dese in ritmul bitilor (45,45 Bd), fara pauze. FT8/FT4, CW, purtatoarele sau doua semnale care se intampla sa fie la 170 Hz unul de altul nu apar; frecventa lor e ignorata 90 s. In bara de jos, "in verificare" sunt perechile care inca se verifica (cateva secunde). O statie RTTY care tine doar purtatoarea pe Mark (fara text) apare cand incepe sa transmita.
 
 ## QSY

@@ -86,3 +86,36 @@ public class SkimmerSpotTests
         Assert.DoesNotContain("W1AW", got);
     }
 }
+
+/// <summary>Segmentele RTTY in care cauta skimmer-ul.</summary>
+public class RttyBandPlanTests
+{
+    [Theory]
+    [InlineData(14_083_270, true)]
+    [InlineData(14_074_000, false)]   // FT8
+    [InlineData(14_100_000, false)]   // balize
+    [InlineData(3_575_000, true)]     // concurs
+    [InlineData(7_050_000, true)]
+    [InlineData(7_070_000, false)]
+    [InlineData(7_090_000, true)]
+    [InlineData(21_140_000, true)]
+    [InlineData(21_150_000, false)]
+    [InlineData(28_150_000, true)]
+    [InlineData(10_145_000, true)]
+    [InlineData(1_835_000, false)]    // fereastra DX CW
+    public void Segmente(long mark, bool rtty) => Assert.Equal(rtty, RttyBandPlan.Contains(mark));
+
+    [Fact]
+    public void SkimmerulCautaDoarInSegmente()
+    {
+        // doua statii RTTY: una pe 14.071 (in afara segmentului), una pe 14.083
+        var iq = SkimmerTests.Generate(6, new[] { new SkimmerTests.Station(-9_085, "CQ CQ TEST DE YO9VA YO9VA TEST CQ CQ TEST DE YO9VA YO9VA", 0.05),
+                                                   new SkimmerTests.Station(3_185, "CQ CQ TEST DE YO9VA YO9VA TEST CQ CQ TEST DE YO9VA YO9VA", 0.05) }, 0.01, 4);
+        var sk = new RttySkimmer(SkimmerTests.Rate, null) { Allowed = RttyBandPlan.Contains };
+        sk.SetCenter(SkimmerTests.Center);
+        SkimmerTests.Run(sk, iq);
+        var st = Assert.Single(sk.Stations);
+        Assert.InRange(st.MarkHz, 14_083_270 - 10, 14_083_270 + 10);
+        Assert.Contains(RttyBandPlan.Within(14_056_000, 14_104_000), s => s.Band == "20m");
+    }
+}

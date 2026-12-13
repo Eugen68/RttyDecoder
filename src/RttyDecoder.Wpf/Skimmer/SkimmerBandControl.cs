@@ -39,6 +39,15 @@ public sealed class SkimmerBandControl : FrameworkElement
 
     public void SetRows(IReadOnlyList<SkimmerRow> rows) { _rows = rows; InvalidateVisual(); }
 
+    private IReadOnlyList<RttyDecoder.Core.Skimmer.RttySegment>? _segments;
+
+    /// <summary>Segmentele RTTY in care se cauta (null = toata banda): marcate pe scara, restul umbrit.</summary>
+    public void SetSegments(IReadOnlyList<RttyDecoder.Core.Skimmer.RttySegment>? segments)
+    {
+        _segments = segments;
+        InvalidateVisual();
+    }
+
     public void SetDecoderMark(double? rfHz)
     {
         if (_decoderMarkRfHz == rfHz) return;
@@ -148,6 +157,26 @@ public sealed class SkimmerBandControl : FrameworkElement
         if (_rate <= 0) return;
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
+        // segmentele RTTY: in afara lor nu se cauta (umbrit), pe scara o bara verde
+        if (_segments != null)
+        {
+            dc.DrawRectangle(OutsideShade, null, wf);
+            foreach (var seg in _segments)
+            {
+                double x0 = Math.Max(0, HzToX(seg.LowHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2));
+                double x1 = Math.Min(w, HzToX(seg.HighHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2));
+                if (x1 <= x0) continue;
+                if (_bitmap != null)
+                {
+                    // zona din segment fara umbra: imaginea redesenata peste umbra, doar acolo
+                    dc.PushClip(new RectangleGeometry(new Rect(x0, wf.Top, x1 - x0, wf.Height)));
+                    dc.DrawImage(_bitmap, wf);
+                    dc.Pop();
+                }
+                dc.DrawRectangle(SegmentBrush, null, new Rect(x0, h - ScaleHeight - 3, x1 - x0, 3));
+            }
+        }
+
         // statiile: linie pe mijlocul perechii, eticheta pe primul rand liber de deasupra
         var laneEnd = new double[(int)Lanes];
         Array.Fill(laneEnd, double.MinValue);
@@ -247,6 +276,8 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush DupeBrush = Frozen(0x7A, 0x7A, 0x7A);
     private static readonly Brush ExactBack = Frozen(0x12, 0x38, 0x26);
     private static readonly Brush NearBack = Frozen(0x33, 0x2B, 0x00);
+    private static readonly Brush OutsideShade = Frozen(0x00, 0x00, 0x00, 0x90);
+    private static readonly Brush SegmentBrush = Frozen(0x69, 0xF0, 0xAE);
     private static readonly Brush DecoderBand = Frozen(0x00, 0xE5, 0xFF, 0x30);
     private static readonly Pen DecoderPen = FrozenPen(Frozen(0x00, 0xE5, 0xFF), 1.5);
     private static readonly Pen ScalePen = FrozenPen(Frozen(0x52, 0x61, 0x6E), 1);

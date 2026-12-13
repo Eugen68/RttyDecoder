@@ -167,6 +167,11 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>Perechi gasite care inca se verifica (sau nu sunt RTTY si asteapta sa fie scoase).</summary>
     public int PendingCount { get { lock (_lock) return _stations.Count(s => !s.Verified); } }
 
+    /// <summary>
+    /// Doar statii cu Mark-ul unde e permis (de exemplu <see cref="RttyBandPlan.Contains"/>); null = toata banda IQ.
+    /// </summary>
+    public Func<long, bool>? Allowed { get; set; }
+
     /// <summary>Cat se ignora o frecventa pe care s-a gasit altceva decat RTTY (FT8, CW...).</summary>
     public double RejectSeconds { get; set; } = 90;
 
@@ -479,6 +484,9 @@ public sealed class RttySkimmer : IDisposable
         foreach (var p in pairs)
             if (kept.All(k => Math.Abs(k.Center - p.Center) >= MinSpacingHz && !InSkirt(k, p))) kept.Add(p);
         pairs = kept;
+
+        var allowed = Allowed;
+        if (allowed != null) pairs.RemoveAll(p => !allowed(CenterHz + (long)Math.Round(p.Center + ShiftHz / 2)));
 
         var added = new List<SkimmerStation>();
         var removed = new List<SkimmerStation>();

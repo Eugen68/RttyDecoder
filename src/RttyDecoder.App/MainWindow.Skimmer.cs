@@ -106,7 +106,8 @@ public partial class MainWindow
     /// <summary>Statiile din WAV-ul IQ al testului: centrul perechii fata de centrul IQ, textul, amplitudinea.</summary>
     private static readonly (double OffsetHz, string Call, double Amplitude)[] SmokeStations =
     [
-        (-17_400, "W1AW", 0.05), (-6_215, "DL1ABC", 0.02), (2_885, "YO9VA", 0.04), (9_915, "OH2BH", 0.01), (15_000, "K1TTT", 0.03),
+        // toate in segmentul RTTY 14.080-14.099 (centrul IQ 14.090)
+        (-7_885, "W1AW", 0.05), (-4_215, "DL1ABC", 0.02), (-1_115, "YO9VA", 0.04), (3_915, "OH2BH", 0.01), (6_915, "K1TTT", 0.03),
     ];
 
     private async Task RunSkimmerSmoke(string directory)
@@ -118,7 +119,7 @@ public partial class MainWindow
         {
             await _callsignData;
             const int rate = 48_000;
-            const long center = 14_080_000;
+            const long center = 14_090_000;
             string wav = Path.Combine(directory, "skimmer-iq.wav");
             var iq = SmokeIq(rate, 24, out int pairs);
             WavIqReader.Write(wav, iq, pairs, rate);
@@ -225,7 +226,8 @@ public partial class MainWindow
         // semnale care nu sunt RTTY si nu trebuie sa apara: doua FT8 si doua CW la 170 Hz unul de altul
         var r8 = new Random(5);
         int sym = (int)(0.16 * rate), dit = (int)(0.055 * rate);
-        foreach (double f0 in new[] { 19_000.0, 19_170.0 })
+        // tot in segment: trebuie oprite de verificarea RTTY, nu de segmente
+        foreach (double f0 in new[] { 1_000.0, 1_170.0 })
         {
             var tones = Enumerable.Range(0, (int)(seconds / 0.16) + 2).Select(_ => r8.Next(8)).ToArray();
             double ph = 0;
@@ -236,7 +238,7 @@ public partial class MainWindow
                 iq[2 * i + 1] += 0.03 * Math.Sin(ph);
             }
         }
-        foreach (double f0 in new[] { -12_000.0, -11_830.0 })
+        foreach (double f0 in new[] { -10_000.0, -9_830.0 })
         {
             for (int i = 0; i < pairs;)
             {

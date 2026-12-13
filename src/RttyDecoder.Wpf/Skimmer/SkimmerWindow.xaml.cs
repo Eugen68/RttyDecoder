@@ -53,6 +53,7 @@ public partial class SkimmerWindow : Window
     private void OnSpectrum(float[] row, long center, int rate)
     {
         Band.AddSpectrum(row, center, rate);
+        Band.SetSegments(_vm.BandPlanOnly ? _vm.VisibleSegments : null);
         Band.SetDecoderMark(_vm.DecoderMarkRfHz);
     }
 

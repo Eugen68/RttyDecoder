@@ -123,6 +123,30 @@ public class SkimmerWindowTests
         Assert.Equal("1234", o.Serial);
     }
 
+    [Fact]
+    public async Task InAfaraSegmentelorRttyNuCauta()
+    {
+        const int rate = 48000;
+        const long center = 14_080_000;
+        FakeSource? source = null;
+        var vm = new SkimmerViewModel(new FakeHost(), new SkimmerSettings { Source = SkimmerSourceKind.Wav, CenterHz = center },
+            (s, c) => source = new FakeSource(rate, c));
+        await vm.StartAsync();
+        try
+        {
+            // 14.071 (sub segment) si 14.083 (in segment)
+            var iq = TwoStations(rate, 8, -9000, 3000);
+            for (int i = 0; i < iq.Length; i += 2 * 960) source!.Push(iq[i..Math.Min(iq.Length, i + 2 * 960)]);
+            for (int wait = 0; wait < 300 && vm.Rows.Count < 1; wait++) { await Task.Delay(50); vm.SyncRows(); }
+            await Task.Delay(1500);
+            vm.SyncRows();
+            var row = Assert.Single(vm.Rows);
+            Assert.InRange(row.MarkHz, center + 3000 - 15, center + 3000 + 15);
+            Assert.Contains(vm.VisibleSegments, seg => seg.Band == "20m");
+        }
+        finally { vm.Stop(); }
+    }
+
     [Theory]
     [InlineData(900, 1000)]
     [InlineData(1500, 2000)]
@@ -197,7 +221,8 @@ public class SkimmerWindowTests
             Assert.True(vm.IsRunning, vm.Message);
             Assert.NotNull(source);
             Assert.True(source!.Started);
-            var iq = TwoStations(rate, 8, 3000, -9000);
+            // +3 kHz (14.083) si +12 kHz (14.092): in segmentul RTTY; -9 kHz (14.071, langa FT8) ar fi in afara lui
+            var iq = TwoStations(rate, 8, 3000, 12000);
             for (int i = 0; i < iq.Length; i += 2 * 960) source.Push(iq[i..Math.Min(iq.Length, i + 2 * 960)]);
             for (int wait = 0; wait < 300 && vm.Rows.Count < 2; wait++)
             {
@@ -206,11 +231,11 @@ public class SkimmerWindowTests
             }
             Assert.Equal(2, vm.Rows.Count);
             // in ordinea frecventei, Mark-ul la +-15 Hz
-            Assert.InRange(vm.Rows[0].MarkHz, center - 9000 - 15, center - 9000 + 15);
-            Assert.InRange(vm.Rows[1].MarkHz, center + 3000 - 15, center + 3000 + 15);
-            Assert.Same(vm.Rows[1], vm.Nearest(center + 3000 - 85 + 40, 150));
-            vm.Qsy(vm.Rows[1]);
-            Assert.Equal(vm.Rows[1].MarkHz, host.QsyMark);
+            Assert.InRange(vm.Rows[0].MarkHz, center + 3000 - 15, center + 3000 + 15);
+            Assert.InRange(vm.Rows[1].MarkHz, center + 12000 - 15, center + 12000 + 15);
+            Assert.Same(vm.Rows[0], vm.Nearest(center + 3000 - 85 + 40, 150));
+            vm.Qsy(vm.Rows[0]);
+            Assert.Equal(vm.Rows[0].MarkHz, host.QsyMark);
         }
         finally
         {
