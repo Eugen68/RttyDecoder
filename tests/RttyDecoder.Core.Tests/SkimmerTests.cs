@@ -10,17 +10,17 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
     private readonly DeepRttyModel _model;
     public SkimmerTests(DeepRttyModelFixture fixture) => _model = fixture.Model;
 
-    private const int Rate = 96_000;
-    private const long Center = 14_080_000;
+    internal const int Rate = 96_000;
+    internal const long Center = 14_080_000;
 
     /// <summary>O statie: centrul perechii fata de centrul IQ, textul, amplitudinea.</summary>
-    private sealed record Station(double OffsetHz, string Text, double Amplitude, double StartSeconds = 0);
+    internal sealed record Station(double OffsetHz, string Text, double Amplitude, double StartSeconds = 0);
 
     /// <summary>
     /// IQ complex cu statii RTTY 45,45 baud, shift 170, faza continua: Mark = centru + 85 Hz (tonul de sus).
     /// Fiecare statie: pauza pe Mark pana la start, 3 LTRS, textul, apoi Mark. Zgomot gaussian complex.
     /// </summary>
-    private static float[] Generate(double seconds, IEnumerable<Station> stations, double noise, long seed)
+    internal static float[] Generate(double seconds, IEnumerable<Station> stations, double noise, long seed)
     {
         int pairs = (int)(seconds * Rate);
         var iq = new double[2 * pairs];
@@ -57,7 +57,7 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         return result;
     }
 
-    private static void Run(RttySkimmer sk, float[] iq)
+    internal static void Run(RttySkimmer sk, float[] iq)
     {
         const int block = 1920;   // 20 ms la 96 kHz
         var buf = new float[2 * block];
@@ -226,19 +226,30 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         for (int i = 0; i < pairs; i += 4800) got += m.Process(iq.AsSpan(2 * i), Math.Min(4800, pairs - i)).Length;
         Assert.InRange(got, 3199, 3201);
     }
+}
+
+/// <summary>Masuratoarea de viteza ruleaza singura: in paralel cu celelalte teste DeepRTTY ar imparti nucleele cu ele.</summary>
+[CollectionDefinition("Skimmer viteza", DisableParallelization = true)]
+public sealed class SkimmerSpeedCollection : ICollectionFixture<DeepRttyModelFixture> { }
+
+[Collection("Skimmer viteza")]
+public class SkimmerSpeedTests
+{
+    private readonly DeepRttyModel _model;
+    public SkimmerSpeedTests(DeepRttyModelFixture fixture) => _model = fixture.Model;
 
     [Fact]
     public void DouazeciSiCinciDeStatiiMaiRepedeDecatTimpulReal()
     {
         // ca intr-un concurs: 25 de statii la 1,5 kHz una de alta, niveluri diferite, 20 s
         var stations = Enumerable.Range(0, 25)
-            .Select(i => new Station(-38_000 + i * 1_500 + (i % 3) * 170, $"CQ TEST DE YO{i % 10}AB{(char)('A' + i)} K ", 0.005 + 0.002 * (i % 5), i * 0.1))
+            .Select(i => new SkimmerTests.Station(-38_000 + i * 1_500 + (i % 3) * 170, $"CQ TEST DE YO{i % 10}AB{(char)('A' + i)} K ", 0.005 + 0.002 * (i % 5), i * 0.1))
             .ToArray();
-        var iq = Generate(20, stations, 0.01, 7);
-        var sk = new RttySkimmer(Rate, _model.RunConcurrent);
-        sk.SetCenter(Center);
+        var iq = SkimmerTests.Generate(20, stations, 0.01, 7);
+        var sk = new RttySkimmer(SkimmerTests.Rate, _model.RunConcurrent);
+        sk.SetCenter(SkimmerTests.Center);
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        Run(sk, iq);
+        SkimmerTests.Run(sk, iq);
         watch.Stop();
         Assert.Equal(25, sk.StationCount);
         Assert.Equal(25, sk.DecoderCount);
