@@ -156,6 +156,8 @@ public partial class MainWindow
             // si raman ascunse dupa ce s-au verificat
             await Task.Delay(8000);
             await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            // dupa ultimele evenimente: cursorul din CI poate sta peste lista goala si ar sterge triunghiul
+            window.PointAt(model.Rows.FirstOrDefault(r => r.Call == "YO9VA"));
             window.UpdateLayout();
             var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(window);

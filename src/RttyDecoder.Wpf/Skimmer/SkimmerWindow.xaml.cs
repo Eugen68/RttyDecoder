@@ -77,6 +77,9 @@ public partial class SkimmerWindow : Window
 
     private void OnGridMouseLeave(object sender, MouseEventArgs e) => Band.SetPointer(null);
 
+    /// <summary>Triunghiul pe o statie (ca la mouse peste rand) - pentru testul de fum.</summary>
+    public void PointAt(SkimmerRow? row) => Band.SetPointer(row?.MarkHz);
+
     private void OnRowDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row }) _vm.Qsy(row);
