@@ -29,7 +29,8 @@ data) si in proprietatile exe-ului. Se schimba in `src/RttyDecoder.App/RttyDecod
 - **Skimmer RTTY** intr-o fereastra separata (Ctrl+Shift+K), pornit doar cand e nevoie: toate statiile RTTY
   din banda unui SDR (SDRplay RSP1A pe iesirea RF a FTDX10, 48/96/192 kHz) sau dintr-un WAV IQ, gasite
   si decodate simultan cu DeepRTTY; indicativ, CQ, tara, culori de concurs, dublu click = QSY (statia si
-  decodorul pe statia gasita), receptorul urmareste VFO-ul, LNA automat la suprasarcina
+  decodorul pe statia gasita), receptorul urmareste VFO-ul, LNA automat la suprasarcina; spoturi telnet
+  (format DX cluster, port 7300) pentru N1MM Logger+ / DXLog / Win-Test
 - **MONITOR**: semnalul primit se aude in difuzoare (placa de iesire implicita), cu volum reglabil
 - **indicative** evidentiate in terminal si **lista statiilor auzite** (tara, continent, CQ, de cate
   ori, prima/ultima data), cu biblioteca [HamCallsign](https://github.com/Eugen68/HamCallsign)

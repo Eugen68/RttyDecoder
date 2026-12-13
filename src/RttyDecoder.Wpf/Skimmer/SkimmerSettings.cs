@@ -55,6 +55,14 @@ public sealed class SkimmerSettings
     /// <summary>Cate statii se decodeaza simultan (DeepRTTY pe fiecare).</summary>
     public int MaxDecoders { get; set; } = 48;
 
+    /// <summary>Serverul de spoturi (telnet, format DX cluster) pentru loggere.</summary>
+    public bool SpotServer { get; set; }
+
+    public int SpotPort { get; set; } = 7300;
+
+    /// <summary>Spoturile si pentru alte calculatoare din retea (altfel doar 127.0.0.1).</summary>
+    public bool SpotFromNetwork { get; set; }
+
     /// <summary>Deasupra decodorului (fereastra detinuta de fereastra principala).</summary>
     public bool KeepAboveDecoder { get; set; }
 
@@ -73,5 +81,6 @@ public sealed class SkimmerSettings
         DetectDb = Math.Clamp(DetectDb, 4, 30);
         MaxDecoders = Math.Clamp(MaxDecoders, 1, 80);
         Serial ??= "";
+        if (SpotPort is < 1 or > 65535) SpotPort = 7300;
     }
 }

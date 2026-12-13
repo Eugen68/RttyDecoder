@@ -28,6 +28,9 @@ public interface ISkimmerHost
     Task<DeepRttyModel?> GetDeepModelAsync();
 
     void OpenQrz(Callsign call);
+
+    /// <summary>Indicativul propriu (semnatura spoturilor: "YO9VA-#").</summary>
+    string MyCall { get; }
 }
 
 /// <summary>Skimmer-ul RTTY: receptorul IQ, statiile gasite si decodate, urmarirea VFO-ului.</summary>
@@ -42,6 +45,8 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _timer;
     private readonly AutoLna _autoLna = new();
     private IIqSource? _source;
+    private SkimmerSpotServer? _spots;
+    private readonly SpotThrottle _throttle = new();
     private RttySkimmer? _skimmer;
     private readonly Dictionary<int, SkimmerRow> _rows = new();
     private volatile float[]? _spectrum;
@@ -233,6 +238,84 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         set { value = Math.Clamp(value, 1, 80); if (Settings.MaxDecoders == value) return; Settings.MaxDecoders = value; OnPropertyChanged(); if (_skimmer != null) _skimmer.MaxDecoders = value; }
     }
 
+    // ------------------------------------------------------------------
+    // Spoturi (telnet) pentru loggere
+    // ------------------------------------------------------------------
+
+    public bool SpotServer
+    {
+        get => Settings.SpotServer;
+        set { if (Settings.SpotServer == value) return; Settings.SpotServer = value; OnPropertyChanged(); UpdateSpotServer(); }
+    }
+
+    public int SpotPort
+    {
+        get => Settings.SpotPort;
+        set
+        {
+            value = Math.Clamp(value, 1, 65535);
+            if (Settings.SpotPort == value) return;
+            Settings.SpotPort = value;
+            OnPropertyChanged();
+            if (_spots != null) { StopSpotServer(); UpdateSpotServer(); }
+        }
+    }
+
+    public bool SpotFromNetwork
+    {
+        get => Settings.SpotFromNetwork;
+        set { if (Settings.SpotFromNetwork == value) return; Settings.SpotFromNetwork = value; OnPropertyChanged(); if (_spots != null) { StopSpotServer(); UpdateSpotServer(); } }
+    }
+
+    /// <summary>Semnatura spoturilor: indicativul propriu + "-#" (cum se recunosc skimmere-le in cluster).</summary>
+    public static string SpotterFor(string myCall) =>
+        (string.IsNullOrWhiteSpace(myCall) ? "SKIMMER" : myCall.Trim().ToUpperInvariant()) + "-#";
+
+    /// <summary>Serverul porneste cu skimmer-ul (daca e bifat) si se opreste cu el.</summary>
+    private void UpdateSpotServer()
+    {
+        if (!(Settings.SpotServer && IsRunning)) { StopSpotServer(); return; }
+        if (_spots != null) return;
+        try
+        {
+            var server = new SkimmerSpotServer(SpotterFor(_host.MyCall), Settings.SpotPort, Settings.SpotFromNetwork);
+            server.Log += text => _dispatcher.BeginInvoke(() => Message = text);
+            server.Start();
+            _spots = server;
+            _throttle.Clear();
+            Message = $"Spoturi: server pornit pe {(Settings.SpotFromNetwork ? "toate adresele" : "127.0.0.1")}:{server.Port} (in logger: Telnet / DX cluster).";
+        }
+        catch (Exception e)
+        {
+            Message = $"Spoturi: portul {Settings.SpotPort} nu se poate deschide - {e.Message}";
+        }
+    }
+
+    private void StopSpotServer()
+    {
+        _spots?.Dispose();
+        _spots = null;
+    }
+
+    /// <summary>
+    /// O statie se spoteaza cand indicativul ei e sigur (dupa DE / CQ, repetat) sau cunoscut si dat macar o data
+    /// clar, si statia chiar e decodata; acelasi indicativ pe aceeasi frecventa doar o data la 10 minute.
+    /// </summary>
+    public static bool Spottable(SkimmerRow row) =>
+        row.Call.Length > 0 && row.Decoding && (row.CallScore >= SkimmerCalls.Sure || row.IsConfirmed && row.CallScore >= 3);
+
+    private void SendSpots()
+    {
+        if (_spots == null) return;
+        var now = DateTime.UtcNow;
+        foreach (var row in Rows)
+        {
+            if (!Spottable(row)) continue;
+            var spot = new SkimmerSpot(row.Call, row.MarkHz, row.SnrDb, row.IsCq, now);
+            if (_throttle.ShouldSpot(spot)) _spots.Send(spot);
+        }
+    }
+
     private void NeedsRestart()
     {
         if (IsRunning) Message = "Schimbarea se aplica la urmatoarea pornire (OPRESTE, apoi PORNESTE).";
@@ -304,6 +387,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             _timer.Start();
             Message = (model == null ? "DeepRTTY indisponibil: skimmer-ul gaseste statiile, dar nu le decodeaza. " : "") +
                       $"Skimmer pornit: {source.Name}, {source.SampleRate / 1000} kHz in jurul {RigMath.FormatFrequency(source.CenterHz)}.";
+            UpdateSpotServer();
             OnPropertyChanged(nameof(CenterHz));
             OnPropertyChanged(nameof(SampleRate));
             UpdateGain();
@@ -324,6 +408,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     public void Stop()
     {
         _timer.Stop();
+        StopSpotServer();
         var source = _source;
         var skimmer = _skimmer;
         _source = null;
@@ -350,7 +435,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         if (_skimmer == null || _source == null) return;
         _tick++;
         if (_spectrum is { } row) { _spectrum = null; SpectrumUpdated?.Invoke(row, _skimmer.CenterHz, _skimmer.SampleRate); }
-        if (_tick % 2 == 0) SyncRows();
+        if (_tick % 2 == 0) { SyncRows(); SendSpots(); }
         if (_tick % 4 == 0) { Follow(); UpdateAutoLna(); UpdateStatus(); }
     }
 
@@ -409,7 +494,8 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         if (_skimmer is not { } k) return;
         string lag = k.PendingSeconds >= 1 ? $", intarziere {k.PendingSeconds:0.0} s" : "";
         string lost = k.Overruns > 0 ? $", {k.Overruns} blocuri pierdute (procesor prea incet)" : "";
-        Status = $"{Rows.Count} statii, {k.DecoderCount} decodate{lag}{lost}";
+        string spots = _spots is { } sp ? $", spoturi {sp.SpotCount} la {sp.ClientCount} logger(e)" : "";
+        Status = $"{Rows.Count} statii, {k.DecoderCount} decodate{spots}{lag}{lost}";
     }
 
     private void ClearRows()

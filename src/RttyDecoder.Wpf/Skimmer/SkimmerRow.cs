@@ -44,7 +44,7 @@ public sealed class SkimmerRow : ObservableObject
 
     public Callsign? Callsign { get; private set; }
 
-    internal int CallScore { get; private set; }
+    public int CallScore { get; private set; }
 
     private bool _isConfirmed;
     /// <summary>Indicativ cunoscut (MASTER.SCP / LoTW): verde; altfel galben.</summary>

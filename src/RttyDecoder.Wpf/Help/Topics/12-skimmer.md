@@ -32,6 +32,18 @@ Click dreapta: QSY, Look-up QRZ.com, copiaza indicativul sau textul.
 
 Banda, seria si sursa se aplica la urmatoarea pornire; restul imediat. Programul **SDRplay API** (3.07 sau mai nou) trebuie instalat.
 
+## Spoturi pentru logger (telnet)
+
+Bifeaza **spoturi telnet**: skimmer-ul porneste un server DX cluster pe portul de alaturi (implicit 7300). In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe **127.0.0.1** si acel port; la conectare se cere indicativul. Spoturile arata asa:
+
+`DX de YO9VA-#:   14083.3  W1AW         RTTY 25 dB 45 BPS CQ           1349Z`
+
+- frecventa e Mark-ul (ca afisajul statiei in RTTY-L), semnatura e indicativul tau cu **-#** (cum se recunosc skimmere-le);
+- se spoteaza doar statiile decodate cu indicativ sigur (dupa DE / CQ, repetat), o data la 10 minute pe aceeasi frecventa;
+- **din retea**: si alte calculatoare (de ex. logger-ul pe alt PC); altfel doar acest calculator.
+
+Serverul porneste si se opreste odata cu skimmer-ul.
+
 ## Fara receptor: WAV IQ
 
 **Sursa > Fisier WAV IQ** reda o inregistrare IQ stereo (I stanga, Q dreapta, 16 biti sau float) in timp real. Scrie centrul la care a fost inregistrata, apoi **PORNESTE**.

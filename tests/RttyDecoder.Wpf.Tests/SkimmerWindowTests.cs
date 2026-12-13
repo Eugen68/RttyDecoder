@@ -144,6 +144,7 @@ public class SkimmerWindowTests
         public bool QsyTo(long markRfHz, string? call) { QsyMark = markRfHz; return true; }
         public Task<DeepRttyModel?> GetDeepModelAsync() => Task.FromResult<DeepRttyModel?>(null);
         public void OpenQrz(Callsign call) { }
+        public string MyCall => "YO9VA";
     }
 
     private sealed class FakeSource(int rate, long center) : IIqSource

@@ -14,4 +14,5 @@ public sealed class DecoderSkimmerHost(RttyDecoderViewModel decoder) : ISkimmerH
     public bool QsyTo(long markRfHz, string? call) => decoder.QsyToMarkRf(markRfHz, call);
     public Task<DeepRttyModel?> GetDeepModelAsync() => decoder.Receiver.GetDeepModelAsync();
     public void OpenQrz(Callsign call) => decoder.OpenQrz(call);
+    public string MyCall => decoder.MyCall;
 }

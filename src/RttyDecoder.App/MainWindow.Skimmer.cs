@@ -123,13 +123,25 @@ public partial class MainWindow
             var iq = SmokeIq(rate, 24, out int pairs);
             WavIqReader.Write(wav, iq, pairs, rate);
             _vm.MyCall = "YO3ZZZ";
-            _settings.Skimmer = new SkimmerSettings { Source = SkimmerSourceKind.Wav, WavPath = wav, CenterHz = center };
+            _settings.Skimmer = new SkimmerSettings { Source = SkimmerSourceKind.Wav, WavPath = wav, CenterHz = center, SpotServer = true, SpotPort = 7391 };
             ShowSkimmerWindow();
             var window = _skimmerWindow ?? throw new InvalidOperationException("Skimmer window did not open.");
             var model = _skimmerModel!;
             if (window.Owner != null) throw new InvalidOperationException("Skimmer must not be above the decoder by default.");
             await model.StartAsync();
             if (!model.IsRunning) throw new InvalidOperationException("Skimmer did not start: " + model.Message);
+            // un "logger" conectat la serverul de spoturi
+            using var logger = new System.Net.Sockets.TcpClient();
+            await logger.ConnectAsync("127.0.0.1", 7391);
+            var spots = new System.Text.StringBuilder();
+            var stream = logger.GetStream();
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes("YO3SMK\r\n"));
+            var reading = Task.Run(async () =>
+            {
+                var buf = new byte[4096];
+                try { int n; while ((n = await stream.ReadAsync(buf)) > 0) lock (spots) spots.Append(System.Text.Encoding.ASCII.GetString(buf, 0, n)); }
+                catch { /* inchis la sfarsit */ }
+            });
             var expected = SmokeStations.Select(s => s.Call).ToHashSet();
             var deadline = DateTime.UtcNow.AddSeconds(60);
             while (DateTime.UtcNow < deadline && model.Rows.Count(r => expected.Contains(r.Call)) < SmokeStations.Length)
@@ -152,13 +164,23 @@ public partial class MainWindow
             }
             if (model.Rows.Count != SmokeStations.Length) throw new InvalidOperationException($"{model.Rows.Count} rows:{Environment.NewLine}{rows}");
             if (found < SmokeStations.Length - 1) throw new InvalidOperationException($"only {found} calls:{Environment.NewLine}{rows}");
+            for (int wait = 0; wait < 40 && SpotLines(spots).Length < found; wait++) await Task.Delay(250);
+            string[] spotLines = SpotLines(spots);
+            if (spotLines.Length < 3) throw new InvalidOperationException($"only {spotLines.Length} spots:{Environment.NewLine}{spots}");
             window.Close();
             if (_skimmerModel is { IsRunning: true }) throw new InvalidOperationException("Closing the window must release the receiver.");
             File.WriteAllText(Path.Combine(directory, "result.txt"),
-                $"PASS: {found}/{SmokeStations.Length} calls, separate window, receiver released on close.{Environment.NewLine}{rows}");
+                $"PASS: {found}/{SmokeStations.Length} calls, {spotLines.Length} telnet spots, separate window, receiver released on close." +
+                $"{Environment.NewLine}{rows}{Environment.NewLine}{string.Join(Environment.NewLine, spotLines)}");
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(directory, "result.txt"), error.ToString()); code = 1; }
         Application.Current.Shutdown(code);
+    }
+
+    private static string[] SpotLines(System.Text.StringBuilder spots)
+    {
+        lock (spots)
+            return spots.ToString().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith("DX de YO3ZZZ-#:", StringComparison.Ordinal)).ToArray();
     }
 
     /// <summary>IQ cu statiile de test: CQ-uri si un QSO, 45,45 Bd, shift 170, Mark sus pe RF, zgomot gaussian.</summary>

@@ -63,6 +63,10 @@
                 <TextBox Width="34" Text="{Binding DetectDb, UpdateSourceTrigger=LostFocus}" ToolTip="Cat de mult peste zgomot trebuie sa fie o statie ca sa fie gasita (implicit 8)" />
                 <TextBlock Text="Decodoare" Style="{StaticResource Lbl}" />
                 <TextBox Width="34" Text="{Binding MaxDecoders, UpdateSourceTrigger=LostFocus}" ToolTip="Cate statii se decodeaza simultan (cele mai puternice). Fiecare foloseste DeepRTTY." />
+                <CheckBox Content="spoturi telnet" IsChecked="{Binding SpotServer}"
+                          ToolTip="Server DX cluster pentru logger (N1MM Logger+, DXLog, Win-Test, Log4OM): in logger, Telnet pe 127.0.0.1 si portul de alaturi. Spoturile poarta indicativul tau cu -#." />
+                <TextBox Width="48" Text="{Binding SpotPort, UpdateSourceTrigger=LostFocus}" ToolTip="Portul serverului de spoturi (implicit 7300)" />
+                <CheckBox Content="din retea" IsChecked="{Binding SpotFromNetwork}" ToolTip="Spoturile si pentru alte calculatoare din retea (altfel doar acest calculator)" />
                 <Expander Header="SDRplay" Foreground="#E6E6E6" VerticalAlignment="Center" Visibility="{Binding IsRsp, Converter={StaticResource Visible}}">
                     <StackPanel Orientation="Horizontal" Margin="6,0,0,0">
                         <TextBlock Text="ppm" Style="{StaticResource Lbl}" />
