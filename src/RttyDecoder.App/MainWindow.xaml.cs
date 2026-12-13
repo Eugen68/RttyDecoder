@@ -358,13 +358,14 @@ public partial class MainWindow : Window
             MessageBox.Show(this, _contestModel.Status, "Salvare concurs", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
-        CloseSkimmer();
         if (IsSmoke)
         {
+            CloseSkimmer();
             _vm.Dispose();
             base.OnClosing(e);
             return;
         }
+        if (_skimmerWindow != null) _settings.SkimmerWindow = PlacementOf(_skimmerWindow) ?? _settings.SkimmerWindow;
         _settings.Rtty = _vm.ExportSettings();
         _settings.DeviceId = _vm.SelectedDevice?.Id;
         _settings.Channel = _vm.Channel;
@@ -386,7 +387,15 @@ public partial class MainWindow : Window
             _settings.Left = b.Left;
             _settings.Top = b.Top;
         }
+        // setarile se salveaza primele: oprirea receptorului/statiei poate dura (drivere), dar nu se mai pierde nimic
         _settings.Save();
+        // fereastra dispare imediat; oprirea continua in spate, cu termen limita
+        Hide();
+        if (_skimmerWindow != null) _skimmerWindow.Hide();
+        ExitGuard.Arm(TimeSpan.FromSeconds(6), 0);
+        // emisia oprita prima (PTT, FSK), apoi skimmer-ul (foloseste acelasi model DeepRTTY), statia si decodorul
+        if (_vm.IsTransmitting || _vm.Tx.IsTransmitting) _vm.StopTx();
+        CloseSkimmer();
         DisconnectRig();
         _vm.Dispose();
         base.OnClosing(e);

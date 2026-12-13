@@ -97,6 +97,24 @@ jobs:
           path: contest-artifacts
           if-no-files-found: ignore
 
+      # Inchiderea normala (butonul X): procesul trebuie sa dispara repede, altfel exe-ul ramane blocat.
+      - name: Test inchidere (procesul iese, exe-ul se poate sterge)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory close-test | Out-Null
+          Copy-Item publish\* close-test\ -Recurse
+          $p = Start-Process close-test\RttyDecoder.exe -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          while ($p.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250; $p.Refresh() }
+          if ($p.MainWindowHandle -eq 0) { $p.Kill(); throw 'Fereastra principala nu a aparut' }
+          Start-Sleep -Seconds 5
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          [void]$p.CloseMainWindow()
+          if (-not $p.WaitForExit(10000)) { $p.Kill(); throw 'Procesul a ramas in memorie peste 10 s dupa inchidere' }
+          Write-Host "Procesul s-a terminat in $($sw.ElapsedMilliseconds) ms (exit $($p.ExitCode))"
+          Remove-Item close-test\RttyDecoder.exe -ErrorAction Stop
+          Write-Host 'Executabilul a putut fi sters'
+
       # Skimmer-ul in aplicatia reala: WAV IQ sintetic cu 5 statii, gasite si decodate cu DeepRTTY.
       - name: Test de fum Skimmer (WAV IQ, 5 statii, DeepRTTY)
         shell: pwsh
