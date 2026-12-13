@@ -83,8 +83,11 @@ public sealed partial class ContestViewModel
     public bool ShowGrid => Shows(ReceivedField.Grid, Entry.Grid);
     public bool ShowComment => Shows(ReceivedField.Comment, Entry.Comment);
 
-    /// <summary>Prefixul WPX: doar la concursurile cu multiplicator pe prefix (sau completat deja).</summary>
-    public bool ShowWpx => _fields == null || Entry.Wpx.Trim().Length != 0
+    /// <summary>
+    /// Prefixul WPX: doar la concursurile cu prefix in definitie. Nu dupa valoare: la selectarea unui indicativ
+    /// prefixul se completeaza singur, deci ar aparea mereu.
+    /// </summary>
+    public bool ShowWpx => _fields == null
         || _definition?.Text.Contains("WPX", StringComparison.OrdinalIgnoreCase) == true
         || _definition?.Text.Contains("Prefix", StringComparison.OrdinalIgnoreCase) == true;
 
