@@ -37,10 +37,10 @@ public class SkimmerBandTests
         band.Measure(new Size(1000, 250));
         band.Arrange(new Rect(0, 0, 1000, 250));
         band.AddSpectrum(new float[1024], 14_080_000, rate);
-        for (int i = 0; i < 12; i++) band.Zoom(500, zoomIn: true);
+        for (int i = 0; i < 20; i++) band.Zoom(500, zoomIn: true);
         Assert.InRange(band.SpanHz, band.MinSpanHz - 1, band.MinSpanHz + 1);
         Assert.True(band.IsZoomed);
-        for (int i = 0; i < 12; i++) band.Zoom(500, zoomIn: false);
+        for (int i = 0; i < 20; i++) band.Zoom(500, zoomIn: false);
         Assert.Equal(rate, band.SpanHz);
         Assert.False(band.IsZoomed);
     });
