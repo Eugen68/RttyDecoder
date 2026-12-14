@@ -72,6 +72,37 @@ public class SkimmerDenseBandTests
     }
 
     /// <summary>
+    /// Ferestrele DeepRTTY ale tuturor statiilor cad in acelasi bloc, oricand a aparut statia: un bloc asteapta cea mai
+    /// lenta inferenta din el, deci inferentele imprastiate pe blocuri mergeau practic pe un singur nucleu (CPU 1% pe
+    /// 8 nuclee si totusi "procesorul nu tine pasul"). Un model fals noteaza blocul in care a fost chemat.
+    /// </summary>
+    [Fact]
+    public void InferenteleTuturorStatiilorCadInAcelasiBloc()
+    {
+        var (iq, rate) = ReadWav(Path.Combine(AppContext.BaseDirectory, "samples", "skimmer-dense50-6400hz-iq.wav"));
+        int current = 0;
+        var calls = new List<int>();
+        var sk = new RttySkimmer(rate, (input, dims) => { lock (calls) calls.Add(current); return null; });
+        sk.SetCenter(14_080_000);
+        var added = new List<int>();
+        sk.StationAdded += _ => added.Add(current);
+        int block = rate / 50;
+        var buf = new float[2 * block];
+        for (int p = 0; p + block <= iq.Length / 2; p += block, current++)
+        {
+            Array.Copy(iq, 2 * p, buf, 0, 2 * block);
+            sk.Process(buf, block);
+        }
+        const int from = 10 * 50;   // dupa primele 10 s (blocuri de 20 ms)
+        var late = calls.Where(b => b >= from).ToList();
+        int blocks = late.Distinct().Count();
+        int hops = (current - from) * 64 / sk.DeepHop + 1;   // 64 de esantioane DeepRTTY pe bloc
+        int adds = added.Count(b => b >= from - 50);
+        Assert.True(late.Count >= 60, $"doar {late.Count} inferente");
+        Assert.True(blocks <= hops + adds, $"{late.Count} inferente in {blocks} blocuri ({hops} pasi, {adds} statii noi)");
+    }
+
+    /// <summary>
     /// 50 de statii cu ferestre de emisie si QRN (20 s din al treilea fisier de proba), 7 dintre ele cu shift inversat
     /// (Mark sub Space). Cu DeepRTTY: cele inversate care emit destul in primele 20 s se decodeaza (polaritatea gasita
     /// singura), iar nicio statie normala nu e inversata.

@@ -138,6 +138,7 @@ public sealed class RttySkimmer : IDisposable
     private readonly int _hop;
     private int _ringPos, _since;
     private long _tick;
+    private long _inPairs;   // IQ intrat de la pornire (ceasul comun al ferestrelor DeepRTTY)
     private readonly List<SkimmerStation> _stations = new();
     private readonly List<Candidate> _candidates = new();
     private readonly object _lock = new();
@@ -442,8 +443,23 @@ public sealed class RttySkimmer : IDisposable
 
         var snap = _decoding;
         float[]? history = null;
-        int historyPairs = 0;
-        if (snap.Any(s => s.NeedsHistory)) history = HistoryCopy(out historyPairs);
+        int historyPairs = 0, pad = 0;
+        long blockStart = _inPairs;
+        _inPairs += pairs;
+        if (snap.Any(s => s.NeedsHistory))
+        {
+            history = HistoryCopy(out historyPairs);
+            // Ferestrele DeepRTTY ale tuturor statiilor pe acelasi ceas: istoricul incepe pe un esantion de iesire al
+            // ceasului comun (multiplu de decimare), iar in fata lui intra zerouri cat sa fie esantionul statiei
+            // congruent cu ceasul comun modulo pas. Asa toate statiile fac inferenta in acelasi bloc, in paralel pe
+            // toate nucleele; decalate, fiecare bloc avea una-doua inferente si mergea practic pe un singur nucleu.
+            // (Mai mult istoric in locul zerourilor strica: prinde pauzele cu zgomot dinaintea transmisiei.)
+            int d = SampleRate / ChannelMixer.OutRate;
+            int cut = (int)(((blockStart - historyPairs) % d + d) % d);
+            if (cut > 0) { historyPairs -= cut; history = history.AsSpan(2 * cut).ToArray(); }
+            long first = (blockStart - historyPairs) / d;   // primul esantion al statiei pe ceasul comun
+            pad = (int)(((first % DeepHop) + DeepHop) % DeepHop);
+        }
         void One(SkimmerStation st)
         {
             var mixer = st.Mixer; var deep = st.Deep;
@@ -451,7 +467,15 @@ public sealed class RttySkimmer : IDisposable
             if (st.NeedsHistory)
             {
                 st.NeedsHistory = false;
-                st.DeepStartTick = Interlocked.Read(ref _tick) - (long)Math.Round((double)(history != null ? historyPairs : 0) / SampleRate / TickSeconds);
+                st.DeepStartTick = Interlocked.Read(ref _tick)
+                    - (long)Math.Round(((double)historyPairs / SampleRate + (double)pad / DeepRttyConst.SampleRate) / TickSeconds);
+                if (deep != null && pad > 0)
+                    lock (deep)
+                    {
+                        var zeros = new float[pad];   // mai scurt decat o fereastra: nicio inferenta aici
+                        deep.Push(zeros, pad);
+                        st.Probe?.Deep.Push(zeros, pad);
+                    }
                 if (history != null && historyPairs > 0)
                 {
                     var past = mixer.Process(history, historyPairs).ToArray();
