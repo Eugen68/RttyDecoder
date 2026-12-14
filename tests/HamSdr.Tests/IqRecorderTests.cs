@@ -45,6 +45,7 @@ public class IqRecorderTests
                 Assert.Equal(0.5 * Math.Sin(2 * Math.PI * 1000 * t), back[2 * i + 1], 3);
             }
         }
+        r.Dispose();
         Assert.Equal(14_080_000, WavIqReader.CenterOf(path));
         Directory.Delete(dir, true);
     }
@@ -72,6 +73,7 @@ public class IqRecorderTests
         using var r = WavIqReader.Open(snapshot);
         Assert.Equal(7_040_000, r.CenterHz);
         Assert.True(r.Pairs >= 4 * 6400, $"doar {r.Pairs} perechi in antet");
+        r.Dispose();
         Directory.Delete(dir, true);
     }
 
@@ -98,6 +100,7 @@ public class IqRecorderTests
         var back = new float[4];
         Assert.Equal(2, r.Read(back, 2));
         Assert.True(back[0] > 0.99f && back[1] <= -1f && back[2] > 0.98f && back[3] <= -1f, string.Join(" ", back));
+        r.Dispose();
         Directory.Delete(dir, true);
     }
 }
