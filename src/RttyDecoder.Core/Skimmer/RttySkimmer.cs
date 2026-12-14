@@ -96,7 +96,7 @@ public sealed class RttySkimmer : IDisposable
         _inference = inference;
         _pending = new float[2 * (sampleRate / 50)];
         int n = 256;
-        while (n * 2 <= sampleRate / 12.0 * 1.41) n *= 2;   // linii de ~12 Hz
+        while (n * 2 <= sampleRate / 6.0 * 1.41) n *= 2;    // linii de ~6 Hz: tonuri vecine la 25 Hz se despart
         _fft = new ComplexFft(n);
         _hop = (int)Math.Round(sampleRate * TickSeconds);
         _win = new float[n];
@@ -465,7 +465,7 @@ public sealed class RttySkimmer : IDisposable
             int len = Math.Min(B, n - s);
             Array.Copy(_avg, s, _sort, 0, len);
             Array.Sort(_sort, 0, len);
-            float med = _sort[len / 2];
+            float med = _sort[len / 5];   // percentila 20: in benzile pline mediana ar cadea pe semnale
             for (int k = s; k < s + len; k++) _floor[k] = med;
         }
         float thr = (float)Math.Pow(10, DetectDb / 10);
@@ -506,23 +506,33 @@ public sealed class RttySkimmer : IDisposable
         }
 
         // benzile laterale ale modulatiei fac si ele "perechi" langa una reala, iar doua statii RTTY nu pot sta asa
-        // incat sa-si suprapuna tonurile (TonesClash): dintre perechile care se suprapun ramane cea mai tare.
-        // perechile respinse deja (FT8, CW sau doua tonuri de la statii diferite) nu mai concureaza cu cele reale,
-        // iar statiile confirmate ca RTTY au intaietate fata de o pereche noua care le-ar suprapune tonurile
+        // incat sa-si suprapuna tonurile (TonesClash). In benzile pline perechile fac lanturi: Mark-ul unei statii cu
+        // Space-ul vecinei e o pereche falsa care se suprapune cu amandoua. Fiecare ton e al unei singure statii, deci
+        // verigile din mijloc vin la urma; intai cele deja confirmate ca RTTY, apoi cele mai tari. Perechile respinse deja (FT8, CW, tonuri de la statii diferite) nu
+        // mai concureaza deloc.
         HashSet<int> confirmed;
         lock (_lock)
         {
-            pairs.RemoveAll(p => _rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 30));
+            pairs.RemoveAll(p => _rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 60));
             confirmed = pairs.Select((p, i) => (p, i))
                 .Where(x => _stations.Any(st => st.Verified && Math.Abs(st.OffsetHz - x.p.Center) <= 40))
                 .Select(x => x.i).ToHashSet();
         }
+        // veriga din mijloc: se suprapune pe ambele parti cu perechi cel putin la fel de tari (cu 6 dB rezerva)
+        bool Middle((double Center, double Snr, double Level) p) =>
+            pairs.Any(q => q.Center < p.Center && q.Snr >= p.Snr - 6 && TonesClash(q.Center - p.Center)) &&
+            pairs.Any(q => q.Center > p.Center && q.Snr >= p.Snr - 6 && TonesClash(q.Center - p.Center));
+        var middle = pairs.Select(Middle).ToArray();
         var order = Enumerable.Range(0, pairs.Count)
-            .OrderByDescending(i => confirmed.Contains(i)).ThenByDescending(i => pairs[i].Snr).ToList();
-        pairs = order.Select(i => pairs[i]).ToList();
+            .OrderBy(i => middle[i]).ThenByDescending(i => confirmed.Contains(i)).ThenByDescending(i => pairs[i].Snr).ToList();
         var kept = new List<(double Center, double Snr, double Level)>();
-        foreach (var p in pairs)
-            if (kept.All(k => !TonesClash(k.Center - p.Center) && !InSkirt(k, p))) kept.Add(p);
+        foreach (int i in order)
+        {
+            var p = pairs[i];
+            if (kept.Any(k => TonesClash(k.Center - p.Center) || InSkirt(k, p))) continue;
+            kept.RemoveAll(k => InSkirt(p, k));   // o pereche slaba aleasa inainte era banda laterala a acesteia
+            kept.Add(p);
+        }
         pairs = kept;
 
         var allowed = Allowed;
@@ -547,7 +557,7 @@ public sealed class RttySkimmer : IDisposable
                     continue;
                 }
                 // pe o frecventa unde s-a gasit FT8 / CW / purtatoare: nimic, o vreme
-                if (_rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 30)) continue;
+                if (_rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 60)) continue;
                 // candidat: devine statie dupa 3 detectii la rand (~1,5 s), ca zgomotul sa nu faca statii
                 var c = _candidates.FirstOrDefault(x => Math.Abs(x.OffsetHz - p.Center) <= 30);
                 if (c == null) _candidates.Add(c = new Candidate { OffsetHz = p.Center });
@@ -597,6 +607,22 @@ public sealed class RttySkimmer : IDisposable
                 i = Math.Min(i, _stations.Count);
             }
 
+            // statii pe care alegerea perechilor le-a pierdut (o banda laterala sau o pereche falsa dintr-un lant):
+            // nevazute de 3 s, langa o statie vazuta acum cu care se suprapun, ies (altfel textul lor, gunoi, le-ar tine)
+            for (int i = _stations.Count - 1; i >= 0; i--)
+            {
+                var s = _stations[i];
+                if (tick - s.SeenTick <= 30) continue;
+                var me = (s.OffsetHz, s.SnrDb, s.Level);
+                // inca neconfirmata si nevazuta de 3 s: nu mai e nimic de verificat acolo
+                if (!s.Verified || _stations.Any(o => o != s && tick - o.SeenTick <= 10 &&
+                        (TonesClash(o.OffsetHz - s.OffsetHz) || InSkirt((o.OffsetHz, o.SnrDb, o.Level), me))))
+                {
+                    _stations.RemoveAt(i);
+                    removed.Add(s);
+                }
+            }
+
             // statii disparute: nici vazute, nici text de DropAfterSeconds
             long drop = (long)(DropAfterSeconds / TickSeconds);
             for (int i = _stations.Count - 1; i >= 0; i--)
@@ -623,15 +649,14 @@ public sealed class RttySkimmer : IDisposable
         return 10 * Math.Log10(strong.Level / Math.Max(p.Level, 1e-30)) > SkirtDb(d);
     }
 
-    /// <summary>Cat de jos sunt benzile laterale ale unei statii la <paramref name="distanceHz"/> de ea (dB), cu rezerva.</summary>
     /// <summary>
     /// In jurul centrului (linia de continuu a receptorului) nu se cauta varfuri. Doar linia ingusta a continuului:
     /// o statie cu un ton de fiecare parte a centrului (Mark +85, Space -85) se gaseste si ea.
     /// </summary>
-    public double DcGuardHz { get; set; } = 30;
+    public double DcGuardHz { get; set; } = 12;
 
     /// <summary>Cat de departe trebuie sa fie Mark-ul unei statii de Space-ul alteia ca sa se poata desparti (45,45 Bd).</summary>
-    public const double ToneClearHz = 35;
+    public const double ToneClearHz = 20;
 
     /// <summary>
     /// Doua perechi la <paramref name="distanceHz"/> intre mijloace nu pot fi amandoua statii: aceeasi statie sau o
@@ -651,7 +676,12 @@ public sealed class RttySkimmer : IDisposable
     /// </summary>
     public const double MinCenterHz = 80;
 
-    public static double SkirtDb(double distanceHz) => 38 + 35 * Math.Log10(Math.Max(distanceHz, MinSpacingHz) / 340);
+    /// <summary>Cat de jos sunt benzile laterale ale unei statii la <paramref name="distanceHz"/> de ea (dB), cu rezerva.</summary>
+    public static double SkirtDb(double distanceHz) => distanceHz >= MinSpacingHz
+        ? 38 + 35 * Math.Log10(distanceHz / 340)
+        // mai aproape (intre MinCenterHz si MinSpacingHz): statiile intercalate reale sunt cel mult ~11 dB sub vecina,
+        // "perechile" din benzile laterale ale uneia tari (la ~80-90 Hz) cu 13 dB si mai mult
+        : 12 + (38 + 35 * Math.Log10(MinSpacingHz / 340) - 12) * Math.Clamp((distanceHz - MinCenterHz) / (MinSpacingHz - MinCenterHz), 0, 1);
 
     /// <summary>Mai departe de atat benzile laterale sunt sub ~60 dB: orice pereche e o statie.</summary>
     public const double SkirtMaxHz = 1500;
