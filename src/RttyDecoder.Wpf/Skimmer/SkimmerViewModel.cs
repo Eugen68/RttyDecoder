@@ -652,7 +652,9 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         string limited = k.LoadLimited ? $" (max {k.DecoderLimit}: procesorul nu tine pasul)" : "";
         string spots = _spots is { } sp ? $", spoturi {sp.SpotCount} la {sp.ClientCount} logger(e)" : "";
         string pending = k.PendingCount > 0 ? $" (+{k.PendingCount} in verificare)" : "";
-        Status = $"{Rows.Count} statii RTTY{pending}, {k.DecoderCount} decodate{limited}{spots}{lag}{lost}";
+        int idle = Rows.Count(r => r.Idle);
+        string paused = idle > 0 ? $" ({idle} in pauza)" : "";
+        Status = $"{Rows.Count} statii RTTY{paused}{pending}, {k.DecoderCount} decodate{limited}{spots}{lag}{lost}";
     }
 
     private void ClearRows()

@@ -395,7 +395,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         // statiile: pe waterfall linie punctata si eticheta deasupra; pe spectru o linie scurta la baza
         var laneEnd = new double[(int)Lanes];
         Array.Fill(laneEnd, double.MinValue);
-        foreach (var r in _rows)
+        foreach (var r in _rows.OrderBy(r => r.Idle))   // cele care emit iau primele locurile de eticheta
         {
             double x = HzToX(r.MarkHz - half);
             if (x < -40 || x > w + 40) continue;
@@ -506,7 +506,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         float floor = NoiseFloor(_spec);
         bool humps = SpanHz > TwoToneSpanHz;
         var spec = !humps ? _spec
-            : StationHumps(_spec, binHz, _rows.Select(r => (r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 - firstHz) / binHz).ToList(), floor);
+            : StationHumps(_spec, binHz, _rows.Where(r => !r.Idle).Select(r => (r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 - firstHz) / binHz).ToList(), floor);
         var col = Resample(spec, binHz, firstHz, n, 1);
         var peak = Resample(UpdatePeak(spec, humps), binHz, firstHz, n, 1);
 
@@ -546,6 +546,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2, reach = humps ? 45 : half + 35;
         foreach (var r in _rows)
         {
+            if (r.Idle) continue;   // in pauza: nu emite, nimic de colorat
             double c = r.MarkHz - half;
             int x0 = (int)Math.Max(0, Math.Floor(HzToX(c - reach))), x1 = (int)Math.Min(n - 1, Math.Ceiling(HzToX(c + reach)));
             if (x1 - x0 < 2) continue;
@@ -766,7 +767,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         return 10 * p;
     }
 
-    private static Brush LabelBrush(SkimmerRow r) => r.ContestState switch
+    private static Brush LabelBrush(SkimmerRow r) => r.Idle ? IdleBrush : r.ContestState switch
     {
         ContestCallState.NewMultiplier => NewMultBrush,
         ContestCallState.Dupe => DupeBrush,
@@ -801,6 +802,8 @@ public sealed class SkimmerBandControl : FrameworkElement
 
     private static readonly Brush BackBrush = Frozen(0x12, 0x12, 0x12);
     private static readonly Brush MutedBrush = Frozen(0x9A, 0x9A, 0x9A);
+    /// <summary>Statie in pauza: eticheta stearsa, sub cele care emit.</summary>
+    private static readonly Brush IdleBrush = Frozen(0x5E, 0x66, 0x6E);
     private static readonly Brush KnownBrush = Frozen(0x69, 0xF0, 0xAE);
     private static readonly Brush FormatBrush = Frozen(0xFF, 0xD7, 0x00);
     private static readonly Brush NewMultBrush = Frozen(0xFF, 0x80, 0xC0);

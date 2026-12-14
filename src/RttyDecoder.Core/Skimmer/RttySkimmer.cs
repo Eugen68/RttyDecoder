@@ -59,6 +59,12 @@ public sealed class SkimmerStation
     /// <summary>Shift inversat (Mark sub Space, statia pe banda laterala gresita): decodata cu polaritatea inversa.</summary>
     public bool Inverted { get; internal set; }
 
+    /// <summary>
+    /// In pauza: confirmata si cu text, dar n-a mai emis de <see cref="RttySkimmer.IdleAfterSeconds"/>. Decodorul e
+    /// eliberat pentru alte statii, textul ramane; daca reapare pe aceeasi frecventa, se reia de unde a ramas.
+    /// </summary>
+    public bool Idle { get; internal set; }
+
     /// <summary>La inceput fiecare statie se decodeaza pe ambele polaritati, pana se vede care da text.</summary>
     internal PolarityProbe? Probe;
 
@@ -196,8 +202,14 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>O statie decodata care n-a dat niciun caracter in atatea secunde se scoate (nu e o statie).</summary>
     public double SilentSeconds { get; set; } = 20;
 
-    /// <summary>O statie nevazuta si fara text atata timp se scoate.</summary>
+    /// <summary>O statie nevazuta si fara text atata timp se scoate (neconfirmata sau fara niciun caracter).</summary>
     public double DropAfterSeconds { get; set; } = 30;
+
+    /// <summary>O statie confirmata, cu text, nevazuta si fara text nou atata timp trece in pauza (<see cref="SkimmerStation.Idle"/>).</summary>
+    public double IdleAfterSeconds { get; set; } = 15;
+
+    /// <summary>Cat ramane in lista o statie in pauza (pauze lungi intre CQ-uri, emisie pe rand cu alte statii).</summary>
+    public double KeepIdleSeconds { get; set; } = 180;
 
     /// <summary>
     /// Pasul DeepRTTY (esantioane la 3200 Hz); implicit 4 s. Fata de 2 s, jumatate din inferente (procesorul
@@ -235,6 +247,9 @@ public sealed class RttySkimmer : IDisposable
 
     /// <summary>Perechi gasite care inca se verifica (sau nu sunt RTTY si asteapta sa fie scoase).</summary>
     public int PendingCount { get { lock (_lock) return _stations.Count(s => !s.Verified); } }
+
+    /// <summary>Statii confirmate in pauza (<see cref="SkimmerStation.Idle"/>).</summary>
+    public int IdleCount { get { lock (_lock) return _stations.Count(s => s.Idle); } }
 
     /// <summary>
     /// Doar statii cu Mark-ul unde e permis (de exemplu <see cref="RttyBandPlan.Contains"/>); null = toata banda IQ.
@@ -556,7 +571,7 @@ public sealed class RttySkimmer : IDisposable
     /// Indicativele statiilor vecine (cel mult 400 Hz): al fiecareia e cel care apare de cele mai multe ori in textul ei
     /// (un indicativ pomenit de cateva ori, de exemplu de la o vecina, nu o face al ei).
     /// </summary>
-    private Func<string, bool> NeighborOwns(SkimmerStation st)
+    private Func<string, bool> NeighborOwns(SkimmerStation st, bool fuzzy = true)
     {
         SkimmerStation[] near;
         lock (_lock) near = _stations.Where(o => o != st && Math.Abs(o.OffsetHz - st.OffsetHz) <= 400).ToArray();
@@ -568,7 +583,7 @@ public sealed class RttySkimmer : IDisposable
             if (MainCall(t) is { } main) owned.Add(main);
         }
         // si cu o litera gresita (HA5UHA nu e HA5K, dar JA1RTTH e JA1RTTY)
-        return call => owned.Contains(call) || owned.Any(o => OneEdit(o, call));
+        return call => owned.Contains(call) || fuzzy && owned.Any(o => OneEdit(o, call));
     }
 
     /// <summary>
@@ -593,6 +608,26 @@ public sealed class RttySkimmer : IDisposable
     }
 
     /// <summary>Indicativul care apare de cele mai multe ori (macar de doua ori), altfel null.</summary>
+    /// <summary>In pauza: decodorul eliberat, textul pastrat (sub lacat).</summary>
+    private static void GoIdle(SkimmerStation s)
+    {
+        s.Idle = true;
+        s.Deep = null; s.Mixer = null; s.Probe = null;
+    }
+
+    /// <summary>
+    /// Statie adevarata, nu banda laterala sau pereche falsa: confirmata, cu un indicativ repetat in text care nu e al
+    /// unei vecine (o banda laterala repeta textul vecinei).
+    /// </summary>
+    private bool OwnStation(SkimmerStation s)
+    {
+        if (!s.Verified) return false;
+        string text;
+        lock (s.Buffer) text = s.Buffer.ToString();
+        // exact: OK1K si OK1M, G0Q si G0Z sunt statii diferite, nu o litera gresita
+        return MainCall(text) is { } call && !NeighborOwns(s, fuzzy: false)(call);
+    }
+
     internal static string? MainCall(string text)
     {
         var best = text.Split(' ', '\n', '\r').Where(LooksLikeCall).GroupBy(w => w)
@@ -758,7 +793,7 @@ public sealed class RttySkimmer : IDisposable
             // ...si nici benzile laterale ale lor (manipularea unui CW tare face perechi la sute de Hz in jur)
             pairs.RemoveAll(p => _rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 60 || InSkirt((x.OffsetHz, 0, x.Level), p)));
             confirmed = pairs.Select((p, i) => (p, i))
-                .Where(x => _stations.Any(st => st.Verified && Math.Abs(st.OffsetHz - x.p.Center) <= 40))
+                .Where(x => _stations.Any(st => st.Verified && !st.Idle && Math.Abs(st.OffsetHz - x.p.Center) <= 40))
                 .Select(x => x.i).ToHashSet();
         }
         // veriga din mijloc: se suprapune pe ambele parti cu perechi cel putin la fel de tari (cu 6 dB rezerva)
@@ -792,6 +827,13 @@ public sealed class RttySkimmer : IDisposable
                 if (st != null)
                 {
                     st.OffsetHz += (p.Center - st.OffsetHz) * 0.3;
+                    if (st.Idle)
+                    {
+                        // a revenit: decodorul nou (cu istoricul) continua textul de dinainte
+                        st.Idle = false;
+                        st.TextTick = tick;
+                        lock (st.Buffer) if (st.Buffer.Length > 0 && st.Buffer[^1] != ' ') st.Buffer.Append(' ');
+                    }
                     st.SeenTick = tick;
                     st.MarkSeen(tick);
                     st.LastSeenUtc = DateTime.UtcNow;
@@ -808,7 +850,7 @@ public sealed class RttySkimmer : IDisposable
                 else c.OffsetHz += (p.Center - c.OffsetHz) * 0.5;
                 c.Hits = c.Tick == tick - 5 ? c.Hits + 1 : 1;
                 c.Tick = tick;
-                if (c.Hits >= 3 && _stations.Count < MaxStations)
+                if (c.Hits >= 3 && _stations.Count(s => !s.Idle) < MaxStations)
                 {
                     _candidates.Remove(c);
                     st = new SkimmerStation(_nextId++, c.OffsetHz) { SeenTick = tick, SnrDb = p.Snr, Level = p.Level, TextTick = tick, CreatedTick = tick };
@@ -847,9 +889,16 @@ public sealed class RttySkimmer : IDisposable
                 if (other == null) continue;
                 // una confirmata, dar pe care alegerea perechilor n-o mai vede, nu blocheaza perechea aleasa acum:
                 // pleaca ea, mai jos, dupa 3 s (altfel o pereche falsa confirmata o data ar tine locul pentru totdeauna)
-                if (other.Verified != s.Verified && Math.Abs(s.SeenTick - other.SeenTick) > 10) continue;
-                var loser = other.Verified != s.Verified ? (s.Verified ? other : s)
+                if (other.Idle == s.Idle && other.Verified != s.Verified && Math.Abs(s.SeenTick - other.SeenTick) > 10) continue;
+                // o statie in pauza nu ocupa nimic: pleaca doar daca alta emite chiar pe locul ei (nu doar pe un ton comun)
+                if ((s.Idle || other.Idle) && (s.Idle == other.Idle || Math.Abs(s.OffsetHz - other.OffsetHz) >= MinCenterHz)) continue;
+                // doua statii adevarate cu un ton comun (mijloacele la ~170 Hz), fiecare cu indicativul ei: raman amandoua
+                if (s.Verified && other.Verified && Math.Abs(s.OffsetHz - other.OffsetHz) >= MinCenterHz &&
+                    OwnStation(s) && OwnStation(other)) continue;
+                var loser = other.Idle != s.Idle ? (s.Idle ? s : other)
+                    : other.Verified != s.Verified ? (s.Verified ? other : s)
                     : other.CharCount > s.CharCount || (other.CharCount == s.CharCount && other.Id < s.Id) ? s : other;
+                if (!loser.Idle && tick - loser.SeenTick > 10 && OwnStation(loser)) { GoIdle(loser); continue; }
                 _stations.Remove(loser);
                 removed.Add(loser);
                 i = Math.Min(i, _stations.Count);
@@ -866,6 +915,9 @@ public sealed class RttySkimmer : IDisposable
                 if (!s.Verified || _stations.Any(o => o != s && tick - o.SeenTick <= 10 &&
                         (TonesClash(o.OffsetHz - s.OffsetHz) || InSkirt((o.OffsetHz, o.SnrDb, o.Level), me))))
                 {
+                    // o statie adevarata care doar a tacut langa o vecina care emite: are indicativul ei, nu al vecinei
+                    if (s.Idle) continue;
+                    if (OwnStation(s)) { GoIdle(s); continue; }
                     _stations.RemoveAt(i);
                     removed.Add(s);
                 }
@@ -883,12 +935,22 @@ public sealed class RttySkimmer : IDisposable
                 _rejected.Add((s.OffsetHz, tick + (long)(RejectSeconds / TickSeconds), s.Level));
             }
 
-            // statii disparute: nici vazute, nici text de DropAfterSeconds
-            long drop = (long)(DropAfterSeconds / TickSeconds);
+            // statii tacute: cele confirmate, cu text, trec in pauza (decodorul liber, textul ramane in lista
+            // KeepIdleSeconds); celelalte, nici vazute, nici text de DropAfterSeconds, se scot
+            long drop = (long)(DropAfterSeconds / TickSeconds), idle = (long)(IdleAfterSeconds / TickSeconds),
+                keep = (long)(KeepIdleSeconds / TickSeconds);
             for (int i = _stations.Count - 1; i >= 0; i--)
             {
                 var s = _stations[i];
-                if (tick - s.SeenTick > drop && tick - s.TextTick > drop) { _stations.RemoveAt(i); removed.Add(s); }
+                if (s.Idle)
+                {
+                    if (tick - s.SeenTick > keep) { _stations.RemoveAt(i); removed.Add(s); }
+                }
+                else if (s.Verified && s.CharCount > 0)
+                {
+                    if (tick - s.SeenTick > idle && tick - s.TextTick > idle) GoIdle(s);
+                }
+                else if (tick - s.SeenTick > drop && tick - s.TextTick > drop) { _stations.RemoveAt(i); removed.Add(s); }
             }
 
             AssignDecoders();
@@ -962,7 +1024,7 @@ public sealed class RttySkimmer : IDisposable
         int have = _stations.Count(s => s.Mixer != null);
         if (have < max)
         {
-            foreach (var s in _stations.Where(s => s.Mixer == null).OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level))
+            foreach (var s in _stations.Where(s => s.Mixer == null && !s.Idle).OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level))
             {
                 if (have >= max) break;
                 s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz) { Invert = s.Inverted };

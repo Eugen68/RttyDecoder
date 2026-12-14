@@ -77,6 +77,10 @@ public sealed class SkimmerRow : ObservableObject
     private bool _decoding;
     public bool Decoding { get => _decoding; private set => Set(ref _decoding, value); }
 
+    private bool _idle;
+    /// <summary>In pauza: n-a mai emis de cateva secunde; ramane in lista (gri) cu textul, se reia daca revine.</summary>
+    public bool Idle { get => _idle; private set => Set(ref _idle, value); }
+
     private string _text = "";
     /// <summary>Ultimul text decodat, pe un singur rand.</summary>
     public string Text { get => _text; private set => Set(ref _text, value); }
@@ -99,6 +103,7 @@ public sealed class SkimmerRow : ObservableObject
         SnrDb = Math.Round(Station.SnrDb);
         LastSeenUtc = Station.LastTextUtc > Station.LastSeenUtc ? Station.LastTextUtc : Station.LastSeenUtc;
         Decoding = Station.Decoding;
+        Idle = Station.Idle;
         Tuning = TuningFor(decoderMarkRfHz, MarkHz);
         bool callChanged = false;
         if (Station.CharCount != _charCount)

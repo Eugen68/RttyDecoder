@@ -113,6 +113,10 @@
                             <DataTrigger Binding="{Binding ContestState}" Value="NewMultiplier">
                                 <Setter Property="Background" Value="{StaticResource Call.NewMult.Back}" />
                             </DataTrigger>
+                            <!-- in pauza: n-a mai emis de cateva secunde, textul ramane -->
+                            <DataTrigger Binding="{Binding Idle}" Value="True">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding Tuning}" Value="Near">
                                 <Setter Property="Background" Value="{StaticResource Call.FormatOnly.Back}" />
                             </DataTrigger>

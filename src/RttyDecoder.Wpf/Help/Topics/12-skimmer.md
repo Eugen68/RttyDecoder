@@ -18,6 +18,7 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 
 - **Shift inversat**: o statie emisa pe banda laterala gresita (Mark sub Space) se gaseste la fel; la inceput fiecare statie se decodeaza pe ambele polaritati pana se vede care da text de concurs (cu incredere mare si cu indicative care nu sunt ale vecinelor), apoi ramane doar aceea. Cand polaritatea inversa castiga, textul ei il inlocuieste pe cel fara sens. Decodarea dubla dureaza doar cateva secunde pe statie.
 - **Pauze intre transmisii**: cand o statie tace, canalul ei prinde tonurile vecinelor; textul din acele momente (perechea ei nu se vede in spectru mai mult de 3 s) nu se afiseaza. O statie confirmata din care nu iese niciun caracter in 20 s (de obicei o pereche facuta din tonurile a doua vecine) iese din lista.
+- **Statii in pauza**: o statie cu text care nu mai emite de ~15 s nu dispare: randul ei ramane in lista, estompat, cu textul de pana atunci, eticheta de pe banda devine gri si nu mai are cocoasa colorata; decodorul ei trece la alta statie. Daca emite din nou pe aceeasi frecventa, continua pe acelasi rand. Dupa 3 minute de tacere iese din lista. Bara de jos arata cate sunt in pauza ("44 statii RTTY (6 in pauza)"). Doua statii la ~170 Hz una de alta (cu un ton comun), fiecare cu indicativul ei, raman amandoua; o banda laterala, care repeta textul vecinei, se scoate in continuare.
 
 ## Banda
 

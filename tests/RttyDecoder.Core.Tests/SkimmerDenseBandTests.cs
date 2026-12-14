@@ -103,6 +103,47 @@ public class SkimmerDenseBandTests
     }
 
     /// <summary>
+    /// O statie care tace nu dispare din lista: trece in pauza (decodorul eliberat, textul pastrat) si, cand emite din
+    /// nou pe aceeasi frecventa, continua pe acelasi rand. 20 s de banda plina, 15 s de liniste, apoi aceleasi 10 s.
+    /// </summary>
+    [Fact]
+    public void StatiaCareTaceRamaneInPauzaSiRevine()
+    {
+        var (iq, rate) = ReadWav(Path.Combine(AppContext.BaseDirectory, "samples", "skimmer-dense50-6400hz-iq.wav"));
+        var model = RttyDecoder.Core.DeepRtty.DeepRttyModel.LoadEmbedded();
+        using var sk = new RttySkimmer(rate, model.RunConcurrent) { IdleAfterSeconds = 3 };
+        sk.SetCenter(14_080_000);
+        var removed = new HashSet<int>();
+        sk.StationRemoved += st => removed.Add(st.Id);
+        int block = rate / 50;
+        var buf = new float[2 * block];
+        var rnd = new Random(7);
+        void Play(int pairs, bool silence)
+        {
+            for (int p = 0; p + block <= pairs; p += block)
+            {
+                if (silence) for (int i = 0; i < buf.Length; i++) buf[i] = (float)(rnd.NextDouble() - 0.5) * 0.03f;   // zgomotul benzii, fara statii
+                else Array.Copy(iq, 2 * p, buf, 0, 2 * block);
+                sk.Process(buf, block);
+            }
+        }
+        Play(iq.Length / 2, false);
+        var before = sk.Stations.Where(s => s.Verified && s.CharCount > 0).ToDictionary(s => s.Id, s => s.CharCount);
+        Assert.True(before.Count >= 30, $"doar {before.Count} statii cu text");
+
+        Play(15 * rate, true);   // media spectrului (~1,5 s) coboara cele ~25 dB in ~8 s, apoi 3 s nevazute
+        var idle = sk.Stations.Where(s => s.Idle).ToList();
+        Assert.True(idle.Count >= before.Count - 3, $"{idle.Count} in pauza din {before.Count}; scoase {before.Keys.Count(removed.Contains)}, active {string.Join(" ", sk.Stations.Where(s => !s.Idle).Select(s => $"{s.OffsetHz:0}/{s.CharCount}"))}");
+        Assert.All(idle, s => { Assert.False(s.Decoding); Assert.NotEmpty(s.Text); });
+        Assert.Equal(idle.Count, sk.IdleCount);
+        Assert.DoesNotContain(idle, s => removed.Contains(s.Id));
+
+        Play(10 * rate, false);
+        var back = idle.Where(s => !s.Idle && sk.Stations.Contains(s) && s.CharCount > before.GetValueOrDefault(s.Id)).ToList();
+        Assert.True(back.Count >= idle.Count * 2 / 3, $"doar {back.Count} din {idle.Count} au revenit pe acelasi rand");
+    }
+
+    /// <summary>
     /// 50 de statii cu ferestre de emisie si QRN (20 s din al treilea fisier de proba), 7 dintre ele cu shift inversat
     /// (Mark sub Space). Cu DeepRTTY: cele inversate care emit destul in primele 20 s se decodeaza (polaritatea gasita
     /// singura), iar nicio statie normala nu e inversata.
