@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -151,13 +152,28 @@ public partial class SkimmerWindow : Window
     private void OnSourceWav(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "WAV IQ (*.wav)|*.wav|Toate fisierele|*.*", Title = "WAV IQ (stereo: I stanga, Q dreapta)" };
+        if (Directory.Exists(_vm.Settings.IqFolderOrDefault())) dialog.InitialDirectory = _vm.Settings.IqFolderOrDefault();
         if (dialog.ShowDialog(this) == true)
         {
-            _vm.WavPath = dialog.FileName;
-            _vm.Source = SkimmerSourceKind.Wav;
-            _vm.Message = "WAV IQ ales: scrie in Setari > SDR centrul (kHz) la care a fost inregistrat, apoi PORNESTE.";
+            _vm.Message = _vm.ChooseWav(dialog.FileName) is { } hz
+                ? $"WAV IQ ales, inregistrat pe {hz / 1000.0:0.###} kHz (din fisier). PORNESTE il reda."
+                : "WAV IQ ales: scrie in Setari > SDR centrul (kHz) la care a fost inregistrat, apoi PORNESTE.";
         }
         UpdateSourceItems();
+    }
+
+    private void OnOpenIqFolder(object sender, RoutedEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = _vm.IqFolder, UseShellExecute = true }); }
+        catch (Exception ex) { _vm.Message = "Folderul inregistrarilor nu se deschide: " + ex.Message; }
+    }
+
+    private void OnChooseIqFolder(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Folderul inregistrarilor IQ", InitialDirectory = _vm.Settings.IqFolderOrDefault() };
+        if (dialog.ShowDialog(this) != true) return;
+        _vm.Settings.IqFolder = dialog.FolderName;
+        _vm.Message = "Inregistrarile IQ se salveaza in " + dialog.FolderName;
     }
 
     private void UpdateSourceItems()

@@ -1,3 +1,4 @@
+using System.IO;
 using HamCallsign;
 using HamRig;
 using HamSdr;
@@ -180,6 +181,52 @@ public class SkimmerWindowTests
     // ------------------------------------------------------------------
     // Lista: o sursa IQ falsa cu doua statii RTTY (fara DeepRTTY: doar gasirea lor)
     // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task InregistrareaIqSeReiaCuCentrulDinFisier()
+    {
+        const int rate = 48000;
+        string dir = Path.Combine(Path.GetTempPath(), "skimmer-iq-" + Guid.NewGuid().ToString("N"));
+        FakeSource? source = null;
+        var vm = new SkimmerViewModel(new FakeHost(), new SkimmerSettings { Source = SkimmerSourceKind.Wav, CenterHz = 14_080_000, IqFolder = dir },
+            (s, c) => source = new FakeSource(rate, c));
+        Assert.False(vm.RecordCommand.CanExecute(null));   // oprit: nimic de inregistrat
+        await vm.StartAsync();
+        try
+        {
+            vm.RecordCommand.Execute(null);
+            Assert.True(vm.IsRecording, vm.Message);
+            var iq = TwoStations(rate, 2, 3000, 12000);
+            void Push(int from, int to) { for (int i = from; i < to; i += 2 * 960) source!.Push(iq[i..Math.Min(to, i + 2 * 960)]); }
+            Push(0, iq.Length / 2);
+            vm.CenterKhzText = "14085";   // LO-ul mutat: fisier nou, cu centrul nou
+            Push(iq.Length / 2, iq.Length);
+            vm.StopRecording();
+            Assert.False(vm.IsRecording);
+            Assert.Contains("salvata", vm.Message);
+        }
+        finally { vm.Stop(); }
+
+        var files = Directory.GetFiles(dir, "IQ_*.wav").OrderBy(f => f).ToArray();
+        Assert.Equal(2, files.Length);
+        long total = 0;
+        foreach (var (file, hz) in files.Zip(new long[] { 14_080_000, 14_085_000 }))
+        {
+            Assert.Contains($"_{hz}Hz_48k", Path.GetFileName(file));
+            using var r = WavIqReader.Open(file);
+            Assert.Equal(rate, r.SampleRate);
+            Assert.Equal(hz, r.CenterHz);
+            total += r.Pairs;
+        }
+        Assert.Equal(2 * rate, total);
+
+        // reluarea: centrul se ia din fisier
+        var replay = new SkimmerViewModel(new FakeHost(), new SkimmerSettings { CenterHz = 7_040_000 });
+        Assert.Equal(14_085_000, replay.ChooseWav(files[1]));
+        Assert.Equal(SkimmerSourceKind.Wav, replay.Settings.Source);
+        Assert.Equal(14_085_000, replay.Settings.CenterHz);
+        Directory.Delete(dir, true);
+    }
 
     internal sealed class FakeHost : ISkimmerHost
     {

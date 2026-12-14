@@ -25,6 +25,11 @@
                 </MenuItem>
                 <MenuItem Header="Fisier _WAV IQ..." IsCheckable="True" x:Name="SourceWavItem" Click="OnSourceWav" />
                 <Separator />
+                <MenuItem Header="_Inregistreaza IQ" Command="{Binding RecordCommand}" IsCheckable="False"
+                          ToolTip="La fel ca butonul ● REC: IQ-ul receptorului intr-un WAV, reluat apoi din Fisier WAV IQ" />
+                <MenuItem Header="Deschide _folderul inregistrarilor" Click="OnOpenIqFolder" />
+                <MenuItem Header="Alege folderul inregistrarilor..." Click="OnChooseIqFolder" />
+                <Separator />
                 <MenuItem Header="_Goleste lista" Command="{Binding ClearCommand}" />
             </MenuItem>
             <MenuItem Header="S_etari">
@@ -42,7 +47,21 @@
         <!-- receptorul -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource Rtty.Panel}" BorderBrush="{DynamicResource Rtty.Border}" BorderThickness="0,0,0,1" Padding="8,6">
             <WrapPanel>
-                <Button Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" Style="{StaticResource Rtty.PrimaryButton}" MinWidth="90" Margin="0,0,10,0" />
+                <Button Content="{Binding StartStopText}" Command="{Binding StartStopCommand}" Style="{StaticResource Rtty.PrimaryButton}" MinWidth="90" Margin="0,0,6,0" />
+                <Button x:Name="RecordButton" Content="{Binding RecordText}" Command="{Binding RecordCommand}" MinWidth="64" Margin="0,0,10,0"
+                        ToolTip="Inregistreaza IQ-ul receptorului intr-un WAV (16 bit stereo, cu centrul si ora in antet, ca HDSDR/SDRuno). Se reia din Sursa > Fisier WAV IQ. 96 kHz = ~23 MB pe minut.">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Rtty.ButtonBase}">
+                            <Setter Property="Foreground" Value="#FF6B6B" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                    <Setter Property="Background" Value="#5A1E1E" />
+                                    <Setter Property="Foreground" Value="#FFFFFF" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <StackPanel Orientation="Horizontal" Visibility="{Binding IsRsp, Converter={StaticResource Visible}}">
                     <TextBlock Text="LNA" Style="{StaticResource Lbl}" />
                     <Button Content="−" Command="{Binding LnaDownCommand}" ToolTip="Mai putina atenuare (mai mult castig)" />

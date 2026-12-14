@@ -7,8 +7,8 @@ namespace HamSdr;
 
 /// <summary>
 /// IQ dintr-un fisier WAV stereo (I pe stanga, Q pe dreapta), PCM 16 bit sau float 32: inregistrari HDSDR, SDR
-/// Console, SDRuno, sau fisiere de test. Centrul RF nu e in fisier (fiecare program il scrie altfel): il da cine
-/// deschide fisierul. Citeste pe un fir propriu, in timp real sau cat de repede poate.
+/// Console, SDRuno, inregistrarile skimmer-ului (<see cref="IqRecorder"/>) sau fisiere de test. Centrul RF il da cine
+/// deschide fisierul (<see cref="WavIqReader.CenterOf"/> il gaseste in chunk-ul "auxi" sau in nume). Citeste pe un fir propriu, in timp real sau cat de repede poate.
 /// </summary>
 public sealed class WavIqSource : IIqSource
 {
@@ -95,10 +95,31 @@ public sealed class WavIqReader : IDisposable
     /// <summary>Numarul de perechi IQ din fisier.</summary>
     public long Pairs { get; }
 
-    private WavIqReader(BinaryReader r, int rate, bool isFloat, long dataBytes)
+    /// <summary>Frecventa centrala din chunk-ul "auxi" (HDSDR, SDRuno, inregistrarile skimmer-ului), sau null.</summary>
+    public long? CenterHz { get; }
+
+    private WavIqReader(BinaryReader r, int rate, bool isFloat, long dataBytes, long? centerHz)
     {
-        _r = r; SampleRate = rate; _float = isFloat; _left = dataBytes;
+        _r = r; SampleRate = rate; _float = isFloat; _left = dataBytes; CenterHz = centerHz;
         Pairs = dataBytes / (isFloat ? 8 : 4);
+    }
+
+    /// <summary>
+    /// Frecventa centrala a unei inregistrari: din chunk-ul "auxi", altfel din nume ("_14080000Hz", HDSDR "_14080kHz"),
+    /// sau null (atunci o da utilizatorul).
+    /// </summary>
+    public static long? CenterOf(string path)
+    {
+        try
+        {
+            using var r = Open(path);
+            if (r.CenterHz is > 0) return r.CenterHz;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { }
+        var m = System.Text.RegularExpressions.Regex.Match(System.IO.Path.GetFileNameWithoutExtension(path), @"_(\d{5,10})(k?)Hz(?:_|$)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!m.Success || !long.TryParse(m.Groups[1].Value, out long hz)) return null;
+        return m.Groups[2].Length > 0 ? hz * 1000 : hz;
     }
 
     public static WavIqReader Open(string path)
@@ -110,6 +131,7 @@ public sealed class WavIqReader : IDisposable
             r.ReadUInt32();
             if (new string(r.ReadChars(4)) != "WAVE") throw new InvalidDataException("Nu e un fisier WAV (WAVE).");
             int channels = 0, rate = 0, bits = 0, format = 0;
+            long? center = null;
             while (r.BaseStream.Position + 8 <= r.BaseStream.Length)
             {
                 string id = new(r.ReadChars(4));
@@ -125,13 +147,19 @@ public sealed class WavIqReader : IDisposable
                     // WAVE_FORMAT_EXTENSIBLE: formatul adevarat e in primii doi octeti ai GUID-ului
                     if (format == 0xFFFE && size >= 26) { r.ReadUInt16(); r.ReadUInt32(); format = r.ReadUInt16(); }
                 }
+                else if (id == "auxi" && size >= 36)
+                {
+                    r.ReadBytes(32);   // ora de start si de stop (SYSTEMTIME)
+                    uint hz = r.ReadUInt32();
+                    if (hz > 0) center = hz;
+                }
                 else if (id == "data")
                 {
                     if (channels != 2) throw new InvalidDataException($"IQ inseamna stereo (I si Q); fisierul are {channels} canale.");
                     bool isFloat = format == 3 && bits == 32;
                     if (!isFloat && !(format == 1 && bits == 16))
                         throw new InvalidDataException($"Format WAV nesuportat pentru IQ ({format}, {bits} biti): doar PCM 16 bit sau float 32.");
-                    return new WavIqReader(r, rate, isFloat, Math.Min(size, r.BaseStream.Length - r.BaseStream.Position));
+                    return new WavIqReader(r, rate, isFloat, Math.Min(size, r.BaseStream.Length - r.BaseStream.Position), center);
                 }
                 r.BaseStream.Position = next;
             }

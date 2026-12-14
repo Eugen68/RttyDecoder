@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace RttyDecoder.Wpf.Skimmer;
 
 /// <summary>De unde vine IQ-ul skimmer-ului.</summary>
@@ -112,6 +114,14 @@ public sealed class SkimmerSettings
     /// <summary>Deasupra decodorului (fereastra detinuta de fereastra principala).</summary>
     public bool KeepAboveDecoder { get; set; }
 
+    /// <summary>Unde se salveaza inregistrarile IQ (gol = Documente\RttyDecoder\IQ).</summary>
+    public string IqFolder { get; set; } = "";
+
+    /// <summary>Folderul inregistrarilor IQ: cel ales sau cel implicit.</summary>
+    public string IqFolderOrDefault() => string.IsNullOrWhiteSpace(IqFolder)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RttyDecoder", "IQ")
+        : IqFolder;
+
     public SkimmerSettings Clone()
     {
         var c = (SkimmerSettings)MemberwiseClone();
@@ -132,6 +142,7 @@ public sealed class SkimmerSettings
         DetectDb = Math.Clamp(DetectDb, 4, 30);
         MaxDecoders = Math.Clamp(MaxDecoders, 1, 80);
         Serial ??= "";
+        IqFolder ??= "";
         BandGain ??= new();
         GainBand ??= "";
         if (SpotPort is < 1 or > 65535) SpotPort = 7300;

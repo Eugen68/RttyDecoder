@@ -1,3 +1,4 @@
+using System.IO;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Threading;
@@ -67,6 +68,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         LnaUpCommand = new RelayCommand(() => Lna++);
         LnaDownCommand = new RelayCommand(() => Lna--);
         ClearCommand = new RelayCommand(() => { _skimmer?.Clear(); SyncRows(); });
+        RecordCommand = new RelayCommand(() => { if (IsRecording) StopRecording(); else StartRecording(); }, () => IsRunning);
     }
 
     public SkimmerSettings Settings { get; }
@@ -78,6 +80,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     public RelayCommand LnaUpCommand { get; }
     public RelayCommand LnaDownCommand { get; }
     public RelayCommand ClearCommand { get; }
+    public RelayCommand RecordCommand { get; }
 
     /// <summary>Un rand nou de spectru (dB de la -Fs/2 la +Fs/2), pe firul UI, cu centrul si banda lui.</summary>
     public event Action<float[], long, int>? SpectrumUpdated;
@@ -254,6 +257,22 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             // fara urmarirea VFO-ului receptorul se muta pe centrul scris
             if (_source is ITunableIqSource t && !(Settings.FollowVfo && _host.RigState.Connected)) t.Tune(hz);
         }
+    }
+
+    /// <summary>
+    /// WAV IQ ales din meniu: sursa devine WAV, iar centrul se ia din fisier (chunk-ul "auxi" al inregistrarilor
+    /// skimmer-ului, HDSDR, SDRuno, sau din nume) cand se gaseste. Intoarce centrul gasit, sau null.
+    /// </summary>
+    public long? ChooseWav(string path)
+    {
+        WavPath = path;
+        Source = SkimmerSourceKind.Wav;
+        if (WavIqReader.CenterOf(path) is not { } hz || hz < 100_000 || hz > 2_000_000_000) return null;
+        Settings.CenterHz = hz;
+        Interlocked.Exchange(ref _manualCenter, hz);
+        OnPropertyChanged(nameof(CenterKhzText));
+        OnPropertyChanged(nameof(CenterHz));
+        return hz;
     }
 
     public string? WavPath
@@ -485,7 +504,12 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             // receptorul acordat de program isi stie centrul; la WAV / cablu virtual il da utilizatorul (si il poate
             // corecta din mers, cand muta LO-ul in programul SDR)
             Interlocked.Exchange(ref _manualCenter, Settings.CenterHz);
-            source.Iq += (iq, pairs, _) => s.Feed(iq, pairs, src is ITunableIqSource ? src.CenterHz : Interlocked.Read(ref _manualCenter));
+            source.Iq += (iq, pairs, rate) =>
+            {
+                long c = src is ITunableIqSource ? src.CenterHz : Interlocked.Read(ref _manualCenter);
+                s.Feed(iq, pairs, c);
+                Record(iq, pairs, rate, c);
+            };
             source.Log += text => _dispatcher.BeginInvoke(() => Message = text);
             if (source is WavIqSource wav)
                 wav.Finished += () => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(_source, src)) Message = "WAV IQ terminat."; });
@@ -529,6 +553,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         try { source?.Dispose(); } catch { }
         skimmer?.Dispose();
         if (IsRunning) Message = "Skimmer oprit (receptorul eliberat).";
+        StopRecording();   // dupa sursa: tot IQ-ul primit ajunge in fisier; mesajul arata unde
         IsRunning = false;
         Overload = false;
         RspStatusText = "SDRplay nu e pornit (porneste skimmer-ul)";
@@ -540,6 +565,135 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     private static void CommandManager_Refresh() => System.Windows.Input.CommandManager.InvalidateRequerySuggested();
 
     // ------------------------------------------------------------------
+    // Inregistrarea IQ (ce intra in skimmer: pentru proba pe IQ real si pentru reluarea unei benzi)
+    // ------------------------------------------------------------------
+
+    private readonly object _recLock = new();
+    private IqRecorder? _recorder;
+    private long _recordedPairs, _recordedFiles;
+    private readonly List<Task> _closing = new();   // fisierele de dinaintea unei mutari a receptorului, inca inchizandu-se
+
+    /// <summary>Sub atata spatiu liber pe disc inregistrarea nu porneste / se opreste singura.</summary>
+    public const long MinFreeBytes = 1L << 30;
+
+    private bool _isRecording;
+    public bool IsRecording { get => _isRecording; private set { if (Set(ref _isRecording, value)) OnPropertyChanged(nameof(RecordText)); } }
+
+    private string _recordInfo = "";
+    /// <summary>Butonul: "● REC" oprit, "■ 02:15 · 210 MB" in timpul inregistrarii.</summary>
+    public string RecordText => IsRecording ? "■ " + _recordInfo : "● REC";
+
+    /// <summary>Folderul inregistrarilor (creat daca lipseste).</summary>
+    public string IqFolder
+    {
+        get
+        {
+            string dir = Settings.IqFolderOrDefault();
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
+    public void StartRecording()
+    {
+        if (!IsRunning || _source is not { } src || IsRecording) return;
+        try
+        {
+            string dir = IqFolder;
+            long free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))!).AvailableFreeSpace;
+            if (free < MinFreeBytes)
+            {
+                Message = $"Inregistrarea IQ nu porneste: doar {free / 1e9:0.0} GB liberi in {dir}.";
+                return;
+            }
+            long center = src is ITunableIqSource ? src.CenterHz : Interlocked.Read(ref _manualCenter);
+            var rec = NewRecorder(dir, src.SampleRate, center);
+            lock (_recLock) { _recorder = rec; _recordedPairs = 0; _recordedFiles = 1; }
+            _recordInfo = "00:00 · 0 MB";
+            IsRecording = true;
+            Message = $"Inregistrez IQ ({src.SampleRate / 1000} kHz, {src.SampleRate * 4 * 60 / 1e6:0} MB/minut) in {rec.Path}";
+        }
+        catch (Exception e) { Message = "Inregistrarea IQ nu porneste: " + e.Message; }
+    }
+
+    private static IqRecorder NewRecorder(string dir, int rate, long center)
+    {
+        var now = DateTime.UtcNow;
+        string path = Path.Combine(dir, IqRecorder.FileName(now, center, rate));
+        for (int i = 2; File.Exists(path); i++) path = Path.Combine(dir, Path.GetFileNameWithoutExtension(IqRecorder.FileName(now, center, rate)) + $"_{i}.wav");
+        return new IqRecorder(path, rate, center);
+    }
+
+    /// <summary>Pe firul receptorului. Receptorul mutat (dupa VFO): fisier nou, cu centrul nou in antet si in nume.</summary>
+    private void Record(float[] iq, int pairs, int rate, long center)
+    {
+        IqRecorder? old = null;
+        lock (_recLock)
+        {
+            var rec = _recorder;
+            if (rec == null) return;
+            if (rec.CenterHz != center || rec.SampleRate != rate)
+            {
+                try
+                {
+                    _recordedPairs += rec.Pairs;
+                    old = rec;
+                    rec = _recorder = NewRecorder(Path.GetDirectoryName(rec.Path)!, rate, center);
+                    _recordedFiles++;
+                }
+                catch (Exception) { _recorder = null; }
+            }
+            _recorder?.Write(iq, pairs);
+        }
+        if (old != null)
+        {
+            var closing = Task.Run(old.Dispose);   // nu tine receptorul cat se goleste coada pe disc
+            lock (_recLock) { _closing.RemoveAll(t => t.IsCompleted); _closing.Add(closing); }
+        }
+    }
+
+    public void StopRecording()
+    {
+        IqRecorder? rec;
+        long files;
+        Task[] closing;
+        lock (_recLock) { rec = _recorder; _recorder = null; files = _recordedFiles; closing = _closing.ToArray(); _closing.Clear(); }
+        if (!IsRecording && rec == null) return;
+        IsRecording = false;
+        try { Task.WaitAll(closing, 10_000); } catch (AggregateException) { }
+        if (rec == null) return;
+        rec.Dispose();
+        string more = files > 1 ? $" ({files} fisiere: receptorul s-a mutat dupa VFO)" : "";
+        string lost = rec.Dropped > 0 ? $"; {rec.Dropped} blocuri pierdute (discul nu a tinut pasul)" : "";
+        Message = rec.Error is { } e
+            ? $"Inregistrarea IQ oprita: {e.Message}"
+            : $"Inregistrare IQ salvata: {rec.Path}{more}{lost}";
+    }
+
+    /// <summary>Durata si marimea pe buton; oprire la eroare sau disc aproape plin.</summary>
+    private void UpdateRecording()
+    {
+        IqRecorder? rec;
+        long before;
+        lock (_recLock) { rec = _recorder; before = _recordedPairs; }
+        if (rec == null) { if (IsRecording) StopRecording(); return; }
+        if (rec.Error != null) { StopRecording(); return; }
+        double seconds = (before + rec.Pairs) / (double)rec.SampleRate;
+        long bytes = (before + rec.Pairs) * 4;
+        _recordInfo = $"{(int)(seconds / 60):00}:{(int)seconds % 60:00} · {bytes / 1e6:0} MB";
+        OnPropertyChanged(nameof(RecordText));
+        try
+        {
+            if (_tick % 40 == 0 && new DriveInfo(Path.GetPathRoot(Path.GetFullPath(rec.Path))!).AvailableFreeSpace < MinFreeBytes / 2)
+            {
+                StopRecording();
+                Message = "Inregistrarea IQ oprita: discul e aproape plin.";
+            }
+        }
+        catch (Exception) { }
+    }
+
+    // ------------------------------------------------------------------
     // Pasul ferestrei
     // ------------------------------------------------------------------
 
@@ -549,7 +703,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         _tick++;
         if (_spectrum is { } row) { _spectrum = null; SpectrumUpdated?.Invoke(row, _skimmer.CenterHz, _skimmer.SampleRate); }
         if (_tick % 2 == 0) { SyncRows(); SendSpots(); }
-        if (_tick % 4 == 0) { Follow(); if (_source is RspIqSource) FollowGainBand(); UpdateAutoLna(); UpdateStatus(); CheckBandPlan(); }
+        if (_tick % 4 == 0) { UpdateRecording(); Follow(); if (_source is RspIqSource) FollowGainBand(); UpdateAutoLna(); UpdateStatus(); CheckBandPlan(); }
     }
 
     /// <summary>Receptorul dupa VFO-ul statiei (cand VFO-ul iese din banda utila sau ajunge pe linia de continuu).</summary>

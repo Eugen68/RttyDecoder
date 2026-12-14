@@ -79,7 +79,19 @@ Serverul porneste si se opreste odata cu skimmer-ul.
 
 ## Fara receptor: WAV IQ
 
-**Sursa > Fisier WAV IQ** reda o inregistrare IQ stereo (I stanga, Q dreapta, 16 biti sau float) in timp real. Scrie in **Setari > SDR** centrul la care a fost inregistrata, apoi **PORNESTE**.
+**Sursa > Fisier WAV IQ** reda o inregistrare IQ stereo (I stanga, Q dreapta, 16 biti sau float) in timp real. Centrul se ia singur din fisier cand il are (inregistrarile skimmer-ului, HDSDR, SDRuno: chunk-ul "auxi" sau "_14080kHz" in nume); altfel scrie-l in **Setari > SDR**. Apoi **PORNESTE**.
+
+## Inregistrare IQ
+
+Butonul **● REC** (langa PORNESTE, sau **Sursa > Inregistreaza IQ**) salveaza IQ-ul receptorului, exact ce intra in skimmer, intr-un WAV stereo 16 biti. Pe buton apar durata si marimea; **■** opreste. OPRESTE skimmer-ul opreste si inregistrarea.
+
+- **Unde**: Documente\RttyDecoder\IQ (**Sursa > Deschide folderul inregistrarilor**; alt folder din **Sursa > Alege folderul inregistrarilor**).
+- **Numele**: IQ_20261214_101500Z_14080000Hz_96k.wav (ora UTC de start, centrul, banda). Centrul si ora sunt si in antet, ca la HDSDR / SDRuno, deci fisierul se deschide corect si in ele.
+- **Marimea**: 96 kHz = ~23 MB pe minut (1,4 GB pe ora); 48 kHz jumatate (banda se alege in Setari > SDR). Sub 1 GB liber inregistrarea nu porneste, iar sub 0,5 GB se opreste singura.
+- **Receptorul mutat dupa VFO**: incepe un fisier nou, cu centrul nou (un fisier are un singur centru).
+- Discul scrie pe un fir separat, deci receptorul nu asteapta. Antetul se rescrie la 2 s: dupa o oprire brusca (pana de curent) fisierul se poate deschide, lipsesc cel mult ultimele secunde.
+
+O inregistrare reala de pe RSP1A e cea mai buna proba pentru reglaje (pragul, marginea benzii, zgomotul): se reda de cate ori e nevoie, cu aceleasi statii.
 
 ## Procesorul
 
