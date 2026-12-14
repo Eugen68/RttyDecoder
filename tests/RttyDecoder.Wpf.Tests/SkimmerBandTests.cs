@@ -27,6 +27,24 @@ public class SkimmerBandTests
         return band;
     }
 
+    [Theory]
+    [InlineData(3_200)]     // WAV IQ ingust: banda IQ mai mica decat vederea minima de 6 kHz
+    [InlineData(48_000)]
+    [InlineData(192_000)]
+    public void ZoomulMergeLaOriceRata(int rate) => Sta(() =>
+    {
+        var band = new SkimmerBandControl();
+        band.Measure(new Size(1000, 250));
+        band.Arrange(new Rect(0, 0, 1000, 250));
+        band.AddSpectrum(new float[1024], 14_080_000, rate);
+        for (int i = 0; i < 12; i++) band.Zoom(500, zoomIn: true);
+        Assert.InRange(band.SpanHz, band.MinSpanHz - 1, band.MinSpanHz + 1);
+        Assert.True(band.IsZoomed);
+        for (int i = 0; i < 12; i++) band.Zoom(500, zoomIn: false);
+        Assert.Equal(rate, band.SpanHz);
+        Assert.False(band.IsZoomed);
+    });
+
     [Fact]
     public void FaraZoomNuSeDeruleaza() => Sta(() =>
     {

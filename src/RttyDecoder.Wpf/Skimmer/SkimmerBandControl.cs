@@ -261,15 +261,25 @@ public sealed class SkimmerBandControl : FrameworkElement
     {
         base.OnMouseWheel(e);
         if (_rate <= 0 || ActualWidth <= 0) return;
-        double x = e.GetPosition(this).X, hz = XToHz(x);
-        double span = SpanHz * (e.Delta > 0 ? 1 / 1.5 : 1.5);
-        span = Math.Clamp(span, 6000, _rate);
+        Zoom(e.GetPosition(this).X, e.Delta > 0);
+        e.Handled = true;
+    }
+
+    /// <summary>Cea mai ingusta vedere: 6 kHz, sau jumatate din banda IQ daca aceasta e mai ingusta (ex. 3200 Hz).</summary>
+    public double MinSpanHz => Math.Min(6000, _rate / 2.0);
+
+    /// <summary>Mareste (<paramref name="zoomIn"/>) sau micsoreaza banda in jurul punctului <paramref name="x"/>.</summary>
+    internal void Zoom(double x, bool zoomIn)
+    {
+        if (_rate <= 0 || ActualWidth <= 0) return;
+        double hz = XToHz(x);
+        double span = SpanHz * (zoomIn ? 1 / 1.5 : 1.5);
+        span = Math.Clamp(span, MinSpanHz, _rate);
         _spanHz = span >= _rate ? 0 : span;
         // frecventa de sub cursor ramane sub cursor
         _viewOffsetHz = hz - _center - (x / ActualWidth - 0.5) * SpanHz;
         ClampView();
         ResetBitmap();
-        e.Handled = true;
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
