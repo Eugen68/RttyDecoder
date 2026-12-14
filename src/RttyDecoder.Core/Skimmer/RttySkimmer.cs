@@ -55,6 +55,65 @@ public sealed class SkimmerStation
     public bool Verified { get; internal set; }
 
     internal readonly RttyVerifier Verifier = new();
+
+    /// <summary>Shift inversat (Mark sub Space, statia pe banda laterala gresita): decodata cu polaritatea inversa.</summary>
+    public bool Inverted { get; internal set; }
+
+    /// <summary>La inceput fiecare statie se decodeaza pe ambele polaritati, pana se vede care da text.</summary>
+    internal PolarityProbe? Probe;
+
+    /// <summary>Tic-ul skimmer-ului la primul esantion al decodorului (cu tot cu istoric).</summary>
+    internal long DeepStartTick, DecoderTick;
+    internal long CreatedTick;
+    private readonly List<(long From, long To)> _spans = new();
+
+    /// <summary>
+    /// Goluri mai scurte de atat (tic-uri) nu sunt pauze: perechea poate lipsi cateva clipe din spectru (QSB, alegerea
+    /// perechilor intr-o banda plina) fara ca statia sa fi tacut.
+    /// </summary>
+    internal const long BridgeTicks = 30;
+
+    /// <summary>Perechea statiei vazuta in spectru la tic-ul dat (in intervale).</summary>
+    internal void MarkSeen(long tick)
+    {
+        lock (_spans)
+        {
+            if (_spans.Count > 0 && tick - _spans[^1].To <= BridgeTicks) _spans[^1] = (_spans[^1].From, tick);
+            else _spans.Add((tick, tick));
+            if (_spans.Count > 32) _spans.RemoveAt(0);
+        }
+    }
+
+    /// <summary>
+    /// Statia emitea la tic-ul <paramref name="t"/> (dupa spectru): perechea apare in media spectrului la ~1 s dupa
+    /// inceput si mai ramane ~1,5 s dupa sfarsit. In pauze canalul ei prinde tonurile vecinelor: acel "text" nu e al ei.
+    /// </summary>
+    internal bool Transmitting(long t, long now)
+    {
+        if (t < CreatedTick) return true;   // istoricul de dinainte de detectie: inceputul transmisiei
+        lock (_spans)
+        {
+            foreach (var (from, to) in _spans)
+            {
+                bool closed = now - to > 10;
+                if (t >= from - 15 && t <= (closed ? to - 10 : to + 5)) return true;
+            }
+        }
+        return false;
+    }
+    internal bool PolarityKnown;
+    internal int NormalTokens;
+    internal double NormalScore;
+}
+
+/// <summary>Decodarea de proba cu polaritatea opusa (shift inversat), pana la decizie.</summary>
+internal sealed class PolarityProbe
+{
+    public DeepRttyStream Deep = null!;
+    public BaudotCodec Codec = new();
+    public readonly StringBuilder Text = new();
+    public int Tokens;
+    public double Score;
 }
 
 /// <summary>
@@ -132,6 +191,9 @@ public sealed class RttySkimmer : IDisposable
 
     /// <summary>Cate statii se decodeaza cel mult cu DeepRTTY (cele mai puternice).</summary>
     public int MaxDecoders { get; set; } = 48;
+
+    /// <summary>O statie decodata care n-a dat niciun caracter in atatea secunde se scoate (nu e o statie).</summary>
+    public double SilentSeconds { get; set; } = 20;
 
     /// <summary>O statie nevazuta si fara text atata timp se scoate.</summary>
     public double DropAfterSeconds { get; set; } = 30;
@@ -389,29 +451,167 @@ public sealed class RttySkimmer : IDisposable
             if (st.NeedsHistory)
             {
                 st.NeedsHistory = false;
+                st.DeepStartTick = Interlocked.Read(ref _tick) - (long)Math.Round((double)(history != null ? historyPairs : 0) / SampleRate / TickSeconds);
                 if (history != null && historyPairs > 0)
                 {
                     var past = mixer.Process(history, historyPairs).ToArray();
                     if (!st.Verified) st.Verifier.Push(past);
-                    if (deep != null) lock (deep) Decoded(st, deep.Push(past, past.Length));
+                    if (deep != null) lock (deep) { Decoded(st, deep.Push(past, past.Length)); Probe(st, mixer); }
                 }
             }
             var audio = mixer.Process(iq, pairs).ToArray();
             if (!st.Verified) st.Verifier.Push(audio);
-            if (deep != null) lock (deep) Decoded(st, deep.Push(audio, audio.Length));
+            if (deep != null) lock (deep) { Decoded(st, deep.Push(audio, audio.Length)); Probe(st, mixer); }
         }
         if (snap.Length == 1) One(snap[0]);
         else if (snap.Length > 1) Parallel.ForEach(snap, One);
         Remember(iq, pairs);
     }
 
+
+    /// <summary>Tic-ul skimmer-ului la care a fost transmis caracterul.</summary>
+    private static long TokenTick(SkimmerStation st, CtcToken t) =>
+        st.DeepStartTick + (long)Math.Round(t.Sample / (double)DeepRttyConst.SampleRate / TickSeconds);
+
+    /// <summary>Cate caractere trebuie sa dea fiecare polaritate inainte de decizie.</summary>
+    private const int ProbeTokens = 40;
+
+    /// <summary>Polaritatea opusa, pe acelasi audio (sub lacatul decodorului principal).</summary>
+    private void Probe(SkimmerStation st, ChannelMixer mixer)
+    {
+        var pr = st.Probe;
+        if (pr == null) return;
+        var flipped = mixer.Opposite.ToArray();
+        var tokens = pr.Deep.Push(flipped, flipped.Length);
+        long now = Interlocked.Read(ref _tick);
+        foreach (var t in tokens)
+        {
+            char c = pr.Codec.Decode(t.Index);
+            if (!st.Transmitting(TokenTick(st, t), now)) continue;
+            pr.Tokens++;
+            pr.Score += t.Score;
+            if (c != '\0') pr.Text.Append(c);
+        }
+        // pana se aduna destule caractere (o statie poate tacea intre doua transmisii)
+        if (pr.Tokens < ProbeTokens) return;
+        st.Probe = null;
+        st.PolarityKnown = true;
+        string normal, opposite = pr.Text.ToString();
+        lock (st.Buffer) normal = st.Buffer.ToString();
+        // polaritatea gresita da caractere cu incredere mica si text fara cuvinte; o statie slaba stransa intre doua
+        // tari da insa, inversata, textul unei vecine (tonurile ei cad pe canal): daca majoritatea indicativelor din
+        // el sunt ale vecinelor, nu e al ei
+        bool few = st.NormalTokens < 10;
+        double qn = few ? 0 : TextQuality(normal), qi = TextQuality(opposite);
+        double sn = few ? 0 : st.NormalScore / st.NormalTokens, si = pr.Score / pr.Tokens;
+        var calls = opposite.Split(' ', '\n', '\r').Where(LooksLikeCall).ToList();
+        int owned = calls.Count(NeighborOwns(st));
+        bool invert = si >= InvertConfidence && si >= sn + 0.08 && qi >= 0.5 && qi >= qn + 0.2 && calls.Count > 0 && owned * 2 < calls.Count;
+        if (!invert) return;
+        mixer.Invert = true;
+        st.Inverted = true;
+        st.Deep = pr.Deep;
+        st.Codec = pr.Codec;
+        lock (st.Buffer)
+        {
+            st.Buffer.Clear();
+            st.Buffer.Append(opposite);
+        }
+        st.CharCount = opposite.Count(c => !char.IsWhiteSpace(c)) + st.CharCount + 1;   // alt numar: lista reciteste textul
+        st.TextTick = Interlocked.Read(ref _tick);
+        st.LastTextUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Increderea medie DeepRTTY de la care textul inversat e luat in seama: polaritatea corecta da 0,9-1, iar o statie
+    /// slaba, inversata, prinde bucati din vecine cu 0,6-0,85.
+    /// </summary>
+    private const double InvertConfidence = 0.88;
+
+    /// <summary>
+    /// Indicativele statiilor vecine (cel mult 400 Hz): al fiecareia e cel care apare de cele mai multe ori in textul ei
+    /// (un indicativ pomenit de cateva ori, de exemplu de la o vecina, nu o face al ei).
+    /// </summary>
+    private Func<string, bool> NeighborOwns(SkimmerStation st)
+    {
+        SkimmerStation[] near;
+        lock (_lock) near = _stations.Where(o => o != st && Math.Abs(o.OffsetHz - st.OffsetHz) <= 400).ToArray();
+        var owned = new HashSet<string>();
+        foreach (var o in near)
+        {
+            string t;
+            lock (o.Buffer) t = o.Buffer.ToString();
+            if (MainCall(t) is { } main) owned.Add(main);
+        }
+        // si cu o litera gresita (HA5UHA nu e HA5K, dar JA1RTTH e JA1RTTY)
+        return call => owned.Contains(call) || owned.Any(o => OneEdit(o, call));
+    }
+
+    /// <summary>
+    /// Cele doua indicative difera prin cel mult o litera (inlocuita, adaugata sau lipsa). Cifrele trebuie sa fie
+    /// aceleasi: YO3DX si YO8DX sunt statii diferite.
+    /// </summary>
+    internal static bool OneEdit(string a, string b)
+    {
+        if (Math.Abs(a.Length - b.Length) > 1) return false;
+        int i = 0, j = 0, edits = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            if (a[i] == b[j]) { i++; j++; continue; }
+            if (++edits > 1) return false;
+            if (a.Length > b.Length) { if (char.IsDigit(a[i])) return false; i++; }
+            else if (b.Length > a.Length) { if (char.IsDigit(b[j])) return false; j++; }
+            else { if (char.IsDigit(a[i]) || char.IsDigit(b[j])) return false; i++; j++; }
+        }
+        if (i < a.Length && char.IsDigit(a[i])) return false;
+        if (j < b.Length && char.IsDigit(b[j])) return false;
+        return edits + (a.Length - i) + (b.Length - j) <= 1;
+    }
+
+    /// <summary>Indicativul care apare de cele mai multe ori (macar de doua ori), altfel null.</summary>
+    internal static string? MainCall(string text)
+    {
+        var best = text.Split(' ', '\n', '\r').Where(LooksLikeCall).GroupBy(w => w)
+            .Select(g => (Call: g.Key, Count: g.Count())).OrderByDescending(g => g.Count).FirstOrDefault();
+        return best.Count >= 2 ? best.Call : null;
+    }
+
+    /// <summary>Cat de mult arata a text de concurs: cuvinte cunoscute si indicative, fata de lungime.</summary>
+    internal static double TextQuality(string text)
+    {
+        int words = 0, good = 0;
+        foreach (var w in text.Split(' ', '\n', '\r'))
+        {
+            if (w.Length == 0) continue;
+            words++;
+            if (Vocabulary.Contains(w) || LooksLikeCall(w) || (w.Length == 3 && w.All(char.IsDigit)) || w.StartsWith("RYRY")) good++;
+        }
+        return words == 0 ? 0 : (double)good / words;
+    }
+
+    private static readonly HashSet<string> Vocabulary = new(StringComparer.Ordinal)
+    {
+        "CQ", "DE", "TEST", "TU", "599", "5NN", "K", "KN", "PSE", "QRZ", "QRZ?", "AR", "SK", "73", "TNX", "TKS", "UR", "RST",
+        "NAME", "QTH", "LOC", "MSG", "DX", "GL", "BK", "NR", "QSL", "AGN", "HW", "CPY", "FB", "OM", "ES", "GM", "GA", "GE",
+    };
+
+    private static bool LooksLikeCall(string w)
+    {
+        if (w.Length < 3 || w.Length > 10) return false;
+        int digits = w.Count(char.IsDigit), letters = w.Count(char.IsLetter);
+        return digits >= 1 && digits <= 2 && letters >= 2 && letters + digits + w.Count(c => c == '/') == w.Length && char.IsLetter(w[^1]);
+    }
+
     private void Decoded(SkimmerStation st, List<CtcToken> tokens)
     {
         if (tokens.Count == 0) return;
+        long now = Interlocked.Read(ref _tick);
         var sb = new StringBuilder();
         foreach (var t in tokens)
         {
-            char c = st.Codec.Decode(t.Index);
+            char c = st.Codec.Decode(t.Index);   // si cele aruncate trec prin codec (LTRS/FIGS)
+            if (!st.Transmitting(TokenTick(st, t), now)) continue;
+            if (st.Probe != null) { st.NormalTokens++; st.NormalScore += t.Score; }
             if (c != '\0') sb.Append(c);
         }
         if (sb.Length > 0) AddText(st, sb.ToString());
@@ -569,6 +769,7 @@ public sealed class RttySkimmer : IDisposable
                 {
                     st.OffsetHz += (p.Center - st.OffsetHz) * 0.3;
                     st.SeenTick = tick;
+                    st.MarkSeen(tick);
                     st.LastSeenUtc = DateTime.UtcNow;
                     st.SnrDb = p.Snr;
                     st.Level = p.Level;
@@ -586,7 +787,8 @@ public sealed class RttySkimmer : IDisposable
                 if (c.Hits >= 3 && _stations.Count < MaxStations)
                 {
                     _candidates.Remove(c);
-                    st = new SkimmerStation(_nextId++, c.OffsetHz) { SeenTick = tick, SnrDb = p.Snr, Level = p.Level, TextTick = tick };
+                    st = new SkimmerStation(_nextId++, c.OffsetHz) { SeenTick = tick, SnrDb = p.Snr, Level = p.Level, TextTick = tick, CreatedTick = tick };
+                    st.MarkSeen(tick);
                     st.Codec.UsTty = UsTty;
                     Place(st);
                     _stations.Add(st);
@@ -645,6 +847,18 @@ public sealed class RttySkimmer : IDisposable
                 }
             }
 
+            // confirmata, dar DeepRTTY n-a scos din ea niciun caracter in SilentSeconds: o pereche formata din tonurile a
+            // doua statii vecine (trece verificarea, dar nu e o statie); frecventa ignorata o vreme
+            long silent = (long)(SilentSeconds / TickSeconds);
+            for (int i = _stations.Count - 1; i >= 0; i--)
+            {
+                var s = _stations[i];
+                if (s.Deep == null || s.CharCount > 0 || tick - s.DecoderTick <= silent) continue;
+                _stations.RemoveAt(i);
+                removed.Add(s);
+                _rejected.Add((s.OffsetHz, tick + (long)(RejectSeconds / TickSeconds), s.Level));
+            }
+
             // statii disparute: nici vazute, nici text de DropAfterSeconds
             long drop = (long)(DropAfterSeconds / TickSeconds);
             for (int i = _stations.Count - 1; i >= 0; i--)
@@ -655,7 +869,7 @@ public sealed class RttySkimmer : IDisposable
 
             AssignDecoders();
         }
-        foreach (var s in removed) { s.Deep = null; s.Mixer = null; if (s.Verified) try { StationRemoved?.Invoke(s); } catch { } }
+        foreach (var s in removed) { s.Deep = null; s.Mixer = null; s.Probe = null; if (s.Verified) try { StationRemoved?.Invoke(s); } catch { } }
         foreach (var s in added) try { StationAdded?.Invoke(s); } catch { }
     }
 
@@ -727,8 +941,17 @@ public sealed class RttySkimmer : IDisposable
             foreach (var s in _stations.Where(s => s.Mixer == null).OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level))
             {
                 if (have >= max) break;
-                s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz);
-                if (_inference != null) s.Deep = new DeepRttyStream(_inference, DeepHop);
+                s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz) { Invert = s.Inverted };
+                if (_inference != null)
+                {
+                    s.Deep = new DeepRttyStream(_inference, DeepHop);
+                    s.DecoderTick = _tick;
+                    s.NormalTokens = 0; s.NormalScore = 0;
+                    s.Probe = s.PolarityKnown ? null : new PolarityProbe
+                    {
+                        Deep = new DeepRttyStream(_inference, DeepHop), Codec = { UsTty = UsTty },
+                    };
+                }
                 s.NeedsHistory = true;
                 have++;
             }
@@ -757,18 +980,21 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>
     /// Incarcarea skimmer-ului: timpul de procesare fata de durata IQ-ului, pe ultimele ~8 s (0,4 = 40% din timpul
     /// real). Peste 1 procesorul nu mai tine pasul. Ce face DeepRTTY pe mai multe nuclee intra o singura data (timpul
-    /// pe ceas), deci e chiar rezerva ramasa, nu procentul unui nucleu. NaN pana la primele secunde.
+    /// pe ceas), deci e chiar rezerva ramasa, nu procentul unui nucleu. NaN pana la primele secunde si cand nu mai vine IQ.
     /// </summary>
-    public double Load { get; private set; } = double.NaN;
+    public double Load => Environment.TickCount64 - _lastBlockMs > 3000 ? double.NaN : _load;   // nimic de 3 s: oprit / WAV terminat
+    private double _load = double.NaN;
+    private long _lastBlockMs;
 
     private void MeasureLoad(double busy, double audio)
     {
+        _lastBlockMs = Environment.TickCount64;
         _busySeconds += busy;
         _audioSeconds += audio;
         if (_audioSeconds < 2) return;
         double now = _busySeconds / _audioSeconds;
         // ferestre de 2 s, medie exponentiala (~8 s): un pas DeepRTTY (o data la 4 s) nu face valul
-        Load = double.IsNaN(Load) ? now : Load + (now - Load) * 0.25;
+        _load = double.IsNaN(_load) ? now : _load + (now - _load) * 0.25;
         _busySeconds = _audioSeconds = 0;
     }
 
@@ -803,7 +1029,7 @@ public sealed class RttySkimmer : IDisposable
                 _loadLimit = Math.Max(2, active * 3 / 4);
                 // pastreaza statiile confirmate si cele mai puternice
                 var keep = _decoding.OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level).Take(_loadLimit).ToHashSet();
-                foreach (var s in _decoding) if (!keep.Contains(s)) { s.Mixer = null; s.Deep = null; }
+                foreach (var s in _decoding) if (!keep.Contains(s)) { s.Mixer = null; s.Deep = null; s.Probe = null; }
                 _decoding = _stations.Where(s => s.Mixer != null).ToArray();
             }
         }

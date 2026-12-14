@@ -343,6 +343,33 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         for (int i = 0; i < pairs; i += 4800) got += m.Process(iq.AsSpan(2 * i), Math.Min(4800, pairs - i)).Length;
         Assert.InRange(got, 3199, 3201);
     }
+
+    [Fact]
+    public void MixerulInversatMutaTonulPeCealaltaFrecventa()
+    {
+        // un ton la +85 Hz de centrul perechii (Mark-ul normal): in audio la 715 Hz, inversat la 885 Hz
+        const int rate = 48_000;
+        var iq = new float[2 * rate];
+        for (int i = 0; i < rate; i++)
+        {
+            double ph = 2 * Math.PI * (1000 + 85) * i / rate;
+            iq[2 * i] = (float)Math.Cos(ph); iq[2 * i + 1] = (float)Math.Sin(ph);
+        }
+        double Power(ReadOnlySpan<float> x, double hz)
+        {
+            double re = 0, im = 0;
+            for (int i = x.Length / 2; i < x.Length; i++) { re += x[i] * Math.Cos(2 * Math.PI * hz * i / 3200); im += x[i] * Math.Sin(2 * Math.PI * hz * i / 3200); }
+            return re * re + im * im;
+        }
+        var normal = new ChannelMixer(rate, 1000);
+        var a = normal.Process(iq, rate).ToArray();
+        var opposite = normal.Opposite.ToArray();
+        var inverted = new ChannelMixer(rate, 1000) { Invert = true };
+        var b = inverted.Process(iq, rate).ToArray();
+        Assert.True(Power(a, 715) > 100 * Power(a, 885));
+        Assert.True(Power(b, 885) > 100 * Power(b, 715));
+        Assert.Equal(b, opposite);   // polaritatea opusa vine din acelasi calcul
+    }
 }
 
 /// <summary>Masuratoarea de viteza ruleaza singura: in paralel cu celelalte teste DeepRTTY ar imparti nucleele cu ele.</summary>

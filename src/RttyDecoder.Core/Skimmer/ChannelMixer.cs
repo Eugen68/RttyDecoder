@@ -18,7 +18,14 @@ public sealed class ChannelMixer
     private readonly float[] _h1i, _h1q, _h2i, _h2q;
     private int _p1, _p2, _c1, _c2, _quarter, _renorm;
     private double _c = 1, _s, _wc, _ws;
-    private float[] _out = new float[512];
+    private float[] _out = new float[512], _outInv = new float[512];
+    private int _lastCount;
+
+    /// <summary>Shift inversat (Mark sub Space): audio-ul principal e cel neoglindit.</summary>
+    public bool Invert { get; set; }
+
+    /// <summary>Audio-ul ultimului <see cref="Process"/> cu polaritatea opusa (aceleasi esantioane, fara calcul in plus).</summary>
+    public ReadOnlySpan<float> Opposite => _outInv.AsSpan(0, _lastCount);
 
     /// <summary>Frecventa centrului perechii in fluxul IQ (Hz fata de centrul IQ).</summary>
     public double MixHz { get; private set; }
@@ -73,7 +80,7 @@ public sealed class ChannelMixer
     public ReadOnlySpan<float> Process(ReadOnlySpan<float> iq, int pairs)
     {
         int need = pairs / (_d1 * _d2) + 4;
-        if (_out.Length < need) _out = new float[need * 2];
+        if (_out.Length < need) { _out = new float[need * 2]; _outInv = new float[need * 2]; }
         int o = 0, n1 = _t1.Length, n2 = _t2.Length;
         for (int p = 0; p < pairs; p++)
         {
@@ -100,10 +107,15 @@ public sealed class ChannelMixer
 
             // oglindire (conj: Mark de sus -> jos), apoi * e^{j*pi/2*n} (800 Hz la 3200 Hz) si partea reala:
             // Re((bi - j*bq) * j^n) = bi, bq, -bi, -bq pentru n = 0, 1, 2, 3
+            // fara oglindire (shift inversat): Re((bi + j*bq) * j^n) = bi, -bq, -bi, bq
             float v = (_quarter & 3) switch { 0 => bi, 1 => bq, 2 => -bi, _ => -bq };
+            float u = (_quarter & 1) == 0 ? v : -v;
             _quarter++;
-            _out[o++] = v;
+            if (Invert) { _out[o] = u; _outInv[o] = v; }
+            else { _out[o] = v; _outInv[o] = u; }
+            o++;
         }
+        _lastCount = o;
         return _out.AsSpan(0, o);
     }
 }

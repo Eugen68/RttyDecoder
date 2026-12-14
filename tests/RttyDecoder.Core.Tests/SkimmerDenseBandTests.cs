@@ -70,4 +70,54 @@ public class SkimmerDenseBandTests
         Assert.True(real >= 37, $"{real} din 50 gasite: {seen}");
         Assert.True(phantom == 0, $"{phantom} statii false: {seen}");
     }
+
+    /// <summary>
+    /// 50 de statii cu ferestre de emisie si QRN (20 s din al treilea fisier de proba), 7 dintre ele cu shift inversat
+    /// (Mark sub Space). Cu DeepRTTY: cele inversate care emit destul in primele 20 s se decodeaza (polaritatea gasita
+    /// singura), iar nicio statie normala nu e inversata.
+    /// </summary>
+    [Fact]
+    public void ShiftulInversatSeGasesteSingur()
+    {
+        var (iq, rate) = ReadWav(Path.Combine(AppContext.BaseDirectory, "samples", "skimmer-qrn50-inverted-6400hz-iq.wav"));
+        var model = RttyDecoder.Core.DeepRtty.DeepRttyModel.LoadEmbedded();
+        using var sk = new RttySkimmer(rate, model.RunConcurrent);
+        sk.SetCenter(14_080_000);
+        var all = new List<SkimmerStation>();
+        sk.StationAdded += all.Add;
+        int block = rate / 50;
+        var buf = new float[2 * block];
+        for (int p = 0; p + block <= iq.Length / 2; p += block)
+        {
+            Array.Copy(iq, 2 * p, buf, 0, 2 * block);
+            sk.Process(buf, block);
+        }
+        double[] inverted = [-2396.19, -2073.05, -1608.81, -925.22, -393.75, -31.66, 2324.81];
+        foreach (var (center, call) in new[] { (-2396.19, "VE3DX"), (-393.75, "YO3DX") })
+        {
+            var st = all.FirstOrDefault(s => Math.Abs(s.OffsetHz - center) <= 30);
+            Assert.True(st != null, $"{call} negasita");
+            Assert.True(st!.Inverted, $"{call} neinversata: {st.Text}");
+            Assert.Contains($"DE {call} {call}", st.Text);
+        }
+        var wrong = all.Where(s => s.Inverted && !inverted.Any(c => Math.Abs(s.OffsetHz - c) <= 30)).ToList();
+        Assert.True(wrong.Count == 0, "inversate gresit: " + string.Join(", ", wrong.Select(s => s.OffsetHz.ToString("0"))));
+    }
+
+    [Theory]
+    [InlineData("JA1RTTY", "JA1RTTH", true)]
+    [InlineData("HA5K", "HA5KK", true)]
+    [InlineData("YO3DX", "YO8DX", false)]   // alta cifra: alta statie
+    [InlineData("HA5K", "HA5UHA", false)]
+    [InlineData("OM3M", "OM3M", true)]
+    public void IndicativCuOLiteraGresita(string a, string b, bool same) => Assert.Equal(same, RttySkimmer.OneEdit(a, b));
+
+    [Fact]
+    public void TextulDeConcursSeRecunoaste()
+    {
+        Assert.True(RttySkimmer.TextQuality("CQ TEST DE YO3DX YO3DX CQ") > 0.9);
+        Assert.True(RttySkimmer.TextQuality("RVGCCCWRCCCHRVCCCGCCCW RCCCHRV GCCWRVGCCCQ") < 0.1);
+        Assert.Equal("YO3DX", RttySkimmer.MainCall("CQ TEST DE YO3DX YO3DX CQ UR5W"));
+        Assert.Null(RttySkimmer.MainCall("UR5W TU 599 DE I2K K"));
+    }
 }

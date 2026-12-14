@@ -504,9 +504,11 @@ public sealed class SkimmerBandControl : FrameworkElement
         if (_spec.Length == 0 || n < 2 || sr.Height < 16 || _specRate <= 0) return;
         double binHz = (double)_specRate / _spec.Length, firstHz = _specCenter - _specRate / 2.0;
         float floor = NoiseFloor(_spec);
-        var spec = SpanHz <= TwoToneSpanHz ? _spec
+        bool humps = SpanHz > TwoToneSpanHz;
+        var spec = !humps ? _spec
             : StationHumps(_spec, binHz, _rows.Select(r => (r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 - firstHz) / binHz).ToList(), floor);
         var col = Resample(spec, binHz, firstHz, n, 1);
+        var peak = Resample(UpdatePeak(spec, humps), binHz, firstHz, n, 1);
 
         // scara: zgomotul jos, cel mai tare semnal din vedere sus (cu 3 dB loc), schimbata lin ca sa nu sara
         float top = col.Max();
@@ -539,7 +541,88 @@ public sealed class SkimmerBandControl : FrameworkElement
         gradient.Freeze();
         dc.DrawGeometry(gradient, null, fill);
         dc.DrawGeometry(null, SpectrumPen, line);
+
+        // fiecare statie in culoarea etichetei ei (cunoscuta, nesigura, multiplicator nou, dupe)
+        double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2, reach = humps ? 45 : half + 35;
+        foreach (var r in _rows)
+        {
+            double c = r.MarkHz - half;
+            int x0 = (int)Math.Max(0, Math.Floor(HzToX(c - reach))), x1 = (int)Math.Min(n - 1, Math.Ceiling(HzToX(c + reach)));
+            if (x1 - x0 < 2) continue;
+            var brush = LabelBrush(r);
+            var seg = new StreamGeometry();
+            var area = new StreamGeometry();
+            using (var g = seg.Open())
+            using (var f = area.Open())
+            {
+                g.BeginFigure(new Point(x0, Y(col[x0])), false, false);
+                f.BeginFigure(new Point(x0, yBottom), true, true);
+                for (int x = x0; x <= x1; x++)
+                {
+                    var pt = new Point(x, Y(col[x]));
+                    if (x > x0) g.LineTo(pt, true, false);
+                    f.LineTo(pt, false, false);
+                }
+                f.LineTo(new Point(x1, yBottom), false, false);
+            }
+            seg.Freeze();
+            area.Freeze();
+            dc.DrawGeometry(Translucent(brush), null, area);
+            dc.DrawGeometry(null, StationPen(brush), seg);
+        }
+
+        // varful (peak hold): linia subtire care coboara incet, arata si statiile care emit din cand in cand
+        var hold = new StreamGeometry();
+        using (var g = hold.Open())
+        {
+            g.BeginFigure(new Point(0, Y(peak[0])), false, false);
+            for (int x = 1; x < n; x++) g.LineTo(new Point(x, Y(peak[x])), true, false);
+        }
+        hold.Freeze();
+        dc.DrawGeometry(null, PeakPen, hold);
     }
+
+    /// <summary>Cat coboara linia de varf (dB pe secunda).</summary>
+    public const double PeakDecayDbPerSecond = 4;
+
+    private float[] _peak = Array.Empty<float>();
+    private bool _peakHumps;
+    private long _peakCenter, _peakAt;
+
+    /// <summary>Varful fiecarei linii, coborat cu <see cref="PeakDecayDbPerSecond"/>; de la capat la alt centru sau alt mod.</summary>
+    private float[] UpdatePeak(float[] spec, bool humps)
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_peak.Length != spec.Length || _peakHumps != humps || _peakCenter != _specCenter)
+        {
+            _peak = (float[])spec.Clone();
+            _peakHumps = humps;
+            _peakCenter = _specCenter;
+        }
+        else
+        {
+            float down = (float)(PeakDecayDbPerSecond * System.Diagnostics.Stopwatch.GetElapsedTime(_peakAt, now).TotalSeconds);
+            for (int i = 0; i < spec.Length; i++) _peak[i] = Math.Max(spec[i], _peak[i] - down);
+        }
+        _peakAt = now;
+        return _peak;
+    }
+
+    private static readonly Dictionary<Brush, (Brush Fill, Pen Line)> StationBrushes = new();
+
+    private static (Brush Fill, Pen Line) StationStyle(Brush b)
+    {
+        if (StationBrushes.TryGetValue(b, out var st)) return st;
+        var c = b is SolidColorBrush sc ? sc.Color : Colors.White;
+        var fill = new SolidColorBrush(Color.FromArgb(0x55, c.R, c.G, c.B));
+        fill.Freeze();
+        var pen = new Pen(b, 1.4);
+        pen.Freeze();
+        return StationBrushes[b] = (fill, pen);
+    }
+
+    private static Brush Translucent(Brush b) => StationStyle(b).Fill;
+    private static Pen StationPen(Brush b) => StationStyle(b).Line;
 
     /// <summary>Zgomotul benzii: percentila 25 a tuturor liniilor FFT.</summary>
     internal static float NoiseFloor(float[] db)
@@ -737,6 +820,7 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush SpectrumBack = Frozen(0x0B, 0x10, 0x16);
     private static readonly Color SpectrumFillTop = Color.FromArgb(0x90, 0x4F, 0xC3, 0xF7), SpectrumFillBottom = Color.FromArgb(0x10, 0x4F, 0xC3, 0xF7);
     private static readonly Pen SpectrumPen = FrozenPen(Frozen(0x9F, 0xDC, 0xFF), 1.2);
+    private static readonly Pen PeakPen = FrozenPen(Frozen(0xFF, 0xFF, 0xFF, 0x70), 1);
     private static readonly Pen ScalePen = FrozenPen(Frozen(0x52, 0x61, 0x6E), 1);
     private static readonly Typeface LabelFace = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
     private static readonly Typeface ScaleFace = new("Segoe UI");
