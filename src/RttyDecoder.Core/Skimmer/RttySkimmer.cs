@@ -505,8 +505,8 @@ public sealed class RttySkimmer : IDisposable
             pairs.Add(((lo.Hz + hi.Hz) / 2, 10 * Math.Log10(Math.Min(lo.Snr, hi.Snr)), Math.Min(lo.Power, hi.Power)));
         }
 
-        // benzile laterale ale modulatiei fac si ele "perechi" la 170 Hz langa una reala; doua statii RTTY nu pot
-        // isi suprapun tonurile (TonesClash): dintre perechile care se suprapun ramane cea mai tare
+        // benzile laterale ale modulatiei fac si ele "perechi" langa una reala, iar doua statii RTTY nu pot sta asa
+        // incat sa-si suprapuna tonurile (TonesClash): dintre perechile care se suprapun ramane cea mai tare.
         // perechile respinse deja (FT8, CW sau doua tonuri de la statii diferite) nu mai concureaza cu cele reale,
         // iar statiile confirmate ca RTTY au intaietate fata de o pereche noua care le-ar suprapune tonurile
         HashSet<int> confirmed;
