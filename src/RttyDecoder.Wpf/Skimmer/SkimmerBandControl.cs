@@ -509,13 +509,14 @@ public sealed class SkimmerBandControl : FrameworkElement
         if (_spec.Length == 0 || n < 2 || sr.Height < 16 || _specRate <= 0) return;
         var col = new float[n];
         double binHz = (double)_specRate / _spec.Length, first = _specCenter - _specRate / 2.0;
+        var spec = MergePairs(_spec, binHz);
         for (int x = 0; x < n; x++)
         {
             int b0 = (int)Math.Floor((XToHz(x) - first) / binHz), b1 = (int)Math.Floor((XToHz(x + 1) - first) / binHz);
             b0 = Math.Clamp(b0, 0, _spec.Length - 1);
             b1 = Math.Clamp(Math.Max(b1, b0 + 1), b0 + 1, _spec.Length);
             float v = float.MinValue;
-            for (int b = b0; b < b1; b++) if (_spec[b] > v) v = _spec[b];
+            for (int b = b0; b < b1; b++) if (spec[b] > v) v = spec[b];
             col[x] = v;
         }
         var sorted = (float[])col.Clone();
@@ -543,6 +544,40 @@ public sealed class SkimmerBandControl : FrameworkElement
         fill.Freeze();
         dc.DrawGeometry(SpectrumFill, null, fill);
         dc.DrawGeometry(null, SpectrumPen, line);
+    }
+
+    /// <summary>
+    /// Perechile RTTY (doua tonuri la 170 Hz) ca o singura cocoasa: la mijlocul perechii media celor doua tonuri (dB),
+    /// iar tonurile insele coboara la zgomot. Un semnal fara pereche (CW, purtatoare) ramane cum e.
+    /// </summary>
+    internal static float[] MergePairs(float[] s, double binHz)
+    {
+        int n = s.Length;
+        if (n < 8 || binHz <= 0) return s;
+        var sorted = (float[])s.Clone();
+        Array.Sort(sorted);
+        float floor = sorted[n / 4], strong = floor + 6;
+        int k = Math.Max(1, (int)Math.Round(RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 / binHz));
+        int k2 = Math.Max(2, (int)Math.Round(RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / binHz));
+        // cel mai tare bin la distanta d (+-1 bin: shift-ul nu e exact 170 Hz)
+        float Near(int i, int d)
+        {
+            float v = float.MinValue;
+            for (int j = i + d - 1; j <= i + d + 1; j++) if (j >= 0 && j < n && s[j] > v) v = s[j];
+            return v == float.MinValue ? floor : v;
+        }
+        var d = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            // i e un ton al unei perechi: se ascunde (perechea apare la mijloc)
+            float partner = Math.Max(Near(i, -k2), Near(i, k2));
+            float v = partner > strong && s[i] > strong ? Math.Min(s[i], floor) : s[i];
+            // i e mijlocul unei perechi
+            float a = Near(i, -k), b = Near(i, k);
+            if (Math.Min(a, b) > strong) v = Math.Max(v, (a + b) / 2);
+            d[i] = v;
+        }
+        return d;
     }
 
     /// <summary>Triunghi cu varful in jos (varful la <paramref name="top"/> + <paramref name="height"/>).</summary>

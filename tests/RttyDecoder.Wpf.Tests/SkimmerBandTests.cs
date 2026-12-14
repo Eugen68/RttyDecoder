@@ -106,6 +106,22 @@ public class SkimmerBandTests
         Assert.Equal(255, px[3]);
     });
 
+    [Fact]
+    public void PerecheaRttyApareCaOSinguraCocoasaLaMijloc()
+    {
+        const double binHz = 10;                        // 170 Hz = 17 binuri
+        var s = new float[400];
+        Array.Fill(s, -100f);
+        s[100] = -50; s[117] = -60;                     // perechea: Mark si Space, mijlocul la ~108
+        s[300] = -55;                                   // CW: un singur ton
+        var d = SkimmerBandControl.MergePairs(s, binHz);
+        Assert.Equal(-100, d[100]);                     // tonurile perechii nu mai apar
+        Assert.Equal(-100, d[117]);
+        Assert.InRange(d[108], -56, -54);               // mijlocul: media celor doua (-55)
+        Assert.True(d[91] < -90 && d[126] < -90);      // fara cocoase laterale
+        Assert.Equal(-55, d[300]);                      // semnalul fara pereche ramane
+    }
+
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
 
     private static void Pump(TimeSpan time)
