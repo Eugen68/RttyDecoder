@@ -38,12 +38,17 @@ Click dreapta: QSY sau Look-up QRZ.com.
 
 ## Receptorul (SDRplay RSP1A pe iesirea RF a FTDX10)
 
-- **dupa VFO**: receptorul se muta singur cand VFO-ul statiei iese din banda vazuta, cu VFO-ul la un sfert de banda sub centru (departe de linia de continuu din mijloc). Cat timp VFO-ul ramane in banda, lista nu se pierde.
-- **LNA − / +**: atenuarea de intrare. Cu **auto**, la suprasarcini repetate (indicatorul **OVL**) LNA-ul urca singur o treapta si coboara dupa 5 minute de liniste.
-- **AGC / IF**: atenuarea IF (20-59 dB) cand AGC e oprit.
-- **SDRplay**: corectia ceasului (ppm), notch AM/FM, seria receptorului daca sunt mai multe.
-- **spectru inversat**: daca statiile apar oglindite (I si Q inversate pe drum).
-- **Centru kHz**: centrul benzii fara statie conectata, sau frecventa la care a fost inregistrat un WAV IQ.
+In bara skimmer-ului raman **LNA − / +**, indicatorul **OVL** (suprasarcina) si **Centru kHz** (centrul benzii fara statie conectata, sau frecventa la care a fost inregistrat un WAV IQ). Restul e in **Setari > SDR...**, o fereastra care poate ramane deschisa cat reglezi (se aplica imediat):
+
+- **SDR IQ (RF tap)**: SDRplay RSP direct, cablu virtual / placa de sunet sau fisier WAV IQ (la fel ca meniul Sursa).
+- **Banda IQ**: 48, 96 sau 192 kHz. **Seria receptorului**, daca sunt mai multe.
+- **Receptorul dupa VFO**: receptorul se muta singur cand VFO-ul statiei iese din banda vazuta, cu VFO-ul la un sfert de banda sub centru (departe de linia de continuu din mijloc). Cat timp VFO-ul ramane in banda, lista nu se pierde.
+- **Spectru inversat**: daca statiile apar oglindite (I si Q inversate pe drum).
+- **LNA (40m)** si **Atenuare IF (40m, dB)**: se tin minte **pe banda**. Cand statia (sau receptorul) trece pe alta banda, SDRplay-ul ia imediat LNA-ul si IF-ul tinute minte pentru ea; ce schimbi se pastreaza pentru banda de acum. O banda noua porneste de la valorile de atunci.
+- **LNA automat**: la suprasarcini repetate LNA-ul urca singur o treapta si coboara dupa 5 minute de liniste.
+- **Suprasarcina**: starea in direct (rosu = suprasarcina acum) - reglezi LNA-ul urmarind randul acesta.
+- **AGC**: castig automat; oprit (implicit), atenuarea IF e fixa, mai bine pentru skimmer.
+- **Corectie (ppm)** a ceasului receptorului si **notch broadcast** (filtrele AM/FM/DAB ale RSP1A).
 
 Banda, seria si sursa se aplica la urmatoarea pornire; restul imediat. Programul **SDRplay API** (3.07 sau mai nou) trebuie instalat.
 

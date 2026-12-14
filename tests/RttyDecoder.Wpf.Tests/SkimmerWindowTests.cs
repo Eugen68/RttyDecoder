@@ -181,7 +181,7 @@ public class SkimmerWindowTests
     // Lista: o sursa IQ falsa cu doua statii RTTY (fara DeepRTTY: doar gasirea lor)
     // ------------------------------------------------------------------
 
-    private sealed class FakeHost : ISkimmerHost
+    internal sealed class FakeHost : ISkimmerHost
     {
         public RigState RigState { get; set; } = RigState.Disconnected("test");
         public double? DecoderMarkRfHz { get; set; }

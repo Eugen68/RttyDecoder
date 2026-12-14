@@ -142,6 +142,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             value = Math.Clamp(value, 0, max);
             if (Settings.Lna == value) return;
             Settings.Lna = value;
+            Settings.RememberGainBand();
             _autoLna.Reset();
             OnPropertyChanged();
             ApplyRspOptions();
@@ -151,7 +152,40 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     public int GainReductionDb
     {
         get => Settings.GainReductionDb;
-        set { value = Math.Clamp(value, 20, 59); if (Settings.GainReductionDb == value) return; Settings.GainReductionDb = value; OnPropertyChanged(); ApplyRspOptions(); }
+        set { value = Math.Clamp(value, 20, 59); if (Settings.GainReductionDb == value) return; Settings.GainReductionDb = value; Settings.RememberGainBand(); OnPropertyChanged(); ApplyRspOptions(); }
+    }
+
+    /// <summary>"LNA (40m)": banda careia ii apartin LNA-ul si IF-ul aratate.</summary>
+    public string LnaLabel => Settings.GainBand.Length > 0 ? $"LNA ({Settings.GainBand})" : "LNA";
+
+    public string GainReductionLabel => Settings.GainBand.Length > 0 ? $"Atenuare IF ({Settings.GainBand}, dB)" : "Atenuare IF (dB)";
+
+    private string _rspStatusText = "SDRplay nu e pornit (porneste skimmer-ul)";
+    /// <summary>Starea receptorului in fereastra de setari: suprasarcina in direct.</summary>
+    public string RspStatusText { get => _rspStatusText; private set => Set(ref _rspStatusText, value); }
+
+    /// <summary>
+    /// Banda pe care asculta receptorul (VFO-ul statiei, altfel centrul): la schimbarea benzii se iau LNA-ul si IF-ul ei.
+    /// </summary>
+    internal void FollowGainBand()
+    {
+        var rig = _host.RigState;
+        long hz = rig is { Connected: true, FrequencyHz: > 0 } ? rig.FrequencyHz : CenterHz;
+        string? band = HamContest.Bands.FromFrequency(hz);
+        string before = Settings.GainBand;
+        if (Settings.SwitchGainBand(band))
+        {
+            _autoLna.Reset();
+            OnPropertyChanged(nameof(Lna));
+            OnPropertyChanged(nameof(GainReductionDb));
+            ApplyRspOptions();
+            Message = $"SDRplay: banda {band}, LNA {Settings.Lna} si IF -{Settings.GainReductionDb} dB tinute minte pentru ea.";
+        }
+        if (before != Settings.GainBand)
+        {
+            OnPropertyChanged(nameof(LnaLabel));
+            OnPropertyChanged(nameof(GainReductionLabel));
+        }
     }
 
     public bool Agc
@@ -425,6 +459,14 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             Message = "Pornesc: incarc DeepRTTY...";
             var model = await _host.GetDeepModelAsync();
             long center = StartCenter(Settings, _host.RigState);
+            if (Settings.Source == SkimmerSourceKind.Rsp && Settings.SwitchGainBand(HamContest.Bands.FromFrequency(
+                    _host.RigState is { Connected: true, FrequencyHz: > 0 } r ? r.FrequencyHz : center)))
+            {
+                OnPropertyChanged(nameof(Lna));
+                OnPropertyChanged(nameof(GainReductionDb));
+            }
+            OnPropertyChanged(nameof(LnaLabel));
+            OnPropertyChanged(nameof(GainReductionLabel));
             source = _sourceFactory(Settings, center);
             skimmer = new RttySkimmer(source.SampleRate, model == null ? null : model.RunConcurrent)
             {
@@ -486,6 +528,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         if (IsRunning) Message = "Skimmer oprit (receptorul eliberat).";
         IsRunning = false;
         Overload = false;
+        RspStatusText = "SDRplay nu e pornit (porneste skimmer-ul)";
         Status = "";
     }
 
@@ -503,7 +546,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         _tick++;
         if (_spectrum is { } row) { _spectrum = null; SpectrumUpdated?.Invoke(row, _skimmer.CenterHz, _skimmer.SampleRate); }
         if (_tick % 2 == 0) { SyncRows(); SendSpots(); }
-        if (_tick % 4 == 0) { Follow(); UpdateAutoLna(); UpdateStatus(); CheckBandPlan(); }
+        if (_tick % 4 == 0) { Follow(); if (_source is RspIqSource) FollowGainBand(); UpdateAutoLna(); UpdateStatus(); CheckBandPlan(); }
     }
 
     /// <summary>Receptorul dupa VFO-ul statiei (cand VFO-ul iese din banda utila sau ajunge pe linia de continuu).</summary>
@@ -534,6 +577,9 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         if (_source is not RspIqSource rsp) return;
         var now = DateTime.UtcNow;
         Overload = RspIqSource.Overloaded || now - RspIqSource.LastOverloadUtc < TimeSpan.FromSeconds(2);
+        RspStatusText = Overload
+            ? $"SUPRASARCINA ({RspIqSource.OverloadCount} in total): mareste LNA-ul (atenuarea)"
+            : RspIqSource.OverloadCount > 0 ? $"fara suprasarcina acum ({RspIqSource.OverloadCount} in total)" : "fara suprasarcina";
         if (!Settings.AutoLna) return;
         if (_autoLna.Update(now, RspIqSource.OverloadCount, RspIqSource.Overloaded, Settings.Lna, rsp.MaxLna))
         {

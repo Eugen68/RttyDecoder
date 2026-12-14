@@ -164,6 +164,16 @@ public partial class MainWindow
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (var output = File.Create(Path.Combine(directory, "skimmer-window.png"))) encoder.Save(output);
+            // Setari > SDR
+            var sdr = window.OpenSdrSettings();
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            sdr.UpdateLayout();
+            var sdrBitmap = new RenderTargetBitmap((int)sdr.ActualWidth, (int)sdr.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            sdrBitmap.Render(sdr);
+            var sdrEncoder = new PngBitmapEncoder();
+            sdrEncoder.Frames.Add(BitmapFrame.Create(sdrBitmap));
+            using (var output = File.Create(Path.Combine(directory, "skimmer-sdr-settings.png"))) sdrEncoder.Save(output);
+            sdr.Close();
             string rows = string.Join(Environment.NewLine, model.Rows.Select(r =>
                 $"{r.FrequencyText} {r.Call,-8} cq={r.IsCq} snr={r.SnrDb:0} known={r.IsConfirmed} {r.Country} | {r.Text}"));
             int found = model.Rows.Count(r => expected.Contains(r.Call));

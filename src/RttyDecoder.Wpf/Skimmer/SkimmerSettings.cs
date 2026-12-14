@@ -29,6 +29,38 @@ public sealed class SkimmerSettings
 
     public bool Agc { get; set; }
 
+    /// <summary>LNA si atenuarea IF tinute minte pe banda ("40m" -> [LNA, dB]); <see cref="Lna"/> si
+    /// <see cref="GainReductionDb"/> sunt cele ale benzii <see cref="GainBand"/>.</summary>
+    public Dictionary<string, int[]> BandGain { get; set; } = new();
+
+    /// <summary>Banda careia ii apartin <see cref="Lna"/> si <see cref="GainReductionDb"/> (gol = niciuna inca).</summary>
+    public string GainBand { get; set; } = "";
+
+    /// <summary>
+    /// Receptorul a trecut pe <paramref name="band"/>: LNA-ul si IF-ul benzii de dinainte se pun deoparte si se iau
+    /// cele tinute minte pentru banda noua (o banda noua porneste de la cele de acum). True daca s-au schimbat valorile.
+    /// </summary>
+    public bool SwitchGainBand(string? band)
+    {
+        if (string.IsNullOrEmpty(band) || band == GainBand) return false;
+        RememberGainBand();
+        GainBand = band;
+        if (BandGain.TryGetValue(band, out var g) && g is { Length: 2 } && (g[0] != Lna || g[1] != GainReductionDb))
+        {
+            Lna = Math.Clamp(g[0], 0, 27);
+            GainReductionDb = Math.Clamp(g[1], 20, 59);
+            return true;
+        }
+        BandGain[band] = [Lna, GainReductionDb];
+        return false;
+    }
+
+    /// <summary>LNA sau IF schimbate de mana: se tin minte pentru banda de acum.</summary>
+    public void RememberGainBand()
+    {
+        if (GainBand.Length > 0) BandGain[GainBand] = [Lna, GainReductionDb];
+    }
+
     /// <summary>LNA automat: urca LNA-ul la suprasarcini repetate, coboara dupa liniste.</summary>
     public bool AutoLna { get; set; } = true;
 
@@ -80,7 +112,12 @@ public sealed class SkimmerSettings
     /// <summary>Deasupra decodorului (fereastra detinuta de fereastra principala).</summary>
     public bool KeepAboveDecoder { get; set; }
 
-    public SkimmerSettings Clone() => (SkimmerSettings)MemberwiseClone();
+    public SkimmerSettings Clone()
+    {
+        var c = (SkimmerSettings)MemberwiseClone();
+        c.BandGain = BandGain.ToDictionary(p => p.Key, p => (int[])p.Value.Clone());
+        return c;
+    }
 
     /// <summary>Valori in afara domeniului (fisier editat de mana) aduse la cele valide.</summary>
     public void Sanitize()
@@ -95,6 +132,8 @@ public sealed class SkimmerSettings
         DetectDb = Math.Clamp(DetectDb, 4, 30);
         MaxDecoders = Math.Clamp(MaxDecoders, 1, 80);
         Serial ??= "";
+        BandGain ??= new();
+        GainBand ??= "";
         if (SpotPort is < 1 or > 65535) SpotPort = 7300;
     }
 }

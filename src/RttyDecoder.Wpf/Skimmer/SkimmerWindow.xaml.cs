@@ -193,6 +193,20 @@ public partial class SkimmerWindow : Window
         }
     }
 
+    private SdrSettingsWindow? _sdrSettings;
+
+    /// <summary>Setari > SDR: o singura fereastra, nemodala (suprasarcina se vede in direct cat reglezi LNA-ul).</summary>
+    private void OnSdrSettings(object sender, RoutedEventArgs e) => OpenSdrSettings();
+
+    public SdrSettingsWindow OpenSdrSettings()
+    {
+        if (_sdrSettings != null) { _sdrSettings.Activate(); return _sdrSettings; }
+        _sdrSettings = new SdrSettingsWindow(_vm) { Owner = this };
+        _sdrSettings.Closed += (_, _) => { _sdrSettings = null; UpdateSourceItems(); };
+        _sdrSettings.Show();
+        return _sdrSettings;
+    }
+
     private void OnHelp(object sender, RoutedEventArgs e) => HelpRequested?.Invoke("12-skimmer");
 
     private static T? FindParent<T>(DependencyObject? d) where T : DependencyObject
