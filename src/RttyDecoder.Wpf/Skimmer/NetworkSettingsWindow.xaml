@@ -25,7 +25,7 @@
             <TextBlock Grid.Row="1" Text="Portul" Style="{StaticResource Lbl}" />
             <TextBox Grid.Row="1" Grid.Column="1" Width="80" HorizontalAlignment="Left" Text="{Binding SpotPort, UpdateSourceTrigger=LostFocus}" ToolTip="Portul serverului de spoturi (implicit 7300)" />
             <TextBlock Grid.Row="2" Text="Din retea" Style="{StaticResource Lbl}" />
-            <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding SpotFromNetwork}" Content="si alte calculatoare din retea (logger-ul pe alt PC); altfel doar acest calculator" />
+            <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding SpotFromNetwork}" Content="si logger-ul de pe alt calculator din retea (altfel doar acesta)" />
             <TextBlock Grid.Row="3" Text="Semnatura spoturilor" Style="{StaticResource Lbl}" />
             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SpotterCall}" VerticalAlignment="Center" FontWeight="SemiBold" />
         </Grid>
