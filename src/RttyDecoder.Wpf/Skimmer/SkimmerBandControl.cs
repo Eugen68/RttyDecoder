@@ -589,9 +589,11 @@ public sealed class SkimmerBandControl : FrameworkElement
             int lo = Peak(m - k), hi = Peak(m + k), tone = s[lo] >= s[hi] ? lo : hi;
             float height = (s[lo] + s[hi]) / 2;
             for (int j = Math.Max(0, m - pad); j <= Math.Min(n - 1, m + pad); j++) d[j] = Math.Min(s[j], floor + 2);
+            // forma: flancul exterior al tonului (cel interior e plin de RTTY), oglindit
+            int outward = tone == lo ? -1 : 1;
             for (int dj = -k; dj <= k; dj++)
             {
-                int j = m + dj, t = tone + dj;
+                int j = m + dj, t = tone + outward * Math.Abs(dj);
                 if (j < 0 || j >= n || t < 0 || t >= n) continue;
                 d[j] = Math.Max(d[j], height + (s[t] - s[tone]));
             }
