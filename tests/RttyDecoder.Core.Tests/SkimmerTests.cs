@@ -326,6 +326,8 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         var st = Assert.Single(sk.Stations);
         Assert.InRange(st.MarkHz, Center - 7_100 + 85 - 15, Center - 7_100 + 85 + 15);
         Assert.Equal(sk.MaxDecoders, sk.DecoderLimit);
+        // incarcarea: masurata, mult sub timpul real (fara DeepRTTY, o singura statie)
+        Assert.InRange(sk.Load, 0.0001, 0.8);
     }
 
     [Theory]

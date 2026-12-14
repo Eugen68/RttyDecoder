@@ -605,9 +605,48 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         else GainText = "";
     }
 
+    private TimeSpan _cpuAt;
+    private long _cpuStamp;
+    private double _cpuPercent = double.NaN;
+
+    /// <summary>Procesorul folosit de tot programul (fereastra, waterfall, skimmer), procent din toate nucleele.</summary>
+    private void MeasureCpu()
+    {
+        try
+        {
+            using var me = System.Diagnostics.Process.GetCurrentProcess();
+            var cpu = me.TotalProcessorTime;
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_cpuStamp != 0)
+            {
+                double wall = System.Diagnostics.Stopwatch.GetElapsedTime(_cpuStamp, now).TotalSeconds;
+                if (wall >= 1.5)
+                {
+                    _cpuPercent = 100 * (cpu - _cpuAt).TotalSeconds / wall / Environment.ProcessorCount;
+                    _cpuAt = cpu; _cpuStamp = now;
+                }
+            }
+            else { _cpuAt = cpu; _cpuStamp = now; }
+        }
+        catch (Exception) { _cpuPercent = double.NaN; }
+    }
+
+    /// <summary>"CPU": tot programul, din toate nucleele; "skimmer": timpul de procesare fata de timpul real.</summary>
+    public string CpuText { get => _cpuText; private set { if (_cpuText == value) return; _cpuText = value; OnPropertyChanged(); } }
+    private string _cpuText = "";
+
+    /// <summary>Skimmer-ul aproape de limita (peste 80% din timpul real) sau deja redus.</summary>
+    public bool CpuWarning { get => _cpuWarning; private set { if (_cpuWarning == value) return; _cpuWarning = value; OnPropertyChanged(); } }
+    private bool _cpuWarning;
+
     private void UpdateStatus()
     {
         if (_skimmer is not { } k) return;
+        MeasureCpu();
+        string cpu = double.IsNaN(_cpuPercent) ? "" : $"CPU {_cpuPercent:0}% ({Environment.ProcessorCount} nuclee)";
+        string load = double.IsNaN(k.Load) ? "" : $"skimmer {k.Load * 100:0}% din timp real";
+        CpuText = string.Join(" · ", new[] { cpu, load }.Where(x => x.Length > 0));
+        CpuWarning = k.LoadLimited || k.Load > 0.8;
         string lag = k.PendingSeconds >= 1 ? $", intarziere {k.PendingSeconds:0.0} s" : "";
         string lost = k.Overruns > 0 ? $", {k.Overruns * 20 / 1000.0:0.0} s IQ pierdut (procesor prea incet)" : "";
         string limited = k.LoadLimited ? $" (max {k.DecoderLimit}: procesorul nu tine pasul)" : "";

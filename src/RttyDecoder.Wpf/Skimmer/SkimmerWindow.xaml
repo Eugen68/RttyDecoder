@@ -59,7 +59,7 @@
                 <CheckBox Content="waterfall" IsChecked="{Binding ShowWaterfall}"
                           ToolTip="Waterfall-ul cu etichetele statiilor deasupra spectrului; debifat ramane doar linia spectrului" />
                 <TextBlock Text="Prag dB" Style="{StaticResource Lbl}" />
-                <TextBox Width="34" Text="{Binding DetectDb, UpdateSourceTrigger=LostFocus}" ToolTip="Cat de mult peste zgomot trebuie sa fie o statie ca sa fie gasita (implicit 8)" />
+                <TextBox Width="34" Text="{Binding DetectDb, UpdateSourceTrigger=LostFocus}" ToolTip="Cat de mult peste zgomot trebuie sa fie o statie ca sa fie gasita (implicit 6)" />
                 <TextBlock Text="Decodoare" Style="{StaticResource Lbl}" />
                 <TextBox Width="34" Text="{Binding MaxDecoders, UpdateSourceTrigger=LostFocus}" ToolTip="Cate statii se decodeaza simultan (cele mai puternice). Fiecare foloseste DeepRTTY." />
             </WrapPanel>
@@ -68,6 +68,19 @@
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Rtty.Panel}" BorderBrush="{DynamicResource Rtty.Border}" BorderThickness="0,1,0,0" Padding="8,3">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Foreground="#9A9A9A" />
+                <TextBlock x:Name="CpuLabel" DockPanel.Dock="Right" Text="{Binding CpuText}" Margin="0,0,16,0"
+                           ToolTip="CPU: tot programul (fereastra, waterfall, skimmer), din toate nucleele.&#10;Skimmer: cat din timpul real ia procesarea IQ-ului si decodarea statiilor. Sub 100% tine pasul; peste 80% (portocaliu) e aproape de limita: scade Decodoare sau inchide alte programe.">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#9A9A9A" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CpuWarning}" Value="True">
+                                    <Setter Property="Foreground" Value="#FFA040" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>

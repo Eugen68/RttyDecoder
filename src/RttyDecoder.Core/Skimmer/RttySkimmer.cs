@@ -297,8 +297,10 @@ public sealed class RttySkimmer : IDisposable
         foreach (var (block, center) in _queue.GetConsumingEnumerable())
         {
             int pairs = block.Length / 2;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try { SetCenter(center); Process(block, pairs); }
             catch (Exception) { /* un bloc stricat nu opreste skimmer-ul */ }
+            MeasureLoad(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds, pairs / (double)SampleRate);
             Interlocked.Add(ref _queuedPairs, -pairs);
             try { AdaptLoad(); } catch (Exception) { }
         }
@@ -749,6 +751,26 @@ public sealed class RttySkimmer : IDisposable
 
     /// <summary>Intarzierea peste care se renunta la decodoarele celor mai slabe statii (secunde).</summary>
     public double ShedSeconds { get; set; } = 1.5;
+
+    private double _busySeconds, _audioSeconds;
+
+    /// <summary>
+    /// Incarcarea skimmer-ului: timpul de procesare fata de durata IQ-ului, pe ultimele ~8 s (0,4 = 40% din timpul
+    /// real). Peste 1 procesorul nu mai tine pasul. Ce face DeepRTTY pe mai multe nuclee intra o singura data (timpul
+    /// pe ceas), deci e chiar rezerva ramasa, nu procentul unui nucleu. NaN pana la primele secunde.
+    /// </summary>
+    public double Load { get; private set; } = double.NaN;
+
+    private void MeasureLoad(double busy, double audio)
+    {
+        _busySeconds += busy;
+        _audioSeconds += audio;
+        if (_audioSeconds < 2) return;
+        double now = _busySeconds / _audioSeconds;
+        // ferestre de 2 s, medie exponentiala (~8 s): un pas DeepRTTY (o data la 4 s) nu face valul
+        Load = double.IsNaN(Load) ? now : Load + (now - Load) * 0.25;
+        _busySeconds = _audioSeconds = 0;
+    }
 
     private long _lagWindowStart;
     private double _lagWindowMin, _lagTrough;
