@@ -104,13 +104,24 @@ public sealed class RttyVerifier
         Array.Sort(sorted);
         // zgomotul pe un ton, intr-un bloc: mediana (o emisie vecina scurta nu il ridica)
         float floor = Math.Max(sorted[n / 2], 1e-20f);
+        // pauza: sub ~6 dB peste zgomot, dar si de 10 ori sub nivelul obisnuit al statiei. In benzile aglomerate
+        // tonurile vecinilor cad pe frecventele zgomotului si il ridica; atunci o statie mai slaba decat vecinii ar
+        // parea plina de pauze (CW) desi anvelopa ei e constanta
+        float pause = 4 * floor;
+        var levels = new List<float>(n);
+        for (int i = 0; i < n; i++) if (mark[i] + space[i] >= pause) levels.Add(mark[i] + space[i]);
+        if (levels.Count > 0)
+        {
+            levels.Sort();
+            pause = Math.Min(pause, levels[levels.Count / 2] / 10);
+        }
         int on = 0, flips = 0, gap = 0, pendingGap = 0, state = 0;
         double dom = 0;
         bool seenOn = false;
         for (int i = 0; i < n; i++)
         {
             float e = mark[i] + space[i];
-            if (e < 4 * floor)   // sub ~6 dB peste zgomot (doua tonuri): pauza
+            if (e < pause)
             {
                 if (seenOn) pendingGap++;
                 state = 0;

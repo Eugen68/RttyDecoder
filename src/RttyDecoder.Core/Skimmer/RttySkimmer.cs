@@ -470,7 +470,7 @@ public sealed class RttySkimmer : IDisposable
         }
         float thr = (float)Math.Pow(10, DetectDb / 10);
         int edge = (int)(n * 0.05);
-        int dc = (int)Math.Ceiling(150 / BinHz);
+        int dc = (int)Math.Ceiling(DcGuardHz / BinHz);
 
         // varfuri: maxime locale (+-2 linii) peste prag, in ordinea frecventei, cu pozitia interpolata
         var peaks = new List<(double Hz, float Power, float Snr)>();
@@ -506,11 +506,23 @@ public sealed class RttySkimmer : IDisposable
         }
 
         // benzile laterale ale modulatiei fac si ele "perechi" la 170 Hz langa una reala; doua statii RTTY nu pot
-        // sta la mai putin de MinSpacingHz (tonurile s-ar suprapune): dintre perechile apropiate ramane cea mai tare
-        pairs.Sort((x, y) => y.Snr.CompareTo(x.Snr));
+        // isi suprapun tonurile (TonesClash): dintre perechile care se suprapun ramane cea mai tare
+        // perechile respinse deja (FT8, CW sau doua tonuri de la statii diferite) nu mai concureaza cu cele reale,
+        // iar statiile confirmate ca RTTY au intaietate fata de o pereche noua care le-ar suprapune tonurile
+        HashSet<int> confirmed;
+        lock (_lock)
+        {
+            pairs.RemoveAll(p => _rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 30));
+            confirmed = pairs.Select((p, i) => (p, i))
+                .Where(x => _stations.Any(st => st.Verified && Math.Abs(st.OffsetHz - x.p.Center) <= 40))
+                .Select(x => x.i).ToHashSet();
+        }
+        var order = Enumerable.Range(0, pairs.Count)
+            .OrderByDescending(i => confirmed.Contains(i)).ThenByDescending(i => pairs[i].Snr).ToList();
+        pairs = order.Select(i => pairs[i]).ToList();
         var kept = new List<(double Center, double Snr, double Level)>();
         foreach (var p in pairs)
-            if (kept.All(k => Math.Abs(k.Center - p.Center) >= MinSpacingHz && !InSkirt(k, p))) kept.Add(p);
+            if (kept.All(k => !TonesClash(k.Center - p.Center) && !InSkirt(k, p))) kept.Add(p);
         pairs = kept;
 
         var allowed = Allowed;
@@ -535,7 +547,7 @@ public sealed class RttySkimmer : IDisposable
                     continue;
                 }
                 // pe o frecventa unde s-a gasit FT8 / CW / purtatoare: nimic, o vreme
-                if (_rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 60)) continue;
+                if (_rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 30)) continue;
                 // candidat: devine statie dupa 3 detectii la rand (~1,5 s), ca zgomotul sa nu faca statii
                 var c = _candidates.FirstOrDefault(x => Math.Abs(x.OffsetHz - p.Center) <= 30);
                 if (c == null) _candidates.Add(c = new Candidate { OffsetHz = p.Center });
@@ -576,7 +588,7 @@ public sealed class RttySkimmer : IDisposable
             for (int i = _stations.Count - 1; i >= 0; i--)
             {
                 var s = _stations[i];
-                var other = _stations.FirstOrDefault(o => o != s && Math.Abs(o.OffsetHz - s.OffsetHz) < MinSpacingHz);
+                var other = _stations.FirstOrDefault(o => o != s && TonesClash(o.OffsetHz - s.OffsetHz));
                 if (other == null) continue;
                 var loser = other.Verified != s.Verified ? (s.Verified ? other : s)
                     : other.CharCount > s.CharCount || (other.CharCount == s.CharCount && other.Id < s.Id) ? s : other;
@@ -612,6 +624,33 @@ public sealed class RttySkimmer : IDisposable
     }
 
     /// <summary>Cat de jos sunt benzile laterale ale unei statii la <paramref name="distanceHz"/> de ea (dB), cu rezerva.</summary>
+    /// <summary>
+    /// In jurul centrului (linia de continuu a receptorului) nu se cauta varfuri. Doar linia ingusta a continuului:
+    /// o statie cu un ton de fiecare parte a centrului (Mark +85, Space -85) se gaseste si ea.
+    /// </summary>
+    public double DcGuardHz { get; set; } = 30;
+
+    /// <summary>Cat de departe trebuie sa fie Mark-ul unei statii de Space-ul alteia ca sa se poata desparti (45,45 Bd).</summary>
+    public const double ToneClearHz = 35;
+
+    /// <summary>
+    /// Doua perechi la <paramref name="distanceHz"/> intre mijloace nu pot fi amandoua statii: aceeasi statie sau o
+    /// banda laterala (sub <see cref="MinCenterHz"/>), ori Mark-ul uneia peste Space-ul celeilalte (la ~170 Hz). In concursuri statiile stau
+    /// si la 90-130 Hz una de alta, cu tonurile intercalate: acelea se pot decoda.
+    /// </summary>
+    public static bool TonesClash(double distanceHz)
+    {
+        double d = Math.Abs(distanceHz);
+        return d < MinCenterHz || Math.Abs(d - ShiftHz) < ToneClearHz;
+    }
+
+    /// <summary>
+    /// Sub atat intre mijloace, perechea mai slaba e din benzile laterale ale celei tari (masurat: o "pereche" la
+    /// ~65 Hz, cu ~14 dB mai slaba, pe care canalul ei o vede manipulata ca pe statia adevarata). Statiile reale
+    /// intercalate din concursuri stau la 90 Hz si peste.
+    /// </summary>
+    public const double MinCenterHz = 80;
+
     public static double SkirtDb(double distanceHz) => 38 + 35 * Math.Log10(Math.Max(distanceHz, MinSpacingHz) / 340);
 
     /// <summary>Mai departe de atat benzile laterale sunt sub ~60 dB: orice pereche e o statie.</summary>

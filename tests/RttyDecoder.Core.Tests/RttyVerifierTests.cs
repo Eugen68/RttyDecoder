@@ -126,4 +126,23 @@ public class RttyVerifierTests
     {
         Assert.NotEqual(RttyVerdict.Rtty, Run(Noise(12 * Fs, 0.01, 9)).Verdict);
     }
+
+    /// <summary>
+    /// Banda aglomerata: vecinii (mai tari) cad pe frecventele zgomotului de sub si de peste pereche si il ridica;
+    /// statia mai slaba dintre ei tot RTTY e (anvelopa ei e constanta), nu CW cu pauze.
+    /// </summary>
+    [Theory]
+    [InlineData(0.6)]
+    [InlineData(0.8)]
+    public void VeciniiPeFrecventeleZgomotuluiNuFacPauze(double neighbour)
+    {
+        var x = Rtty(12, "CQ TEST DE K1RTTY K1RTTY ", 0.1, 0.002);
+        for (int i = 0; i < x.Length; i++)
+        {
+            // vecinii manipulati si ei: tonul lor se aprinde si se stinge in ritmul bitilor
+            bool a = (i / 70 % 3) != 0, b = (i / 70 % 2) == 0;
+            x[i] += (float)(0.1 * neighbour * ((a ? Math.Sin(2 * Math.PI * 545 * i / Fs) : 0) + (b ? Math.Sin(2 * Math.PI * 1055 * i / Fs) : 0)));
+        }
+        Assert.Equal(RttyVerdict.Rtty, Run(x).Verdict);
+    }
 }

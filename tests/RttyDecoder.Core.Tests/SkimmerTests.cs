@@ -93,6 +93,39 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         }
     }
 
+    /// <summary>
+    /// Concurs: statii la 90-130 Hz una de alta, cu tonurile intercalate (Mark-ul uneia intre tonurile alteia).
+    /// Toate se gasesc; perechile false (Mark de la una, Space de la alta) se resping.
+    /// </summary>
+    [Fact]
+    public void StatiiIntercalateLa90Pana130Hz()
+    {
+        var dense = new[]
+        {
+            new Station(1_000, Cq, 0.03), new Station(1_128, Cq.Replace("YO9VA", "DL1ABC"), 0.03),
+            new Station(1_216, Cq.Replace("YO9VA", "W1AW"), 0.03), new Station(1_342, Cq.Replace("YO9VA", "OH2BH"), 0.03),
+        };
+        var sk = new RttySkimmer(Rate, null);
+        sk.SetCenter(Center);
+        Run(sk, Generate(12, dense, 0.005, 5));
+        var found = sk.Stations;
+        string seen = string.Join("; ", found.Select(f => $"{f.MarkHz - Center - 85} snr {f.SnrDb:0}"));
+        Assert.True(found.Count == dense.Length, seen);
+        foreach (var st in dense)
+            Assert.Contains(found, f => Math.Abs(f.MarkHz - (Center + (long)st.OffsetHz + 85)) <= 8);
+    }
+
+    [Theory]
+    [InlineData(0, true)]      // aceeasi statie
+    [InlineData(64, true)]     // banda laterala a unei statii tari
+    [InlineData(90, false)]    // statii intercalate
+    [InlineData(128, false)]
+    [InlineData(165, true)]    // Mark-ul uneia peste Space-ul celeilalte
+    [InlineData(220, false)]
+    [InlineData(340, false)]
+    public void TonurileSeSuprapun(double distanceHz, bool clash) =>
+        Assert.Equal(clash, RttySkimmer.TonesClash(distanceHz));
+
     [Fact]
     public void DoarZgomotFaraStatii()
     {
