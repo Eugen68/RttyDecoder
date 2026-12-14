@@ -9,8 +9,9 @@ using HamCallsign;
 namespace RttyDecoder.Wpf.Skimmer;
 
 /// <summary>
-/// Banda skimmer-ului: waterfall pe toata banda IQ, statiile gasite (indicativ sau kHz) deasupra, frecventa
-/// decodorului principal ca linie, scara in kHz dedesubt. Rotita mouse-ului mareste in jurul cursorului.
+/// Banda skimmer-ului: sus waterfall-ul (optional) cu statiile gasite (indicativ sau kHz) deasupra, dedesubt
+/// spectrul mediat ca linie cu statiile marcate la baza, sagetile 5NN si VFO-A, scara in kHz si randul
+/// triunghiului de sub mouse. Rotita mouse-ului mareste in jurul cursorului.
 /// </summary>
 public sealed class SkimmerBandControl : FrameworkElement
 {
@@ -18,6 +19,11 @@ public sealed class SkimmerBandControl : FrameworkElement
     private const double DynamicDb = 36;
 
     private WriteableBitmap? _bitmap;
+    private float[] _spec = Array.Empty<float>();
+    private long _specCenter;
+    private int _specRate;
+    private const float SpectrumSmoothing = 0.35f;
+    private const double SpectrumDb = 45;
     private int[] _pixels = Array.Empty<int>();
     private int _w, _h;
     private long _center;
@@ -25,7 +31,6 @@ public sealed class SkimmerBandControl : FrameworkElement
     private double _spanHz;          // 0 = toata banda
     private double _viewOffsetHz;    // mijlocul vederii fata de centrul IQ
     private IReadOnlyList<SkimmerRow> _rows = Array.Empty<SkimmerRow>();
-    private double? _decoderMarkRfHz;
     private static readonly int[] Palette = BuildPalette();
 
     public SkimmerBandControl()
@@ -71,12 +76,49 @@ public sealed class SkimmerBandControl : FrameworkElement
         base.OnMouseMove(e);
         _mouse = e.GetPosition(this);
         SetEdge(EdgeDirection(_mouse.X));
+        ShowTip(_edgeDir == 0 ? RowAt(_mouse) : null);
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
         SetEdge(0);
+        ShowTip(null);
+    }
+
+    // ------------------------------------------------------------------
+    // Tooltip-ul statiei: mouse-ul pe linia ei (spectru sau waterfall)
+    // ------------------------------------------------------------------
+
+    /// <summary>Cat de aproape (px) de linia unei statii trebuie sa fie mouse-ul ca sa-i apara tooltip-ul.</summary>
+    public const double TipDistance = 6;
+
+    private readonly ToolTip _tip = new() { Placement = System.Windows.Controls.Primitives.PlacementMode.Mouse };
+    private SkimmerRow? _tipRow;
+
+    /// <summary>Statia a carei linie e sub punctul <paramref name="p"/> (deasupra scarii), sau null.</summary>
+    internal SkimmerRow? RowAt(Point p)
+    {
+        if (_rate <= 0 || p.Y < 0 || p.Y > SpectrumRect.Bottom) return null;
+        SkimmerRow? best = null;
+        double bestD = TipDistance;
+        foreach (var r in _rows)
+        {
+            double d = Math.Abs(HzToX(r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2) - p.X);
+            if (d <= bestD) { bestD = d; best = r; }
+        }
+        return best;
+    }
+
+    private void ShowTip(SkimmerRow? row)
+    {
+        if (ReferenceEquals(row, _tipRow)) return;
+        _tipRow = row;
+        _tip.IsOpen = false;
+        if (row == null) return;
+        _tip.PlacementTarget = this;
+        _tip.Content = row.ToolTip;
+        _tip.IsOpen = true;
     }
 
     private void SetEdge(int dir)
@@ -180,16 +222,46 @@ public sealed class SkimmerBandControl : FrameworkElement
         InvalidateVisual();
     }
 
-    public void SetDecoderMark(double? rfHz)
+    private double? _vfoAHz;
+
+    /// <summary>Frecventa VFO-A a statiei (linia galbena punctata); null = fara statie.</summary>
+    public void SetVfoA(double? hz)
     {
-        if (_decoderMarkRfHz == rfHz) return;
-        _decoderMarkRfHz = rfHz;
+        if (_vfoAHz == hz) return;
+        _vfoAHz = hz;
         InvalidateVisual();
     }
 
-    private double WaterfallTop => LabelLane * Lanes;
+    /// <summary>Inaltimea spectrului (linia) cand waterfall-ul e aratat deasupra lui.</summary>
+    public const double SpectrumHeight = 80;
 
-    private Rect WaterfallRect => new(0, WaterfallTop, ActualWidth, Math.Max(0, ActualHeight - WaterfallTop - ScaleHeight - PointerLane));
+    /// <summary>Inaltimea benzii fara waterfall: spectrul, scara si randul triunghiului de sub mouse.</summary>
+    public const double CompactHeight = SpectrumHeight + ScaleHeight + PointerLane;
+
+    public static readonly DependencyProperty ShowWaterfallProperty = DependencyProperty.Register(
+        nameof(ShowWaterfall), typeof(bool), typeof(SkimmerBandControl),
+        new FrameworkPropertyMetadata(true, (d, _) => ((SkimmerBandControl)d).ResetBitmap()));
+
+    /// <summary>Waterfall-ul (cu etichetele statiilor) deasupra spectrului; ascuns = doar spectrul.</summary>
+    public bool ShowWaterfall { get => (bool)GetValue(ShowWaterfallProperty); set => SetValue(ShowWaterfallProperty, value); }
+
+    private double WaterfallTop => ShowWaterfall ? LabelLane * Lanes : 0;
+
+    private double BottomHeight => ScaleHeight + PointerLane;
+
+    private Rect WaterfallRect => ShowWaterfall
+        ? new(0, WaterfallTop, ActualWidth, Math.Max(0, ActualHeight - WaterfallTop - SpectrumHeight - BottomHeight))
+        : new(0, 0, ActualWidth, 0);
+
+    /// <summary>Spectrul ca linie: sub waterfall, sau toata banda (fara scara) cand waterfall-ul e ascuns.</summary>
+    private Rect SpectrumRect
+    {
+        get
+        {
+            double top = ShowWaterfall ? WaterfallRect.Bottom : 0;
+            return new(0, top, ActualWidth, Math.Max(0, ActualHeight - BottomHeight - top));
+        }
+    }
 
     /// <summary>Latimea vazuta (Hz).</summary>
     public double SpanHz => _spanHz > 0 && _rate > 0 ? Math.Min(_spanHz, _rate) : _rate;
@@ -222,6 +294,15 @@ public sealed class SkimmerBandControl : FrameworkElement
             ClampView();
             ResetBitmap();
         }
+        // spectrul ca linie: medie scurta (~1 s), ca sa nu tremure
+        if (_spec.Length != db.Length || _specCenter != centerHz || _specRate != rate)
+        {
+            _spec = (float[])db.Clone();
+            _specCenter = centerHz;
+            _specRate = rate;
+        }
+        else for (int i = 0; i < db.Length; i++) _spec[i] += (db[i] - _spec[i]) * SpectrumSmoothing;
+        if (!ShowWaterfall) { InvalidateVisual(); return; }
         if (_bitmap == null || _w < 2 || _h < 2) return;
         var column = new float[_w];
         double binHz = (double)rate / db.Length, first = centerHz - rate / 2.0;
@@ -295,38 +376,44 @@ public sealed class SkimmerBandControl : FrameworkElement
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(BackBrush, null, new Rect(0, 0, w, h));
         var wf = WaterfallRect;
-        if (_bitmap != null) dc.DrawImage(_bitmap, wf);
+        var sr = SpectrumRect;
+        if (_bitmap != null && wf.Height > 0) dc.DrawImage(_bitmap, wf);
         if (_rate <= 0) return;
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2;
+        double top = wf.Height > 0 ? wf.Top : sr.Top;   // sus: waterfall-ul daca e aratat, altfel spectrul
+
+        DrawSpectrum(dc, sr);
 
         // segmentele RTTY: in afara lor nu se cauta (umbrit), pe scara o bara verde
         if (_segments != null)
         {
-            dc.DrawRectangle(OutsideShade, null, wf);
+            var inside = new List<(double X0, double X1)>();
             foreach (var seg in _segments)
             {
-                double x0 = Math.Max(0, HzToX(seg.LowHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2));
-                double x1 = Math.Min(w, HzToX(seg.HighHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2));
-                if (x1 <= x0) continue;
-                if (_bitmap != null)
-                {
-                    // zona din segment fara umbra: imaginea redesenata peste umbra, doar acolo
-                    dc.PushClip(new RectangleGeometry(new Rect(x0, wf.Top, x1 - x0, wf.Height)));
-                    dc.DrawImage(_bitmap, wf);
-                    dc.Pop();
-                }
+                double x0 = Math.Max(0, HzToX(seg.LowHz - half)), x1 = Math.Min(w, HzToX(seg.HighHz - half));
+                if (x1 > x0) inside.Add((x0, x1));
+            }
+            double from = 0;
+            foreach (var (x0, x1) in inside.OrderBy(i => i.X0))
+            {
+                if (x0 > from) dc.DrawRectangle(OutsideShade, null, new Rect(from, top, x0 - from, sr.Bottom - top));
+                from = Math.Max(from, x1);
                 dc.DrawRectangle(SegmentBrush, null, new Rect(x0, h - PointerLane - ScaleHeight - 3, x1 - x0, 3));
             }
+            if (from < w) dc.DrawRectangle(OutsideShade, null, new Rect(from, top, w - from, sr.Bottom - top));
         }
 
-        // statiile: linie pe mijlocul perechii, eticheta pe primul rand liber de deasupra
+        // statiile: pe waterfall linie punctata si eticheta deasupra; pe spectru o linie scurta la baza
         var laneEnd = new double[(int)Lanes];
         Array.Fill(laneEnd, double.MinValue);
         foreach (var r in _rows)
         {
-            double x = HzToX(r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2);
+            double x = HzToX(r.MarkHz - half);
             if (x < -40 || x > w + 40) continue;
             var brush = LabelBrush(r);
+            dc.DrawRectangle(brush, null, new Rect(x - 1, sr.Bottom - TickHeight, r.Tuning == SkimmerTuning.Exact ? 3 : 2, TickHeight));
+            if (wf.Height <= 0) continue;
             dc.DrawLine(new Pen(brush, 1) { DashStyle = DashStyles.Dot }, new Point(x, WaterfallTop - 2), new Point(x, wf.Bottom));
             string label = r.Call.Length > 0 ? (r.IsCq ? "CQ " : "") + r.Call : r.FrequencyText;
             var text = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 11, brush, dpi);
@@ -336,22 +423,37 @@ public sealed class SkimmerBandControl : FrameworkElement
             while (lane < laneEnd.Length && left < laneEnd[lane] + 4) lane++;
             if (lane == laneEnd.Length) continue;   // prea aglomerat: eticheta doar in lista
             laneEnd[lane] = left + text.Width;
-            double top = WaterfallTop - (lane + 1) * LabelLane;
+            double labelTop = WaterfallTop - (lane + 1) * LabelLane;
             if (r.Tuning != SkimmerTuning.None)
                 dc.DrawRoundedRectangle(r.Tuning == SkimmerTuning.Exact ? ExactBack : NearBack, null,
-                    new Rect(left - 3, top + 1, text.Width + 6, LabelLane - 2), 3, 3);
-            dc.DrawText(text, new Point(left, top + 1));
+                    new Rect(left - 3, labelTop + 1, text.Width + 6, LabelLane - 2), 3, 3);
+            dc.DrawText(text, new Point(left, labelTop + 1));
         }
 
-        // decodorul principal: perechea lui
-        if (_decoderMarkRfHz is { } mark)
+        // VFO-A: linie galbena punctata
+        if (_vfoAHz is { } vfo)
         {
-            double xm = HzToX(mark), xs = HzToX(mark - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz);
-            if (xm >= 0 && xs <= w)
+            double xv = HzToX(vfo);
+            if (xv >= 0 && xv <= w) dc.DrawLine(VfoAPen, new Point(xv, top), new Point(xv, sr.Bottom));
+        }
+
+        // sagetile 5NN, sus pe spectru, cu varful in jos: rosu = ultima statie care a dat un raport, portocaliu = penultima
+        foreach (var r in _rows.Where(r => r.ReportMark > 0).OrderByDescending(r => r.ReportMark))
+        {
+            var brush = r.ReportMark == 1 ? ReportRed : ReportOrange;
+            double x = HzToX(r.MarkHz - half);
+            if (x < 0 || x > w)
             {
-                dc.DrawRectangle(DecoderBand, null, new Rect(Math.Min(xs, xm), wf.Top, Math.Max(2, Math.Abs(xm - xs)), wf.Height));
-                dc.DrawLine(DecoderPen, new Point(xm, wf.Top), new Point(xm, wf.Bottom));
+                int side = x < 0 ? -1 : 1;
+                dc.DrawGeometry(brush, null, Triangle(new Point(side < 0 ? 2 : w - 2, sr.Top + 8), side, 6));
+                continue;
             }
+            dc.DrawLine(r.ReportMark == 1 ? ReportRedPen : ReportOrangePen, new Point(x, top), new Point(x, sr.Bottom));
+            dc.DrawGeometry(brush, null, DownTriangle(x, sr.Top + 1, 6, 11));
+            string label = (r.ReportMark == 1 ? "1 " : "2 ") + (r.Call.Length > 0 ? r.Call : r.FrequencyText);
+            var t = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 10, brush, dpi);
+            double tx = x + 8 + t.Width <= w ? x + 8 : x - 8 - t.Width;
+            dc.DrawText(t, new Point(Math.Max(0, tx), sr.Top));
         }
 
         // scara
@@ -371,28 +473,9 @@ public sealed class SkimmerBandControl : FrameworkElement
         // sub scara, deasupra listei: triunghiul verde pe statia de sub mouse din lista
         double laneTop = h - PointerLane;
         dc.DrawRectangle(LaneBrush, null, new Rect(0, laneTop, w, PointerLane));
-        // sagetile 5NN: rosu = ultima statie care a dat un raport, portocaliu = penultima (cu indicativul langa)
-        foreach (var r in _rows.Where(r => r.ReportMark > 0).OrderByDescending(r => r.ReportMark))
-        {
-            var brush = r.ReportMark == 1 ? ReportRed : ReportOrange;
-            double x = HzToX(r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2);
-            if (x < 0 || x > w)
-            {
-                int side = x < 0 ? -1 : 1;
-                double xe = side < 0 ? 2 : w - 2;
-                dc.DrawGeometry(brush, null, Triangle(new Point(xe, laneTop + PointerLane / 2), side, 7));
-                continue;
-            }
-            dc.DrawGeometry(brush, null, UpTriangle(x, laneTop, 7));
-            dc.DrawLine(r.ReportMark == 1 ? ReportRedPen : ReportOrangePen, new Point(x, wf.Top), new Point(x, wf.Bottom));
-            string label = (r.ReportMark == 1 ? "1 " : "2 ") + (r.Call.Length > 0 ? r.Call : r.FrequencyText);
-            var t = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 10, brush, dpi);
-            double tx = x + 9 + t.Width <= w ? x + 9 : x - 9 - t.Width;
-            dc.DrawText(t, new Point(Math.Max(0, tx), laneTop + (PointerLane - t.Height) / 2));
-        }
         if (_pointerMarkHz is { } pm)
         {
-            double x = HzToX(pm - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2);
+            double x = HzToX(pm - half);
             if (x < 0 || x > w)
             {
                 // statia e in afara vederii (zoom): triunghiul la margine, cu varful spre ea
@@ -403,13 +486,77 @@ public sealed class SkimmerBandControl : FrameworkElement
             else
             {
                 dc.DrawGeometry(KnownBrush, null, UpTriangle(x, laneTop, 8));
-                dc.DrawLine(PointerPen, new Point(x, wf.Top), new Point(x, wf.Bottom));
+                dc.DrawLine(PointerPen, new Point(x, top), new Point(x, sr.Bottom));
             }
         }
 
         // cursorul la marginea benzii marite: triunghi cu varful spre exterior (sensul derularii)
         if (_edgeDir != 0)
             dc.DrawGeometry(KnownBrush, EdgePen, Triangle(_mouse, _edgeDir, 11));
+    }
+
+    /// <summary>Inaltimea liniilor statiilor la baza spectrului.</summary>
+    private const double TickHeight = 10;
+
+    /// <summary>
+    /// Spectrul mediat ca linie: inaltimea = taria semnalului fata de zgomotul benzii (percentila 25 a vederii),
+    /// pe <see cref="SpectrumDb"/> dB; sub linie o umplere slaba.
+    /// </summary>
+    private void DrawSpectrum(DrawingContext dc, Rect sr)
+    {
+        dc.DrawRectangle(SpectrumBack, null, sr);
+        int n = (int)sr.Width;
+        if (_spec.Length == 0 || n < 2 || sr.Height < 16 || _specRate <= 0) return;
+        var col = new float[n];
+        double binHz = (double)_specRate / _spec.Length, first = _specCenter - _specRate / 2.0;
+        for (int x = 0; x < n; x++)
+        {
+            int b0 = (int)Math.Floor((XToHz(x) - first) / binHz), b1 = (int)Math.Floor((XToHz(x + 1) - first) / binHz);
+            b0 = Math.Clamp(b0, 0, _spec.Length - 1);
+            b1 = Math.Clamp(Math.Max(b1, b0 + 1), b0 + 1, _spec.Length);
+            float v = float.MinValue;
+            for (int b = b0; b < b1; b++) if (_spec[b] > v) v = _spec[b];
+            col[x] = v;
+        }
+        var sorted = (float[])col.Clone();
+        Array.Sort(sorted);
+        float floor = sorted[sorted.Length / 4];
+        double yTop = sr.Top + 13, yBottom = sr.Bottom - 1;   // sus: loc pentru sagetile 5NN
+        double Y(float v) => yBottom - Math.Clamp((v - floor + 3) / SpectrumDb, 0, 1) * (yBottom - yTop);
+        var line = new StreamGeometry();
+        var fill = new StreamGeometry();
+        using (var g = line.Open())
+        using (var f = fill.Open())
+        {
+            g.BeginFigure(new Point(0, Y(col[0])), false, false);
+            f.BeginFigure(new Point(0, yBottom), true, true);
+            f.LineTo(new Point(0, Y(col[0])), false, false);
+            for (int x = 1; x < n; x++)
+            {
+                var pt = new Point(x, Y(col[x]));
+                g.LineTo(pt, true, false);
+                f.LineTo(pt, false, false);
+            }
+            f.LineTo(new Point(n - 1, yBottom), false, false);
+        }
+        line.Freeze();
+        fill.Freeze();
+        dc.DrawGeometry(SpectrumFill, null, fill);
+        dc.DrawGeometry(null, SpectrumPen, line);
+    }
+
+    /// <summary>Triunghi cu varful in jos (varful la <paramref name="top"/> + <paramref name="height"/>).</summary>
+    private static StreamGeometry DownTriangle(double x, double top, double half, double height)
+    {
+        var tri = new StreamGeometry();
+        using (var g = tri.Open())
+        {
+            g.BeginFigure(new Point(x, top + height), true, true);
+            g.LineTo(new Point(x + half, top), true, false);
+            g.LineTo(new Point(x - half, top), true, false);
+        }
+        tri.Freeze();
+        return tri;
     }
 
     /// <summary>Triunghi cu varful in sus, in banda de sub scara, centrat pe <paramref name="x"/>.</summary>
@@ -502,14 +649,16 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Pen EdgePen = FrozenPen(Frozen(0x12, 0x38, 0x26), 1.5);
     private static readonly Brush ReportRed = Frozen(0xFF, 0x3B, 0x3B);
     private static readonly Brush ReportOrange = Frozen(0xFF, 0x9F, 0x1A);
-    private static readonly Pen ReportRedPen = FrozenPen(Frozen(0xFF, 0x3B, 0x3B, 0x70), 1);
-    private static readonly Pen ReportOrangePen = FrozenPen(Frozen(0xFF, 0x9F, 0x1A, 0x70), 1);
+    private static readonly Pen ReportRedPen = FrozenDashPen(Frozen(0xFF, 0x3B, 0x3B, 0xA0), 1);
+    private static readonly Pen ReportOrangePen = FrozenDashPen(Frozen(0xFF, 0x9F, 0x1A, 0xA0), 1);
     private static readonly Brush LaneBrush = Frozen(0x1B, 0x1B, 0x1B);
     private static readonly Pen PointerPen = FrozenPen(Frozen(0x69, 0xF0, 0xAE, 0x90), 1);
     private static readonly Brush OutsideShade = Frozen(0x00, 0x00, 0x00, 0x90);
     private static readonly Brush SegmentBrush = Frozen(0x69, 0xF0, 0xAE);
-    private static readonly Brush DecoderBand = Frozen(0x00, 0xE5, 0xFF, 0x30);
-    private static readonly Pen DecoderPen = FrozenPen(Frozen(0x00, 0xE5, 0xFF), 1.5);
+    private static readonly Pen VfoAPen = FrozenDashPen(Frozen(0xFF, 0xE0, 0x40), 1.2);
+    private static readonly Brush SpectrumBack = Frozen(0x0B, 0x10, 0x16);
+    private static readonly Brush SpectrumFill = Frozen(0x4F, 0xC3, 0xF7, 0x30);
+    private static readonly Pen SpectrumPen = FrozenPen(Frozen(0x9F, 0xDC, 0xFF), 1.2);
     private static readonly Pen ScalePen = FrozenPen(Frozen(0x52, 0x61, 0x6E), 1);
     private static readonly Typeface LabelFace = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
     private static readonly Typeface ScaleFace = new("Segoe UI");
@@ -517,6 +666,13 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static Pen FrozenPen(Brush b, double width)
     {
         var p = new Pen(b, width);
+        p.Freeze();
+        return p;
+    }
+
+    private static Pen FrozenDashPen(Brush b, double width)
+    {
+        var p = new Pen(b, width) { DashStyle = new DashStyle(new double[] { 2, 3 }, 0) };
         p.Freeze();
         return p;
     }

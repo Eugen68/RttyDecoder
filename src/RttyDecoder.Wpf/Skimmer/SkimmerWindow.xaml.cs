@@ -25,10 +25,18 @@ public partial class SkimmerWindow : Window
         vm.RowsChanged += OnRowsChanged;
         Band.FrequencyClicked += OnBandClick;
         Band.SetRows(vm.Rows);
+        ApplyBandHeight();
+        vm.PropertyChanged += OnVmChanged;
+        // inaltimea trasa cu despartitorul se tine minte (doar cu waterfall)
+        Band.SizeChanged += (_, _) =>
+        {
+            if (_vm.ShowWaterfall && Band.ActualHeight >= 140) _vm.Settings.BandHeight = Band.ActualHeight;
+        };
         Closed += (_, _) =>
         {
             vm.SpectrumUpdated -= OnSpectrum;
             vm.RowsChanged -= OnRowsChanged;
+            vm.PropertyChanged -= OnVmChanged;
         };
     }
 
@@ -54,7 +62,27 @@ public partial class SkimmerWindow : Window
     {
         Band.AddSpectrum(row, center, rate);
         Band.SetSegments(_vm.BandPlanOnly ? _vm.VisibleSegments : null);
-        Band.SetDecoderMark(_vm.DecoderMarkRfHz);
+        Band.SetVfoA(_vm.VfoAHz);
+    }
+
+    private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SkimmerViewModel.ShowWaterfall)) ApplyBandHeight();
+    }
+
+    /// <summary>Fara waterfall banda se strange la spectru + scara; cu waterfall revine la inaltimea de dinainte.</summary>
+    private void ApplyBandHeight()
+    {
+        if (_vm.ShowWaterfall)
+        {
+            BandRow.MinHeight = 140;
+            BandRow.Height = new GridLength(Math.Max(140, _vm.Settings.BandHeight));
+        }
+        else
+        {
+            BandRow.MinHeight = SkimmerBandControl.CompactHeight;
+            BandRow.Height = new GridLength(SkimmerBandControl.CompactHeight);
+        }
     }
 
     private void OnRowsChanged() => Band.SetRows(_vm.Rows);

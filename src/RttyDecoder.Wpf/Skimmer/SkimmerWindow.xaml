@@ -64,6 +64,8 @@
                          ToolTip="Centrul benzii IQ fara statie conectata (sau la ce frecventa a fost inregistrat WAV-ul)" />
                 <CheckBox Content="doar segmente RTTY" IsChecked="{Binding BandPlanOnly}"
                           ToolTip="Cauta statii doar in segmentele RTTY: 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul)" />
+                <CheckBox Content="waterfall" IsChecked="{Binding ShowWaterfall}"
+                          ToolTip="Waterfall-ul cu etichetele statiilor deasupra spectrului; debifat ramane doar linia spectrului" />
                 <CheckBox Content="spectru inversat" IsChecked="{Binding Mirror}" ToolTip="Daca statiile apar oglindite (I si Q inversate pe drum)" />
                 <TextBlock Text="Prag dB" Style="{StaticResource Lbl}" />
                 <TextBox Width="34" Text="{Binding DetectDb, UpdateSourceTrigger=LostFocus}" ToolTip="Cat de mult peste zgomot trebuie sa fie o statie ca sa fie gasita (implicit 8)" />
@@ -94,12 +96,11 @@
 
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="250" MinHeight="140" />
+                <RowDefinition x:Name="BandRow" Height="250" MinHeight="140" />
                 <RowDefinition Height="5" />
                 <RowDefinition Height="*" MinHeight="120" />
             </Grid.RowDefinitions>
-            <sk:SkimmerBandControl x:Name="Band" Grid.Row="0"
-                                   ToolTip="Click: statia in lista. Dublu click: QSY pe ea. Rotita: mareste / micsoreaza. Marita: cursorul la margine o deruleaza." />
+            <sk:SkimmerBandControl x:Name="Band" Grid.Row="0" ShowWaterfall="{Binding ShowWaterfall}" />
             <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{DynamicResource Rtty.Border}" />
             <DataGrid x:Name="Grid" Grid.Row="2" Style="{StaticResource Rtty.Grid}" ItemsSource="{Binding Rows}" FontSize="12" RowHeight="18"
                       MouseDoubleClick="OnRowDoubleClick" PreviewMouseRightButtonDown="OnRowRightButtonDown"
@@ -112,7 +113,6 @@
                 </DataGrid.ContextMenu>
                 <DataGrid.RowStyle>
                     <Style TargetType="DataGridRow">
-                        <Setter Property="ToolTip" Value="{Binding ToolTip}" />
                         <Setter Property="Cursor" Value="Hand" />
                         <Style.Triggers>
                             <!-- randul de sub mouse (culorile de acord si concurs, de mai jos, au prioritate) -->

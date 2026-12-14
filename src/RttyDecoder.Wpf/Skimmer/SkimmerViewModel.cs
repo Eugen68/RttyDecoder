@@ -338,6 +338,21 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Waterfall-ul (cu etichetele statiilor) deasupra spectrului.</summary>
+    public bool ShowWaterfall
+    {
+        get => Settings.ShowWaterfall;
+        set
+        {
+            if (Settings.ShowWaterfall == value) return;
+            Settings.ShowWaterfall = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Frecventa VFO-A a statiei (linia galbena punctata din banda); null fara statie.</summary>
+    public double? VfoAHz => _host.RigState is { Connected: true, FrequencyHz: > 0 } rig ? rig.FrequencyHz : null;
+
     /// <summary>Segmentele RTTY din banda vazuta acum (pentru banda din fereastra).</summary>
     public IReadOnlyList<RttySegment> VisibleSegments =>
         RttyBandPlan.Within(CenterHz - SampleRate / 2.0, CenterHz + SampleRate / 2.0).ToList();

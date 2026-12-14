@@ -83,6 +83,29 @@ public class SkimmerBandTests
         Assert.InRange(band.HzToX(mark - 85), 400, 600);   // ajunge la mijloc
     });
 
+    /// <summary>Spectrul (cu un semnal) se deseneaza cu si fara waterfall; fara el, banda nu mai are etichete deasupra.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SpectrulSeDeseneazaCuSiFaraWaterfall(bool waterfall) => Sta(() =>
+    {
+        var band = new SkimmerBandControl { ShowWaterfall = waterfall };
+        double h = waterfall ? 250 : SkimmerBandControl.CompactHeight;
+        band.Measure(new Size(1000, h));
+        band.Arrange(new Rect(0, 0, 1000, h));
+        var row = new float[4096];
+        for (int i = 0; i < row.Length; i++) row[i] = -100;
+        for (int i = 2040; i < 2056; i++) row[i] = -60;    // un semnal la mijloc
+        for (int k = 0; k < 5; k++) band.AddSpectrum(row, 14_090_000, 48_000);
+        band.SetVfoA(14_090_000);
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(1000, (int)h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bmp.Render(band);
+        // nu ramane nedesenat: fundalul spectrului acopera banda
+        var px = new byte[4];
+        bmp.CopyPixels(new Int32Rect(100, (int)(h - SkimmerBandControl.CompactHeight) + 40, 1, 1), px, 4, 0);
+        Assert.Equal(255, px[3]);
+    });
+
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
 
     private static void Pump(TimeSpan time)

@@ -286,6 +286,24 @@ public class SkimmerWindowTests
     }
 
     [Fact]
+    public void WaterfallulSeAscundeSiVfoASeVedeDoarCuStatia()
+    {
+        var host = new FakeHost();
+        var settings = new SkimmerSettings();
+        var vm = new SkimmerViewModel(host, settings, (_, _) => throw new InvalidOperationException());
+        Assert.True(vm.ShowWaterfall);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.ShowWaterfall = false;
+        Assert.False(settings.ShowWaterfall);
+        Assert.Contains(nameof(SkimmerViewModel.ShowWaterfall), changed);
+
+        Assert.Null(vm.VfoAHz);
+        host.RigState = new RigState(true, 14_085_000, RigMode.Unknown, false, "test");
+        Assert.Equal(14_085_000, vm.VfoAHz);
+    }
+
+    [Fact]
     public async Task SursaCareNuPornesteNuLasaSkimmerulPornit()
     {
         var vm = new SkimmerViewModel(new FakeHost(), new SkimmerSettings(), (_, _) => throw new InvalidOperationException("sdrplay_api lipsa"));
