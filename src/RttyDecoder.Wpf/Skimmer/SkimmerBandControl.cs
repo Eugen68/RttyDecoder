@@ -486,20 +486,34 @@ public sealed class SkimmerBandControl : FrameworkElement
     /// <summary>Inaltimea liniilor statiilor la baza spectrului.</summary>
     private const double TickHeight = 10;
 
+    /// <summary>Sub atata latime a vederii (Hz) spectrul se arata real, cu cele doua tonuri ale fiecarei statii.</summary>
+    public const double TwoToneSpanHz = 3000;
+
+    private double _specRange = SpectrumMinDb;
+    private const double SpectrumMinDb = 24, SpectrumMaxDb = 60;
+
     /// <summary>
-    /// Spectrul mediat ca linie: inaltimea = taria semnalului fata de zgomotul benzii (percentila 25 a vederii),
-    /// pe <see cref="SpectrumDb"/> dB; sub linie o umplere slaba.
+    /// Spectrul mediat ca linie cu umplere in degrade. Marit (sub <see cref="TwoToneSpanHz"/>) e spectrul real, netezit:
+    /// Mark si Space se vad separat (shift, dezacord, un ton slabit). Altfel fiecare statie din lista e o singura
+    /// cocoasa sub eticheta ei. Scara se potriveste singura: de la zgomot la cel mai tare semnal din vedere.
     /// </summary>
     private void DrawSpectrum(DrawingContext dc, Rect sr)
     {
         dc.DrawRectangle(SpectrumBack, null, sr);
         int n = (int)sr.Width;
         if (_spec.Length == 0 || n < 2 || sr.Height < 16 || _specRate <= 0) return;
-        var spec = MergePairs(_spec, (double)_specRate / _spec.Length);
-        var col = Resample(spec, (double)_specRate / _spec.Length, _specCenter - _specRate / 2.0, n, 1);
+        double binHz = (double)_specRate / _spec.Length, firstHz = _specCenter - _specRate / 2.0;
         float floor = NoiseFloor(_spec);
+        var spec = SpanHz <= TwoToneSpanHz ? _spec
+            : StationHumps(_spec, binHz, _rows.Select(r => (r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 - firstHz) / binHz).ToList(), floor);
+        var col = Resample(spec, binHz, firstHz, n, 1);
+
+        // scara: zgomotul jos, cel mai tare semnal din vedere sus (cu 3 dB loc), schimbata lin ca sa nu sara
+        float top = col.Max();
+        double target = Math.Clamp(top - floor + 6, SpectrumMinDb, SpectrumMaxDb);
+        _specRange += (target - _specRange) * (target > _specRange ? 0.5 : 0.1);
         double yTop = sr.Top + 13, yBottom = sr.Bottom - 1;   // sus: loc pentru sagetile 5NN
-        double Y(float v) => yBottom - Math.Clamp((v - floor + 3) / SpectrumDb, 0, 1) * (yBottom - yTop);
+        double Y(float v) => yBottom - Math.Clamp((v - floor + 3) / _specRange, 0, 1) * (yBottom - yTop);
         var line = new StreamGeometry();
         var fill = new StreamGeometry();
         using (var g = line.Open())
@@ -518,7 +532,12 @@ public sealed class SkimmerBandControl : FrameworkElement
         }
         line.Freeze();
         fill.Freeze();
-        dc.DrawGeometry(SpectrumFill, null, fill);
+        var gradient = new LinearGradientBrush(SpectrumFillTop, SpectrumFillBottom, new Point(0, yTop), new Point(0, yBottom))
+        {
+            MappingMode = BrushMappingMode.Absolute,
+        };
+        gradient.Freeze();
+        dc.DrawGeometry(gradient, null, fill);
         dc.DrawGeometry(null, SpectrumPen, line);
     }
 
@@ -544,10 +563,12 @@ public sealed class SkimmerBandControl : FrameworkElement
             double p0 = (XToHz(x * pxPerColumn) - firstHz) / binHz, p1 = (XToHz((x + 1) * pxPerColumn) - firstHz) / binHz;
             if (p1 - p0 < 1)
             {
+                // Catmull-Rom intre linii: curba neteda, nu segmente (marit, o linie FFT tine multi pixeli)
                 double p = Math.Clamp((p0 + p1) / 2, 0, last);
                 int i = Math.Min((int)p, last - 1);
-                double f = p - i;
-                col[x] = (float)(db[i] + (db[i + 1] - db[i]) * f);
+                double t = p - i;
+                double y0 = db[Math.Max(i - 1, 0)], y1 = db[i], y2 = db[i + 1], y3 = db[Math.Min(i + 2, last)];
+                col[x] = (float)(y1 + 0.5 * t * (y2 - y0 + t * (2 * y0 - 5 * y1 + 4 * y2 - y3 + t * (3 * (y1 - y2) + y3 - y0))));
                 continue;
             }
             int b0 = Math.Clamp((int)Math.Floor(p0), 0, last), b1 = Math.Clamp((int)Math.Ceiling(p1), b0 + 1, db.Length);
@@ -559,45 +580,45 @@ public sealed class SkimmerBandControl : FrameworkElement
     }
 
     /// <summary>
-    /// Perechile RTTY (doua tonuri la 170 Hz) ca o singura cocoasa: toata zona perechii (tonurile si umplutura dintre ele)
-    /// coboara la zgomot, iar la mijloc se deseneaza o cocoasa cu forma tonului mai tare si inaltimea = media celor doua
-    /// tonuri (dB). Un semnal fara pereche (CW, purtatoare) ramane cum e.
+    /// Statiile gasite ca o singura cocoasa fiecare: tonurile lor (+-25 Hz in jurul Mark-ului si Space-ului) si ce e
+    /// intre ele coboara la zgomot, iar la mijloc se deseneaza o cocoasa neteda cu inaltimea = media celor doua tonuri
+    /// (dB). Pozitiile vin din lista statiilor (<paramref name="centers"/>, in linii FFT), nu se ghicesc din spectru: in
+    /// benzile pline Mark-ul unei statii cu Space-ul vecinei arata si el ca o pereche. Restul (CW, FT8, purtatoare,
+    /// perechi inca in verificare) ramane cum e.
     /// </summary>
-    internal static float[] MergePairs(float[] s, double binHz)
+    internal static float[] StationHumps(float[] s, double binHz, IReadOnlyList<double> centers, float floor)
     {
         int n = s.Length;
-        if (n < 8 || binHz <= 0) return s;
-        float floor = NoiseFloor(s), strong = floor + 6;
-        int k = Math.Max(1, (int)Math.Round(RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 / binHz));
-        // cel mai tare bin la distanta d (+-1 bin: shift-ul nu e exact 170 Hz)
-        int Peak(int i)
+        if (n < 8 || binHz <= 0 || centers.Count == 0) return s;
+        double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 / binHz;
+        int tone = Math.Max(1, (int)Math.Ceiling(25 / binHz));
+        float Peak(double at)
         {
-            int best = Math.Clamp(i, 0, n - 1);
-            for (int j = i - 1; j <= i + 1; j++) if (j >= 0 && j < n && s[j] > s[best]) best = j;
-            return best;
+            int c = (int)Math.Round(at);
+            float v = float.MinValue;
+            for (int j = c - 2; j <= c + 2; j++) if (j >= 0 && j < n && s[j] > v) v = s[j];
+            return v;
         }
-        float Pair(int i) => i - k - 1 < 0 || i + k + 1 >= n ? float.MinValue : Math.Min(s[Peak(i - k)], s[Peak(i + k)]);
+        var heights = centers.Select(c => (Peak(c - half) + Peak(c + half)) / 2).ToArray();
         var d = (float[])s.Clone();
-        int pad = 2 * k + 2;   // tonurile cu tot cu flancuri (~200 Hz de la mijloc)
-        for (int i = 0; i < n; i++)
+        foreach (double c in centers)
         {
-            if (Pair(i) <= strong) continue;
-            // un sir de mijlocuri posibile: cel cu tonurile cele mai tari
-            int m = i, end = i;
-            while (end + 1 < n && Pair(end + 1) > strong) end++;
-            for (int j = i; j <= end; j++) if (Pair(j) > Pair(m)) m = j;
-            int lo = Peak(m - k), hi = Peak(m + k), tone = s[lo] >= s[hi] ? lo : hi;
-            float height = (s[lo] + s[hi]) / 2;
-            for (int j = Math.Max(0, m - pad); j <= Math.Min(n - 1, m + pad); j++) d[j] = Math.Min(s[j], floor + 2);
-            // forma: flancul exterior al tonului (cel interior e plin de RTTY), oglindit
-            int outward = tone == lo ? -1 : 1;
-            for (int dj = -pad; dj <= pad; dj++)
+            int lo = (int)Math.Floor(c - half - tone), hi = (int)Math.Ceiling(c + half + tone);
+            for (int j = Math.Max(0, lo); j <= Math.Min(n - 1, hi); j++) d[j] = Math.Min(d[j], floor + 2);
+        }
+        // cocoasa: parabola in dB (gaussiana in putere), -6 dB la +-20 Hz, pana la zgomot
+        double w = 20 / binHz;
+        for (int k = 0; k < centers.Count; k++)
+        {
+            double c = centers[k];
+            float height = heights[k];
+            if (height <= floor) continue;
+            int reach = (int)Math.Ceiling(w * Math.Sqrt((height - floor) / 6.0)) + 1;
+            for (int j = Math.Max(0, (int)c - reach); j <= Math.Min(n - 1, (int)c + reach + 1); j++)
             {
-                int j = m + dj, t = tone + outward * Math.Abs(dj);
-                if (j < 0 || j >= n || t < 0 || t >= n) continue;
-                d[j] = Math.Max(d[j], height + (s[t] - s[tone]));
+                double u = (j - c) / w;
+                d[j] = Math.Max(d[j], (float)(height - 6 * u * u));
             }
-            i = Math.Max(end, m + pad);
         }
         return d;
     }
@@ -714,7 +735,7 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush SegmentBrush = Frozen(0x69, 0xF0, 0xAE);
     private static readonly Pen VfoAPen = FrozenDashPen(Frozen(0xFF, 0xE0, 0x40), 1.2);
     private static readonly Brush SpectrumBack = Frozen(0x0B, 0x10, 0x16);
-    private static readonly Brush SpectrumFill = Frozen(0x4F, 0xC3, 0xF7, 0x30);
+    private static readonly Color SpectrumFillTop = Color.FromArgb(0x90, 0x4F, 0xC3, 0xF7), SpectrumFillBottom = Color.FromArgb(0x10, 0x4F, 0xC3, 0xF7);
     private static readonly Pen SpectrumPen = FrozenPen(Frozen(0x9F, 0xDC, 0xFF), 1.2);
     private static readonly Pen ScalePen = FrozenPen(Frozen(0x52, 0x61, 0x6E), 1);
     private static readonly Typeface LabelFace = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);

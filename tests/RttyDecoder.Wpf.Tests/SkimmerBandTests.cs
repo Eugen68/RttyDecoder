@@ -107,20 +107,24 @@ public class SkimmerBandTests
     });
 
     [Fact]
-    public void PerecheaRttyApareCaOSinguraCocoasaLaMijloc()
+    public void FiecareStatieEOSinguraCocoasaSubEticheta()
     {
-        const double binHz = 10;                        // 170 Hz = 17 binuri
-        var s = new float[400];
+        const double binHz = 5;                         // 170 Hz = 34 de linii, 85 Hz = 17
+        var s = new float[600];
         Array.Fill(s, -100f);
-        s[100] = -50; s[117] = -60;                     // perechea: Mark si Space, mijlocul la ~108
-        for (int i = 102; i <= 115; i++) s[i] = -80;    // RTTY umple spectrul dintre tonuri
-        s[300] = -55;                                   // CW: un singur ton
-        var d = SkimmerBandControl.MergePairs(s, binHz);
-        Assert.True(d[100] <= -98 && d[117] <= -98);   // tonurile perechii coboara la zgomot
-        Assert.True(d[104] <= -98 && d[113] <= -98);   // si umplutura dintre ele
-        Assert.InRange(d[108], -56, -54);               // mijlocul: media celor doua (-55)
-        Assert.True(d[91] < -90 && d[126] < -90);      // fara cocoase laterale
-        Assert.Equal(-55, d[300]);                      // semnalul fara pereche ramane
+        // doua statii la 100 Hz una de alta (mijloace la 200 si 220), tonurile intercalate: 183/217 si 203/237.
+        // Space-ul celei de-a doua (203) si Mark-ul primei (217) nu sunt o statie: acolo nu apare cocoasa.
+        s[183] = -60; s[217] = -50;                     // statia 1: media -55
+        s[203] = -70; s[237] = -66;                     // statia 2: media -68
+        for (int i = 186; i <= 214; i++) s[i] = Math.Max(s[i], -85f);   // RTTY umple spectrul dintre tonuri
+        s[450] = -55;                                   // CW: un singur ton, ramane
+        var d = SkimmerBandControl.StationHumps(s, binHz, new double[] { 200, 220 }, -100);
+        Assert.InRange(d[200], -55.5, -54.5);           // cocoasa statiei 1, exact sub eticheta
+        Assert.InRange(d[220], -68.5, -67.5);           // si a statiei 2
+        Assert.True(d[183] < -90 && d[237] < -90);      // tonurile coboara
+        Assert.True(d[210] < d[200] - 6 && d[210] < d[220]);   // intre ele o vale, nu o cocoasa falsa
+        Assert.Equal(-55, d[450]);                      // semnalul care nu e statie ramane
+        Assert.Same(s, SkimmerBandControl.StationHumps(s, binHz, Array.Empty<double>(), -100));
     }
 
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
