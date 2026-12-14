@@ -148,7 +148,7 @@ public partial class SkimmerWindow : Window
         {
             _vm.WavPath = dialog.FileName;
             _vm.Source = SkimmerSourceKind.Wav;
-            _vm.Message = "WAV IQ ales: scrie centrul (kHz) la care a fost inregistrat, apoi PORNESTE.";
+            _vm.Message = "WAV IQ ales: scrie in Setari > SDR centrul (kHz) la care a fost inregistrat, apoi PORNESTE.";
         }
         UpdateSourceItems();
     }
@@ -186,7 +186,7 @@ public partial class SkimmerWindow : Window
                 _vm.AudioDeviceId = d.Id;
                 _vm.Source = SkimmerSourceKind.SoundCard;
                 if (!_vm.IsRunning)
-                    _vm.Message = $"IQ din {d.Name} (stanga = I, dreapta = Q): scrie in Centru kHz frecventa centrala (LO) din programul SDR, apoi PORNESTE.";
+                    _vm.Message = $"IQ din {d.Name} (stanga = I, dreapta = Q): scrie in Setari > SDR centrul (LO) din programul SDR, apoi PORNESTE.";
                 UpdateSourceItems();
             };
             SourceSoundItem.Items.Add(item);
@@ -205,6 +205,19 @@ public partial class SkimmerWindow : Window
         _sdrSettings.Closed += (_, _) => { _sdrSettings = null; UpdateSourceItems(); };
         _sdrSettings.Show();
         return _sdrSettings;
+    }
+
+    private NetworkSettingsWindow? _networkSettings;
+
+    private void OnNetworkSettings(object sender, RoutedEventArgs e) => OpenNetworkSettings();
+
+    public NetworkSettingsWindow OpenNetworkSettings()
+    {
+        if (_networkSettings != null) { _networkSettings.Activate(); return _networkSettings; }
+        _networkSettings = new NetworkSettingsWindow(_vm) { Owner = this };
+        _networkSettings.Closed += (_, _) => _networkSettings = null;
+        _networkSettings.Show();
+        return _networkSettings;
     }
 
     private void OnHelp(object sender, RoutedEventArgs e) => HelpRequested?.Invoke("12-skimmer");

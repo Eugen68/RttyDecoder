@@ -304,6 +304,9 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Semnatura spoturilor: indicativul propriu + "-#" (cum se recunosc skimmere-le in cluster).</summary>
+    /// <summary>Semnatura spoturilor (indicativul propriu cu -#).</summary>
+    public string SpotterCall => SpotterFor(_host.MyCall);
+
     public static string SpotterFor(string myCall) =>
         (string.IsNullOrWhiteSpace(myCall) ? "SKIMMER" : myCall.Trim().ToUpperInvariant()) + "-#";
 

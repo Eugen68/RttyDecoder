@@ -20,7 +20,7 @@
             <MenuItem Header="_Sursa">
                 <MenuItem Header="_SDRplay (RSP)" IsCheckable="True" x:Name="SourceRspItem" Click="OnSourceRsp" />
                 <MenuItem Header="_Cablu virtual / placa de sunet (IQ stereo)" x:Name="SourceSoundItem" SubmenuOpened="OnSoundMenuOpened"
-                          ToolTip="IQ de la alt program SDR (SDRuno, HDSDR, SDR Console...) prin VAC / VB-Cable: stanga = I, dreapta = Q. Scrie centrul (LO-ul) in Centru kHz.">
+                          ToolTip="IQ de la alt program SDR (SDRuno, HDSDR, SDR Console...) prin VAC / VB-Cable: stanga = I, dreapta = Q. Scrie centrul (LO-ul) in Setari > SDR > Centru.">
                     <MenuItem Header="(se cauta intrarile...)" IsEnabled="False" />
                 </MenuItem>
                 <MenuItem Header="Fisier _WAV IQ..." IsCheckable="True" x:Name="SourceWavItem" Click="OnSourceWav" />
@@ -28,7 +28,8 @@
                 <MenuItem Header="_Goleste lista" Command="{Binding ClearCommand}" />
             </MenuItem>
             <MenuItem Header="S_etari">
-                <MenuItem Header="_SDR..." Click="OnSdrSettings" ToolTip="Receptorul SDR: sursa IQ, LNA si atenuarea pe banda, AGC, corectia ppm, notch" />
+                <MenuItem Header="_SDR..." Click="OnSdrSettings" ToolTip="Receptorul SDR: sursa IQ, centrul, LNA si atenuarea pe banda, AGC, corectia ppm, notch" />
+                <MenuItem Header="_Network..." Click="OnNetworkSettings" ToolTip="Spoturile pentru logger: serverul telnet, portul, accesul din retea" />
             </MenuItem>
             <MenuItem x:Name="KeepAboveItem" Header="_Deasupra decodorului" IsCheckable="True"
                       Checked="OnKeepAboveChanged" Unchecked="OnKeepAboveChanged"
@@ -53,9 +54,6 @@
                     </Border>
                     <TextBlock Text="{Binding GainText}" Style="{StaticResource Lbl}" Margin="0,0,10,0" />
                 </StackPanel>
-                <TextBlock Text="Centru kHz" Style="{StaticResource Lbl}" />
-                <TextBox Width="78" Text="{Binding CenterKhzText, UpdateSourceTrigger=LostFocus}"
-                         ToolTip="Centrul benzii IQ fara statie conectata (sau la ce frecventa a fost inregistrat WAV-ul)" />
                 <CheckBox Content="doar segmente RTTY" IsChecked="{Binding BandPlanOnly}"
                           ToolTip="Cauta statii doar in segmentele RTTY: 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul)" />
                 <CheckBox Content="waterfall" IsChecked="{Binding ShowWaterfall}"
@@ -64,10 +62,6 @@
                 <TextBox Width="34" Text="{Binding DetectDb, UpdateSourceTrigger=LostFocus}" ToolTip="Cat de mult peste zgomot trebuie sa fie o statie ca sa fie gasita (implicit 8)" />
                 <TextBlock Text="Decodoare" Style="{StaticResource Lbl}" />
                 <TextBox Width="34" Text="{Binding MaxDecoders, UpdateSourceTrigger=LostFocus}" ToolTip="Cate statii se decodeaza simultan (cele mai puternice). Fiecare foloseste DeepRTTY." />
-                <CheckBox Content="spoturi telnet" IsChecked="{Binding SpotServer}"
-                          ToolTip="Server DX cluster pentru logger (N1MM Logger+, DXLog, Win-Test, Log4OM): in logger, Telnet pe 127.0.0.1 si portul de alaturi. Spoturile poarta indicativul tau cu -#." />
-                <TextBox Width="48" Text="{Binding SpotPort, UpdateSourceTrigger=LostFocus}" ToolTip="Portul serverului de spoturi (implicit 7300)" />
-                <CheckBox Content="din retea" IsChecked="{Binding SpotFromNetwork}" ToolTip="Spoturile si pentru alte calculatoare din retea (altfel doar acest calculator)" />
             </WrapPanel>
         </Border>
 

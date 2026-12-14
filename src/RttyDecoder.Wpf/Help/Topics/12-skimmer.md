@@ -38,12 +38,13 @@ Click dreapta: QSY sau Look-up QRZ.com.
 
 ## Receptorul (SDRplay RSP1A pe iesirea RF a FTDX10)
 
-In bara skimmer-ului raman **LNA − / +**, indicatorul **OVL** (suprasarcina) si **Centru kHz** (centrul benzii fara statie conectata, sau frecventa la care a fost inregistrat un WAV IQ). Restul e in **Setari > SDR...**, o fereastra care poate ramane deschisa cat reglezi (se aplica imediat):
+In bara skimmer-ului raman **LNA − / +** si indicatorul **OVL** (suprasarcina). Restul e in **Setari > SDR...**, o fereastra care poate ramane deschisa cat reglezi (se aplica imediat):
 
 - **SDR IQ (RF tap)**: SDRplay RSP direct, cablu virtual / placa de sunet sau fisier WAV IQ (la fel ca meniul Sursa).
 - **Banda IQ**: 48, 96 sau 192 kHz. **Seria receptorului**, daca sunt mai multe.
 - **Receptorul dupa VFO**: receptorul se muta singur cand VFO-ul statiei iese din banda vazuta, cu VFO-ul la un sfert de banda sub centru (departe de linia de continuu din mijloc). Cat timp VFO-ul ramane in banda, lista nu se pierde.
 - **Spectru inversat**: daca statiile apar oglindite (I si Q inversate pe drum).
+- **Centru fara statie (kHz)**: centrul benzii IQ cand statia nu e conectata; la WAV frecventa la care a fost inregistrat, la cablu virtual LO-ul din programul SDR.
 - **LNA (40m)** si **Atenuare IF (40m, dB)**: se tin minte **pe banda**. Cand statia (sau receptorul) trece pe alta banda, SDRplay-ul ia imediat LNA-ul si IF-ul tinute minte pentru ea; ce schimbi se pastreaza pentru banda de acum. O banda noua porneste de la valorile de atunci.
 - **LNA automat**: la suprasarcini repetate LNA-ul urca singur o treapta si coboara dupa 5 minute de liniste.
 - **Suprasarcina**: starea in direct (rosu = suprasarcina acum) - reglezi LNA-ul urmarind randul acesta.
@@ -54,13 +55,13 @@ Banda, seria si sursa se aplica la urmatoarea pornire; restul imediat. Programul
 
 ## Spoturi pentru logger (telnet)
 
-Bifeaza **spoturi telnet**: skimmer-ul porneste un server DX cluster pe portul de alaturi (implicit 7300). In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe **127.0.0.1** si acel port; la conectare se cere indicativul. Spoturile arata asa:
+In **Setari > Network...** bifeaza **Spoturi telnet**: skimmer-ul porneste un server DX cluster pe **Portul** ales (implicit 7300). In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe **127.0.0.1** si acel port; la conectare se cere indicativul. Spoturile arata asa:
 
 `DX de YO9VA-#:   14083.3  W1AW         RTTY 25 dB 45 BPS CQ           1349Z`
 
 - frecventa e Mark-ul (ca afisajul statiei in RTTY-L), semnatura e indicativul tau cu **-#** (cum se recunosc skimmere-le);
 - se spoteaza doar statiile decodate cu indicativ sigur (dupa DE / CQ, repetat), o data la 10 minute pe aceeasi frecventa;
-- **din retea**: si alte calculatoare (de ex. logger-ul pe alt PC); altfel doar acest calculator.
+- **Din retea**: si alte calculatoare (de ex. logger-ul pe alt PC); altfel doar acest calculator.
 
 Serverul porneste si se opreste odata cu skimmer-ul.
 
@@ -70,11 +71,11 @@ Serverul porneste si se opreste odata cu skimmer-ul.
 
 - intrarea trebuie sa fie **stereo**: stanga = I, dreapta = Q (daca statiile apar oglindite, bifeaza **spectru inversat**);
 - banda e rata intrarii din Windows (Sunet > Inregistrare > Proprietati > Avansat): 48, 96 sau 192 kHz - pune acolo aceeasi rata ca in programul SDR;
-- **Centru kHz**: frecventa centrala (LO) din programul SDR; se poate corecta si din mers, cand muti LO-ul acolo. Skimmer-ul nu poate muta el acel receptor, deci **dupa VFO** nu se aplica.
+- **Setari > SDR > Centru**: frecventa centrala (LO) din programul SDR; se poate corecta si din mers, cand muti LO-ul acolo. Skimmer-ul nu poate muta el acel receptor, deci **dupa VFO** nu se aplica.
 
 ## Fara receptor: WAV IQ
 
-**Sursa > Fisier WAV IQ** reda o inregistrare IQ stereo (I stanga, Q dreapta, 16 biti sau float) in timp real. Scrie centrul la care a fost inregistrata, apoi **PORNESTE**.
+**Sursa > Fisier WAV IQ** reda o inregistrare IQ stereo (I stanga, Q dreapta, 16 biti sau float) in timp real. Scrie in **Setari > SDR** centrul la care a fost inregistrata, apoi **PORNESTE**.
 
 ## Procesorul
 

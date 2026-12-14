@@ -1,0 +1,39 @@
+<Window x:Class="RttyDecoder.Wpf.Skimmer.NetworkSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Network · Skimmer RTTY" Width="640" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Rtty.Background}" Foreground="{DynamicResource Rtty.Foreground}" FontFamily="Segoe UI" FontSize="13">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/RttyDecoder.Wpf;component/Theme.xaml" /></ResourceDictionary.MergedDictionaries>
+            <Style TargetType="TextBlock" x:Key="Lbl"><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Foreground" Value="#E6E6E6" /><Setter Property="Margin" Value="0,5,12,5" /></Style>
+            <Style TargetType="TextBlock" x:Key="Head"><Setter Property="Foreground" Value="#64B5F6" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Margin" Value="0,8,0,4" /></Style>
+            <Style TargetType="TextBox" BasedOn="{StaticResource Rtty.Input}"><Setter Property="Margin" Value="0,3" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+            <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E6E6E6" /><Setter Property="Margin" Value="0,5" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+            <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+            <Style TargetType="Button" BasedOn="{StaticResource Rtty.ButtonBase}"><Setter Property="Margin" Value="4,3,0,3" /></Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <StackPanel Margin="16,8,16,14">
+        <TextBlock Text="Spoturi pentru logger (telnet, format DX cluster)" Style="{StaticResource Head}" />
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+            <TextBlock Text="Spoturi telnet" Style="{StaticResource Lbl}" />
+            <CheckBox Grid.Column="1" IsChecked="{Binding SpotServer}" Content="serverul porneste si se opreste odata cu skimmer-ul" />
+            <TextBlock Grid.Row="1" Text="Portul" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Row="1" Grid.Column="1" Width="80" HorizontalAlignment="Left" Text="{Binding SpotPort, UpdateSourceTrigger=LostFocus}" ToolTip="Portul serverului de spoturi (implicit 7300)" />
+            <TextBlock Grid.Row="2" Text="Din retea" Style="{StaticResource Lbl}" />
+            <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding SpotFromNetwork}" Content="si alte calculatoare din retea (logger-ul pe alt PC); altfel doar acest calculator" />
+            <TextBlock Grid.Row="3" Text="Semnatura spoturilor" Style="{StaticResource Lbl}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SpotterCall}" VerticalAlignment="Center" FontWeight="SemiBold" />
+        </Grid>
+        <TextBlock Margin="0,10,0,0" Foreground="#9A9A9A" TextWrapping="Wrap"
+                   Text="In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe 127.0.0.1 (sau IP-ul acestui calculator, cu Din retea) si portul de mai sus." />
+        <DockPanel Margin="0,14,0,0">
+            <Button DockPanel.Dock="Right" Content="Inchide" MinWidth="80" IsDefault="True" IsCancel="True" Click="OnClose" />
+            <TextBlock Text="Setarile se aplica imediat." Foreground="#9A9A9A" VerticalAlignment="Center" />
+        </DockPanel>
+    </StackPanel>
+</Window>

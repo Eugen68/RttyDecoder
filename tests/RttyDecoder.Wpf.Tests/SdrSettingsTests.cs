@@ -74,6 +74,9 @@ public class SdrSettingsTests
                 var vm = new SkimmerViewModel(new SkimmerWindowTests.FakeHost(), new SkimmerSettings(), (_, _) => throw new InvalidOperationException());
                 var w = new SdrSettingsWindow(vm);
                 Assert.Same(vm, w.DataContext);
+                var n = new NetworkSettingsWindow(vm);
+                Assert.Same(vm, n.DataContext);
+                Assert.Equal("YO9VA-#", vm.SpotterCall);
             }
             catch (Exception e) { error = e; }
         });
