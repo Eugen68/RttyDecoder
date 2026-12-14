@@ -164,6 +164,18 @@ public partial class MainWindow
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (var output = File.Create(Path.Combine(directory, "skimmer-window.png"))) encoder.Save(output);
+            // banda marita pe 2 kHz in jurul lui YO9VA
+            if (model.Rows.FirstOrDefault(r => r.Call == "YO9VA") is { } yo)
+            {
+                window.ZoomTo(yo.MarkHz - 85, 2000);
+                await Task.Delay(3000);
+                window.UpdateLayout();
+                var zoomBitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                zoomBitmap.Render(window);
+                var zoomEncoder = new PngBitmapEncoder();
+                zoomEncoder.Frames.Add(BitmapFrame.Create(zoomBitmap));
+                using (var output = File.Create(Path.Combine(directory, "skimmer-zoom.png"))) zoomEncoder.Save(output);
+            }
             // Setari > SDR
             var sdr = window.OpenSdrSettings();
             await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);

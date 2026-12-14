@@ -111,6 +111,13 @@ public partial class SkimmerWindow : Window
         if (e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row }) Band.ScrollTo(row.MarkHz);
     }
 
+    /// <summary>Banda marita la <paramref name="spanHz"/> in jurul lui <paramref name="hz"/> (pentru testul de fum).</summary>
+    public void ZoomTo(long hz, double spanHz)
+    {
+        Band.SetView(spanHz, 0);
+        Band.ScrollTo(hz + 85);
+    }
+
     /// <summary>Triunghiul pe o statie (ca la mouse peste rand) - pentru testul de fum.</summary>
     public void PointAt(SkimmerRow? row) => Band.SetPointer(row?.MarkHz);
 

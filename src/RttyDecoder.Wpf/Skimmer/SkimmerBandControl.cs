@@ -304,22 +304,10 @@ public sealed class SkimmerBandControl : FrameworkElement
         else for (int i = 0; i < db.Length; i++) _spec[i] += (db[i] - _spec[i]) * SpectrumSmoothing;
         if (!ShowWaterfall) { InvalidateVisual(); return; }
         if (_bitmap == null || _w < 2 || _h < 2) return;
-        var column = new float[_w];
-        double binHz = (double)rate / db.Length, first = centerHz - rate / 2.0;
-        for (int x = 0; x < _w; x++)
-        {
-            int b0 = (int)Math.Floor((XToHz(x * ActualWidth / _w) - first) / binHz);
-            int b1 = (int)Math.Floor((XToHz((x + 1) * ActualWidth / _w) - first) / binHz);
-            b0 = Math.Clamp(b0, 0, db.Length - 1);
-            b1 = Math.Clamp(Math.Max(b1, b0 + 1), b0 + 1, db.Length);
-            float v = float.MinValue;
-            for (int b = b0; b < b1; b++) if (db[b] > v) v = db[b];
-            column[x] = v;
-        }
-        // podeaua: percentila 25 a randului (zgomotul benzii), deci culorile nu depind de castig
-        var sorted = (float[])column.Clone();
-        Array.Sort(sorted);
-        float floor = sorted[sorted.Length / 4];
+        var column = Resample(db, (double)rate / db.Length, centerHz - rate / 2.0, _w, ActualWidth / _w);
+        // podeaua: percentila 25 a intregii benzi IQ (zgomotul), nu doar a vederii: marit pe un segment aglomerat
+        // vederea poate fi plina de semnale si atunci totul ar parea zgomot
+        float floor = NoiseFloor(db);
         Array.Copy(_pixels, 0, _pixels, _w, _w * (_h - 1));
         for (int x = 0; x < _w; x++)
         {
@@ -347,7 +335,7 @@ public sealed class SkimmerBandControl : FrameworkElement
     }
 
     /// <summary>Cea mai ingusta vedere: 6 kHz, sau jumatate din banda IQ daca aceasta e mai ingusta (ex. 3200 Hz).</summary>
-    public double MinSpanHz => Math.Min(6000, _rate / 2.0);
+    public double MinSpanHz => Math.Min(1000, _rate / 2.0);
 
     /// <summary>Mareste (<paramref name="zoomIn"/>) sau micsoreaza banda in jurul punctului <paramref name="x"/>.</summary>
     internal void Zoom(double x, bool zoomIn)
@@ -507,21 +495,9 @@ public sealed class SkimmerBandControl : FrameworkElement
         dc.DrawRectangle(SpectrumBack, null, sr);
         int n = (int)sr.Width;
         if (_spec.Length == 0 || n < 2 || sr.Height < 16 || _specRate <= 0) return;
-        var col = new float[n];
-        double binHz = (double)_specRate / _spec.Length, first = _specCenter - _specRate / 2.0;
-        var spec = MergePairs(_spec, binHz);
-        for (int x = 0; x < n; x++)
-        {
-            int b0 = (int)Math.Floor((XToHz(x) - first) / binHz), b1 = (int)Math.Floor((XToHz(x + 1) - first) / binHz);
-            b0 = Math.Clamp(b0, 0, _spec.Length - 1);
-            b1 = Math.Clamp(Math.Max(b1, b0 + 1), b0 + 1, _spec.Length);
-            float v = float.MinValue;
-            for (int b = b0; b < b1; b++) if (spec[b] > v) v = spec[b];
-            col[x] = v;
-        }
-        var sorted = (float[])col.Clone();
-        Array.Sort(sorted);
-        float floor = sorted[sorted.Length / 4];
+        var spec = MergePairs(_spec, (double)_specRate / _spec.Length);
+        var col = Resample(spec, (double)_specRate / _spec.Length, _specCenter - _specRate / 2.0, n, 1);
+        float floor = NoiseFloor(_spec);
         double yTop = sr.Top + 13, yBottom = sr.Bottom - 1;   // sus: loc pentru sagetile 5NN
         double Y(float v) => yBottom - Math.Clamp((v - floor + 3) / SpectrumDb, 0, 1) * (yBottom - yTop);
         var line = new StreamGeometry();
@@ -544,6 +520,42 @@ public sealed class SkimmerBandControl : FrameworkElement
         fill.Freeze();
         dc.DrawGeometry(SpectrumFill, null, fill);
         dc.DrawGeometry(null, SpectrumPen, line);
+    }
+
+    /// <summary>Zgomotul benzii: percentila 25 a tuturor liniilor FFT.</summary>
+    internal static float NoiseFloor(float[] db)
+    {
+        var sorted = (float[])db.Clone();
+        Array.Sort(sorted);
+        return sorted[sorted.Length / 4];
+    }
+
+    /// <summary>
+    /// Liniile FFT pe <paramref name="n"/> coloane (de <paramref name="pxPerColumn"/> pixeli) ale vederii: cand o coloana
+    /// cuprinde mai multe linii se ia cea mai tare (nu se pierd semnalele inguste); marit, cand o linie acopera mai multe
+    /// coloane, se interpoleaza intre linii (fara trepte).
+    /// </summary>
+    private float[] Resample(float[] db, double binHz, double firstHz, int n, double pxPerColumn)
+    {
+        var col = new float[n];
+        int last = db.Length - 1;
+        for (int x = 0; x < n; x++)
+        {
+            double p0 = (XToHz(x * pxPerColumn) - firstHz) / binHz, p1 = (XToHz((x + 1) * pxPerColumn) - firstHz) / binHz;
+            if (p1 - p0 < 1)
+            {
+                double p = Math.Clamp((p0 + p1) / 2, 0, last);
+                int i = Math.Min((int)p, last - 1);
+                double f = p - i;
+                col[x] = (float)(db[i] + (db[i + 1] - db[i]) * f);
+                continue;
+            }
+            int b0 = Math.Clamp((int)Math.Floor(p0), 0, last), b1 = Math.Clamp((int)Math.Ceiling(p1), b0 + 1, db.Length);
+            float v = float.MinValue;
+            for (int b = b0; b < b1; b++) if (db[b] > v) v = db[b];
+            col[x] = v;
+        }
+        return col;
     }
 
     /// <summary>
