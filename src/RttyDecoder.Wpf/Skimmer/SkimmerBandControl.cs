@@ -15,7 +15,13 @@ namespace RttyDecoder.Wpf.Skimmer;
 /// </summary>
 public sealed class SkimmerBandControl : FrameworkElement
 {
-    private const double LabelLane = 17, Lanes = 3, ScaleHeight = 18, PointerLane = 20;
+    private const double ScaleHeight = 18, PointerLane = 20;
+
+    /// <summary>Inaltimea etichetelor verticale de deasupra waterfall-ului (incape "CQ YO3TEST/P").</summary>
+    public const double LabelArea = 80;
+
+    /// <summary>Latimea unei etichete verticale (un rand de text intors) si spatiul minim dintre doua.</summary>
+    private const double LabelColumn = 13;
     private const double DynamicDb = 36;
 
     private WriteableBitmap? _bitmap;
@@ -245,7 +251,7 @@ public sealed class SkimmerBandControl : FrameworkElement
     /// <summary>Waterfall-ul (cu etichetele statiilor) deasupra spectrului; ascuns = doar spectrul.</summary>
     public bool ShowWaterfall { get => (bool)GetValue(ShowWaterfallProperty); set => SetValue(ShowWaterfallProperty, value); }
 
-    private double WaterfallTop => ShowWaterfall ? LabelLane * Lanes : 0;
+    private double WaterfallTop => ShowWaterfall ? LabelArea : 0;
 
     private double BottomHeight => ScaleHeight + PointerLane;
 
@@ -392,30 +398,44 @@ public sealed class SkimmerBandControl : FrameworkElement
             if (from < w) dc.DrawRectangle(OutsideShade, null, new Rect(from, top, w - from, sr.Bottom - top));
         }
 
-        // statiile: pe waterfall linie punctata si eticheta deasupra; pe spectru o linie scurta la baza
-        var laneEnd = new double[(int)Lanes];
-        Array.Fill(laneEnd, double.MinValue);
-        foreach (var r in _rows.OrderBy(r => r.Idle))   // cele care emit iau primele locurile de eticheta
+        // statiile: pe waterfall linie punctata si eticheta verticala deasupra (citita de jos in sus, ca la skimmer-ele
+        // CW: orizontal, intr-o banda plina, etichetele se calcau si treceau pe trei randuri); pe spectru o linie scurta
+        foreach (var r in _rows)
         {
             double x = HzToX(r.MarkHz - half);
             if (x < -40 || x > w + 40) continue;
             var brush = LabelBrush(r);
             dc.DrawRectangle(brush, null, new Rect(x - 1, sr.Bottom - TickHeight, r.Tuning == SkimmerTuning.Exact ? 3 : 2, TickHeight));
-            if (wf.Height <= 0) continue;
-            dc.DrawLine(new Pen(brush, 1) { DashStyle = DashStyles.Dot }, new Point(x, WaterfallTop - 2), new Point(x, wf.Bottom));
-            string label = r.Call.Length > 0 ? (r.IsCq ? "CQ " : "") + r.Call : r.FrequencyText;
-            var text = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 11, brush, dpi);
-            if (r.ContestState == ContestCallState.Dupe) text.SetTextDecorations(TextDecorations.Strikethrough);
-            double left = Math.Clamp(x - text.Width / 2, 0, Math.Max(0, w - text.Width));
-            int lane = 0;
-            while (lane < laneEnd.Length && left < laneEnd[lane] + 4) lane++;
-            if (lane == laneEnd.Length) continue;   // prea aglomerat: eticheta doar in lista
-            laneEnd[lane] = left + text.Width;
-            double labelTop = WaterfallTop - (lane + 1) * LabelLane;
-            if (r.Tuning != SkimmerTuning.None)
-                dc.DrawRoundedRectangle(r.Tuning == SkimmerTuning.Exact ? ExactBack : NearBack, null,
-                    new Rect(left - 3, labelTop + 1, text.Width + 6, LabelLane - 2), 3, 3);
-            dc.DrawText(text, new Point(left, labelTop + 1));
+            if (wf.Height > 0) dc.DrawLine(new Pen(brush, 1) { DashStyle = DashStyles.Dot }, new Point(x, WaterfallTop - 2), new Point(x, wf.Bottom));
+        }
+        if (wf.Height > 0)
+        {
+            // cele care emit, apoi acordul, apoi cele mai puternice iau locurile; prea aproape de una desenata: doar in lista
+            var taken = new List<double>();
+            foreach (var r in _rows.OrderBy(r => r.Idle).ThenByDescending(r => r.Tuning).ThenByDescending(r => r.SnrDb))
+            {
+                double x = HzToX(r.MarkHz - half);
+                if (x < LabelColumn / 2 || x > w - LabelColumn / 2) continue;
+                if (taken.Any(t => Math.Abs(t - x) < LabelColumn)) continue;
+                taken.Add(x);
+                var brush = LabelBrush(r);
+                string label = r.Call.Length > 0 ? (r.IsCq ? "CQ " : "") + r.Call : r.FrequencyText;
+                var text = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 11, brush, dpi)
+                {
+                    MaxTextWidth = LabelArea - 6, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis,
+                };
+                if (r.ContestState == ContestCallState.Dupe) text.SetTextDecorations(TextDecorations.Strikethrough);
+                // intoarsa cu 90 de grade: incepe jos, langa waterfall, si urca; centrata pe linia statiei
+                var turn = new TransformGroup();
+                turn.Children.Add(new RotateTransform(-90));
+                turn.Children.Add(new TranslateTransform(x, WaterfallTop - 3));
+                dc.PushTransform(turn);
+                if (r.Tuning != SkimmerTuning.None)
+                    dc.DrawRoundedRectangle(r.Tuning == SkimmerTuning.Exact ? ExactBack : NearBack, null,
+                        new Rect(-2, -text.Height / 2 - 1, text.Width + 4, text.Height + 2), 3, 3);
+                dc.DrawText(text, new Point(0, -text.Height / 2));
+                dc.Pop();
+            }
         }
 
         // VFO-A: linie galbena punctata

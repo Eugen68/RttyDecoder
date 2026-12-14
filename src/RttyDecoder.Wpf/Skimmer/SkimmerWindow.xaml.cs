@@ -95,8 +95,25 @@ public partial class SkimmerWindow : Window
         if (_vm.Nearest(hz, tolerance) is not { } row) return;
         Grid.SelectedItem = row;
         Grid.ScrollIntoView(row);
-        if (clicks >= 2) _vm.Qsy(row);
+        if (clicks >= 2) Qsy(row);
     }
+
+    /// <summary>
+    /// QSY pe o statie, la fel de oriunde vine (dublu click in lista sau pe banda, meniul de click dreapta): randul
+    /// selectat si adus in vedere, banda marita derulata la ea, decodorul (si statia) pe frecventa ei, indicativul
+    /// in clipboard.
+    /// </summary>
+    private void Qsy(SkimmerRow? row)
+    {
+        if (row == null) return;
+        Grid.SelectedItem = row;
+        Grid.ScrollIntoView(row);
+        Band.ScrollTo(row.MarkHz);
+        _vm.Qsy(row);
+    }
+
+    /// <summary>Randul pe care s-a dat click dreapta (meniul lucreaza cu el, nu cu o selectie mai veche).</summary>
+    private SkimmerRow? _menuRow;
 
     private SkimmerRow? Selected => Grid.SelectedItem as SkimmerRow;
 
@@ -124,24 +141,26 @@ public partial class SkimmerWindow : Window
 
     private void OnRowDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row }) _vm.Qsy(row);
+        if (e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row }) Qsy(row);
     }
 
     private void OnRowRightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { } row) row.IsSelected = true;
+        // doar randul de sub mouse: cu o statie selectata inainte, SelectedItem ramanea pe aceea si QSY mergea acolo
+        _menuRow = e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row } ? row : null;
+        if (_menuRow != null) Grid.SelectedItem = _menuRow;
     }
 
     private void OnMenuOpened(object sender, RoutedEventArgs e)
     {
-        var row = Selected;
+        var row = _menuRow ?? Selected;
         QsyItem.IsEnabled = row != null;
         QrzItem.IsEnabled = row?.Callsign != null;
     }
 
-    private void OnQsy(object sender, RoutedEventArgs e) => _vm.Qsy(Selected);
+    private void OnQsy(object sender, RoutedEventArgs e) => Qsy(_menuRow ?? Selected);
 
-    private void OnQrz(object sender, RoutedEventArgs e) => _vm.OpenQrz(Selected);
+    private void OnQrz(object sender, RoutedEventArgs e) => _vm.OpenQrz(_menuRow ?? Selected);
 
     private void OnSourceRsp(object sender, RoutedEventArgs e)
     {

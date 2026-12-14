@@ -22,7 +22,7 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 
 ## Banda
 
-- Sus e **waterfall-ul**, cu etichetele statiilor deasupra lui; dedesubt e **linia spectrului** (cat de tare e fiecare semnal) si, la baza ei, cate o liniuta pentru fiecare statie decodata (in culoarea indicativului). Pe banda larga fiecare statie e o singura cocoasa, exact sub eticheta ei, inalta cat media celor doua tonuri; marit sub 3 kHz se vede spectrul real, cu Mark-ul si Space-ul separat (shift-ul, dezacordul sau un ton slabit de QSB). CW, FT8 si celelalte semnale apar mereu cum sunt. Scara se potriveste singura: zgomotul jos, cel mai tare semnal din vedere sus. Sub fiecare statie spectrul are culoarea etichetei ei (verde = indicativ cunoscut, galben = nesigur, gri = inca fara indicativ; culorile de concurs pentru multiplicator nou si dupe). Linia alba subtire de deasupra e **varful** (peak hold): ramane la cel mai tare nivel si coboara incet (4 dB/s), deci se vad si statiile care emit doar din cand in cand. Comutatorul **waterfall** din bara de sus il ascunde (impreuna cu etichetele): ramane doar spectrul, iar banda se strange; bifat din nou, revine la inaltimea de dinainte.
+- Sus e **waterfall-ul**, cu etichetele statiilor deasupra lui, scrise vertical (de jos in sus, pe linia statiei; cand doua sunt prea aproape, apare cea care emite / mai puternica, cealalta ramane in lista); dedesubt e **linia spectrului** (cat de tare e fiecare semnal) si, la baza ei, cate o liniuta pentru fiecare statie decodata (in culoarea indicativului). Pe banda larga fiecare statie e o singura cocoasa, exact sub eticheta ei, inalta cat media celor doua tonuri; marit sub 3 kHz se vede spectrul real, cu Mark-ul si Space-ul separat (shift-ul, dezacordul sau un ton slabit de QSB). CW, FT8 si celelalte semnale apar mereu cum sunt. Scara se potriveste singura: zgomotul jos, cel mai tare semnal din vedere sus. Sub fiecare statie spectrul are culoarea etichetei ei (verde = indicativ cunoscut, galben = nesigur, gri = inca fara indicativ; culorile de concurs pentru multiplicator nou si dupe). Linia alba subtire de deasupra e **varful** (peak hold): ramane la cel mai tare nivel si coboara incet (4 dB/s), deci se vad si statiile care emit doar din cand in cand. Comutatorul **waterfall** din bara de sus il ascunde (impreuna cu etichetele): ramane doar spectrul, iar banda se strange; bifat din nou, revine la inaltimea de dinainte.
 - **Linia galbena punctata** e VFO-A al statiei (cand e conectata).
 - **Rotita** mouse-ului mareste / micsoreaza banda in jurul cursorului (pana la 1 kHz pe toata latimea). Nivelul semnalelor se masoara fata de zgomotul intregii benzi IQ, deci ramane acelasi si marit pe un segment aglomerat.
 - Cu banda marita, **cursorul la marginea din stanga sau din dreapta** devine un triunghi verde cu varful spre exterior si banda se deruleaza in acea parte (mai repede cu cat e mai aproape de margine).
@@ -38,7 +38,7 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 
 La QSY, **indicativul statiei se copiaza in clipboard**, gata de lipit in log (o statie fara indicativ nu schimba clipboard-ul).
 
-Click dreapta: QSY sau Look-up QRZ.com.
+Click dreapta: QSY (exact ca dublu click, pe statia de sub mouse) sau Look-up QRZ.com.
 
 ## Receptorul (SDRplay RSP1A pe iesirea RF a FTDX10)
 
