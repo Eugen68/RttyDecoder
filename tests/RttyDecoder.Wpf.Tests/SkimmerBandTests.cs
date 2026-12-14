@@ -113,10 +113,11 @@ public class SkimmerBandTests
         var s = new float[400];
         Array.Fill(s, -100f);
         s[100] = -50; s[117] = -60;                     // perechea: Mark si Space, mijlocul la ~108
+        for (int i = 102; i <= 115; i++) s[i] = -80;    // RTTY umple spectrul dintre tonuri
         s[300] = -55;                                   // CW: un singur ton
         var d = SkimmerBandControl.MergePairs(s, binHz);
-        Assert.Equal(-100, d[100]);                     // tonurile perechii nu mai apar
-        Assert.Equal(-100, d[117]);
+        Assert.True(d[100] <= -98 && d[117] <= -98);   // tonurile perechii coboara la zgomot
+        Assert.True(d[104] <= -98 && d[113] <= -98);   // si umplutura dintre ele
         Assert.InRange(d[108], -56, -54);               // mijlocul: media celor doua (-55)
         Assert.True(d[91] < -90 && d[126] < -90);      // fara cocoase laterale
         Assert.Equal(-55, d[300]);                      // semnalul fara pereche ramane

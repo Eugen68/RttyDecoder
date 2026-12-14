@@ -559,35 +559,43 @@ public sealed class SkimmerBandControl : FrameworkElement
     }
 
     /// <summary>
-    /// Perechile RTTY (doua tonuri la 170 Hz) ca o singura cocoasa: la mijlocul perechii media celor doua tonuri (dB),
-    /// iar tonurile insele coboara la zgomot. Un semnal fara pereche (CW, purtatoare) ramane cum e.
+    /// Perechile RTTY (doua tonuri la 170 Hz) ca o singura cocoasa: toata zona perechii (tonurile si umplutura dintre ele)
+    /// coboara la zgomot, iar la mijloc se deseneaza o cocoasa cu forma tonului mai tare si inaltimea = media celor doua
+    /// tonuri (dB). Un semnal fara pereche (CW, purtatoare) ramane cum e.
     /// </summary>
     internal static float[] MergePairs(float[] s, double binHz)
     {
         int n = s.Length;
         if (n < 8 || binHz <= 0) return s;
-        var sorted = (float[])s.Clone();
-        Array.Sort(sorted);
-        float floor = sorted[n / 4], strong = floor + 6;
+        float floor = NoiseFloor(s), strong = floor + 6;
         int k = Math.Max(1, (int)Math.Round(RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 / binHz));
-        int k2 = Math.Max(2, (int)Math.Round(RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / binHz));
         // cel mai tare bin la distanta d (+-1 bin: shift-ul nu e exact 170 Hz)
-        float Near(int i, int d)
+        int Peak(int i)
         {
-            float v = float.MinValue;
-            for (int j = i + d - 1; j <= i + d + 1; j++) if (j >= 0 && j < n && s[j] > v) v = s[j];
-            return v == float.MinValue ? floor : v;
+            int best = Math.Clamp(i, 0, n - 1);
+            for (int j = i - 1; j <= i + 1; j++) if (j >= 0 && j < n && s[j] > s[best]) best = j;
+            return best;
         }
-        var d = new float[n];
+        float Pair(int i) => i - k - 1 < 0 || i + k + 1 >= n ? float.MinValue : Math.Min(s[Peak(i - k)], s[Peak(i + k)]);
+        var d = (float[])s.Clone();
+        int pad = k + k / 2 + 1;
         for (int i = 0; i < n; i++)
         {
-            // i e un ton al unei perechi: se ascunde (perechea apare la mijloc)
-            float partner = Math.Max(Near(i, -k2), Near(i, k2));
-            float v = partner > strong && s[i] > strong ? Math.Min(s[i], floor) : s[i];
-            // i e mijlocul unei perechi
-            float a = Near(i, -k), b = Near(i, k);
-            if (Math.Min(a, b) > strong) v = Math.Max(v, (a + b) / 2);
-            d[i] = v;
+            if (Pair(i) <= strong) continue;
+            // un sir de mijlocuri posibile: cel cu tonurile cele mai tari
+            int m = i, end = i;
+            while (end + 1 < n && Pair(end + 1) > strong) end++;
+            for (int j = i; j <= end; j++) if (Pair(j) > Pair(m)) m = j;
+            int lo = Peak(m - k), hi = Peak(m + k), tone = s[lo] >= s[hi] ? lo : hi;
+            float height = (s[lo] + s[hi]) / 2;
+            for (int j = Math.Max(0, m - pad); j <= Math.Min(n - 1, m + pad); j++) d[j] = Math.Min(s[j], floor + 2);
+            for (int dj = -k; dj <= k; dj++)
+            {
+                int j = m + dj, t = tone + dj;
+                if (j < 0 || j >= n || t < 0 || t >= n) continue;
+                d[j] = Math.Max(d[j], height + (s[t] - s[tone]));
+            }
+            i = Math.Max(end, m + pad);
         }
         return d;
     }
