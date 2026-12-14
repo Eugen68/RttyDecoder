@@ -409,6 +409,9 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     /// <summary>Frecventa VFO-A a statiei (linia galbena punctata din banda); null fara statie.</summary>
     public double? VfoAHz => _host.RigState is { Connected: true, FrequencyHz: > 0 } rig ? rig.FrequencyHz : null;
 
+    /// <summary>Frecventa de emisie la split (VFO-B, linia rosie punctata din banda); null fara split sau fara statie.</summary>
+    public double? VfoBHz => _host.RigState is { Connected: true, Split: true, VfoBHz: > 0 } rig ? rig.TxFrequencyHz : null;
+
     /// <summary>Segmentele RTTY din banda vazuta acum (pentru banda din fereastra).</summary>
     public IReadOnlyList<RttySegment> VisibleSegments =>
         RttyBandPlan.Within(CenterHz - SampleRate / 2.0, CenterHz + SampleRate / 2.0).ToList();

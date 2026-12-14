@@ -238,6 +238,16 @@ public sealed class SkimmerBandControl : FrameworkElement
         InvalidateVisual();
     }
 
+    private double? _vfoBHz;
+
+    /// <summary>Frecventa de emisie la split (VFO-B, linia rosie punctata); null = fara split.</summary>
+    public void SetVfoB(double? hz)
+    {
+        if (_vfoBHz == hz) return;
+        _vfoBHz = hz;
+        InvalidateVisual();
+    }
+
     /// <summary>Inaltimea spectrului (linia) cand waterfall-ul e aratat deasupra lui.</summary>
     public const double SpectrumHeight = 80;
 
@@ -443,6 +453,19 @@ public sealed class SkimmerBandControl : FrameworkElement
         {
             double xv = HzToX(vfo);
             if (xv >= 0 && xv <= w) dc.DrawLine(VfoAPen, new Point(xv, top), new Point(xv, sr.Bottom));
+        }
+
+        // split: emisia pe VFO-B, linie rosie punctata cu "TX" sus pe spectru
+        if (_vfoBHz is { } txHz)
+        {
+            double xt = HzToX(txHz);
+            if (xt >= 0 && xt <= w)
+            {
+                dc.DrawLine(VfoBPen, new Point(xt, top), new Point(xt, sr.Bottom));
+                var t = new FormattedText("TX", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 10, VfoBBrush, dpi);
+                double lx = xt + 3 + t.Width > w ? xt - 3 - t.Width : xt + 3;
+                dc.DrawText(t, new Point(lx, sr.Bottom - TickHeight - t.Height - 2));
+            }
         }
 
         // sagetile 5NN, sus pe spectru, cu varful in jos: rosu = ultima statie care a dat un raport, portocaliu = penultima
@@ -840,6 +863,8 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush OutsideShade = Frozen(0x00, 0x00, 0x00, 0x90);
     private static readonly Brush SegmentBrush = Frozen(0x69, 0xF0, 0xAE);
     private static readonly Pen VfoAPen = FrozenDashPen(Frozen(0xFF, 0xE0, 0x40), 1.2);
+    private static readonly Brush VfoBBrush = Frozen(0xFF, 0x50, 0x50);
+    private static readonly Pen VfoBPen = FrozenDashPen(VfoBBrush, 1.4);
     private static readonly Brush SpectrumBack = Frozen(0x0B, 0x10, 0x16);
     private static readonly Color SpectrumFillTop = Color.FromArgb(0x90, 0x4F, 0xC3, 0xF7), SpectrumFillBottom = Color.FromArgb(0x10, 0x4F, 0xC3, 0xF7);
     private static readonly Pen SpectrumPen = FrozenPen(Frozen(0x9F, 0xDC, 0xFF), 1.2);

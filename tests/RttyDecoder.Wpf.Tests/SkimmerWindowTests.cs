@@ -228,6 +228,23 @@ public class SkimmerWindowTests
         Directory.Delete(dir, true);
     }
 
+    [Fact]
+    public void LiniaRosieDoarLaSplit()
+    {
+        var host = new FakeHost();
+        var vm = new SkimmerViewModel(host, new SkimmerSettings());
+        Assert.Null(vm.VfoAHz);
+        Assert.Null(vm.VfoBHz);
+        host.RigState = new RigState(true, 14_083_000, RigMode.RttyL, false, "test", VfoBHz: 14_085_000);
+        Assert.Equal(14_083_000, vm.VfoAHz);
+        Assert.Null(vm.VfoBHz);   // VFO-B cunoscut, dar fara split: nu se emite acolo
+        host.RigState = host.RigState with { Split = true };
+        Assert.Equal(14_085_000, vm.VfoBHz);
+        Assert.Equal(14_085_000, host.RigState.TxFrequencyHz);
+        host.RigState = host.RigState with { Connected = false };
+        Assert.Null(vm.VfoBHz);
+    }
+
     internal sealed class FakeHost : ISkimmerHost
     {
         public RigState RigState { get; set; } = RigState.Disconnected("test");

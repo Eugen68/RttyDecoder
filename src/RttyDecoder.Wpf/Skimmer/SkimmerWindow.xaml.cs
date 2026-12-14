@@ -64,6 +64,7 @@ public partial class SkimmerWindow : Window
         Band.AddSpectrum(row, center, rate);
         Band.SetSegments(_vm.BandPlanOnly ? _vm.VisibleSegments : null);
         Band.SetVfoA(_vm.VfoAHz);
+        Band.SetVfoB(_vm.VfoBHz);
     }
 
     private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
