@@ -578,7 +578,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         }
         float Pair(int i) => i - k - 1 < 0 || i + k + 1 >= n ? float.MinValue : Math.Min(s[Peak(i - k)], s[Peak(i + k)]);
         var d = (float[])s.Clone();
-        int pad = k + k / 2 + 1;
+        int pad = 2 * k + 2;   // tonurile cu tot cu flancuri (~200 Hz de la mijloc)
         for (int i = 0; i < n; i++)
         {
             if (Pair(i) <= strong) continue;
@@ -591,7 +591,7 @@ public sealed class SkimmerBandControl : FrameworkElement
             for (int j = Math.Max(0, m - pad); j <= Math.Min(n - 1, m + pad); j++) d[j] = Math.Min(s[j], floor + 2);
             // forma: flancul exterior al tonului (cel interior e plin de RTTY), oglindit
             int outward = tone == lo ? -1 : 1;
-            for (int dj = -k; dj <= k; dj++)
+            for (int dj = -pad; dj <= pad; dj++)
             {
                 int j = m + dj, t = tone + outward * Math.Abs(dj);
                 if (j < 0 || j >= n || t < 0 || t >= n) continue;
