@@ -36,6 +36,29 @@ public class SkimmerWindowTests
         Assert.Equal("K1ABC", CallOf("YO9VA DE K1ABC K1ABC"));
     }
 
+    [Theory]
+    [InlineData("", "CQ TEST IK7YTT", false)]
+    [InlineData("CQ TEST IK7YTT", "CQ TEST IK7YTT IK7YTT", false)]
+    [InlineData("CQ TEST IK7YTT", "CQ TEST IK7YTT YO9VA 5NN 012", true)]
+    [InlineData("CQ TEST IK7YTT", "CQ TEST IK7YTT DL1ABC 579 15", true)]
+    [InlineData("DL1ABC 599 012 TU", "DL1ABC 599 012 TU CQ TEST", false)]   // raportul vechi nu conteaza
+    [InlineData("TU IK7YTT 5", "TU IK7YTT 5NN 014", true)]                  // raport rupt intre doua bucati
+    [InlineData("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx CQ TEST DE IK7YTT", "xxxxxxxxx CQ TEST DE IK7YTT OK1AB 5NN", true)] // buffer scurtat
+    public void RaportNouInTextulStatiei(string before, string now, bool expected) =>
+        Assert.Equal(expected, SkimmerRow.HasNewReport(before, now));
+
+    [Fact]
+    public void TextulEvidentiazaRaportulIndicativulSiIndicativulPropriu()
+    {
+        var parts = SkimmerTextBlock.Split("CQ TEST IK7YTT  YO9VA 5NN 012 579", "IK7YTT", "YO9VA").ToList();
+        Assert.Equal("CQ TEST IK7YTT  YO9VA 5NN 012 579", string.Concat(parts.Select(p => p.Text)));   // textul ramane intreg
+        Assert.Contains(parts, p => p is ("IK7YTT", SkimmerTextBlock.Kind.Call));
+        Assert.Contains(parts, p => p is ("YO9VA", SkimmerTextBlock.Kind.MyCall));
+        Assert.Contains(parts, p => p is ("5NN", SkimmerTextBlock.Kind.Report));
+        Assert.Contains(parts, p => p is ("579", SkimmerTextBlock.Kind.Report));
+        Assert.DoesNotContain(parts, p => p.Text.Contains("012") && p.Kind != SkimmerTextBlock.Kind.Plain);
+    }
+
     [Fact]
     public void CqDoarCaCuvant()
     {
@@ -234,8 +257,25 @@ public class SkimmerWindowTests
             Assert.InRange(vm.Rows[0].MarkHz, center + 3000 - 15, center + 3000 + 15);
             Assert.InRange(vm.Rows[1].MarkHz, center + 12000 - 15, center + 12000 + 15);
             Assert.Same(vm.Rows[0], vm.Nearest(center + 3000 - 85 + 40, 150));
+            string? copied = null;
+            vm.CopyToClipboard = t => { copied = t; return true; };
             vm.Qsy(vm.Rows[0]);
             Assert.Equal(vm.Rows[0].MarkHz, host.QsyMark);
+            Assert.Null(copied);   // fara indicativ, clipboard-ul ramane cum era
+
+            // sagetile 5NN: rosu pe cel mai nou raport, portocaliu pe cel dinainte, dispar dupa 25 s
+            var now = DateTime.UtcNow;
+            vm.Rows[0].LastReportUtc = now.AddSeconds(-5);
+            vm.Rows[1].LastReportUtc = now.AddSeconds(-1);
+            Assert.True(vm.UpdateReportMarks(now));
+            Assert.Equal(1, vm.Rows[1].ReportMark);
+            Assert.Equal(2, vm.Rows[0].ReportMark);
+            Assert.Equal(new[] { vm.Rows[1], vm.Rows[0] }, vm.ReportRows);
+            Assert.True(vm.UpdateReportMarks(now.AddSeconds(22)));   // al doilea a expirat (27 s)
+            Assert.Equal(1, vm.Rows[1].ReportMark);
+            Assert.Equal(0, vm.Rows[0].ReportMark);
+            Assert.True(vm.UpdateReportMarks(now.AddSeconds(30)));
+            Assert.All(vm.Rows, r => Assert.Equal(0, r.ReportMark));
         }
         finally
         {

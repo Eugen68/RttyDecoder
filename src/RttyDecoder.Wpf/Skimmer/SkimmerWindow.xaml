@@ -101,16 +101,13 @@
             <sk:SkimmerBandControl x:Name="Band" Grid.Row="0"
                                    ToolTip="Click: statia in lista. Dublu click: QSY pe ea. Rotita: mareste / micsoreaza. Marita: cursorul la margine o deruleaza." />
             <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{DynamicResource Rtty.Border}" />
-            <DataGrid x:Name="Grid" Grid.Row="2" Style="{StaticResource Rtty.Grid}" ItemsSource="{Binding Rows}"
+            <DataGrid x:Name="Grid" Grid.Row="2" Style="{StaticResource Rtty.Grid}" ItemsSource="{Binding Rows}" FontSize="12" RowHeight="18"
                       MouseDoubleClick="OnRowDoubleClick" PreviewMouseRightButtonDown="OnRowRightButtonDown"
                       MouseMove="OnGridMouseMove" MouseLeave="OnGridMouseLeave" PreviewMouseLeftButtonUp="OnRowClick">
                 <DataGrid.ContextMenu>
                     <ContextMenu Opened="OnMenuOpened">
-                        <MenuItem x:Name="QsyItem" Header="_QSY pe frecventa lui" Click="OnQsy" />
+                        <MenuItem x:Name="QsyItem" Header="_QSY pe frecventa lui (copiaza indicativul)" Click="OnQsy" />
                         <MenuItem x:Name="QrzItem" Header="_Look-up QRZ.com" Click="OnQrz" />
-                        <Separator />
-                        <MenuItem x:Name="CopyItem" Header="_Copiaza indicativul" Click="OnCopy" />
-                        <MenuItem x:Name="CopyTextItem" Header="Copiaza _textul" Click="OnCopyText" />
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.RowStyle>
@@ -118,6 +115,10 @@
                         <Setter Property="ToolTip" Value="{Binding ToolTip}" />
                         <Setter Property="Cursor" Value="Hand" />
                         <Style.Triggers>
+                            <!-- randul de sub mouse (culorile de acord si concurs, de mai jos, au prioritate) -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#26323D" />
+                            </Trigger>
                             <DataTrigger Binding="{Binding ContestState}" Value="NewMultiplier">
                                 <Setter Property="Background" Value="{StaticResource Call.NewMult.Back}" />
                             </DataTrigger>
@@ -131,6 +132,24 @@
                     </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
+                    <!-- sageata 5NN: rosu = ultima statie care a dat un raport, portocaliu = penultima (ca pe banda) -->
+                    <DataGridTemplateColumn Header="" Width="16" CanUserResize="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock x:Name="Arrow" Text="▶" FontSize="11" HorizontalAlignment="Center" Visibility="Collapsed" />
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding ReportMark}" Value="1">
+                                        <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Arrow" Property="Foreground" Value="#FF3B3B" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ReportMark}" Value="2">
+                                        <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Arrow" Property="Foreground" Value="#FF9F1A" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="kHz" Binding="{Binding FrequencyText}" Width="Auto" SortMemberPath="MarkHz" />
                     <DataGridTextColumn Header="Indicativ" Binding="{Binding Call}" Width="Auto" MinWidth="86">
                         <DataGridTextColumn.ElementStyle>
@@ -152,11 +171,27 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridCheckBoxColumn Header="CQ" Binding="{Binding IsCq, Mode=OneWay}" Width="Auto" />
+                    <DataGridTextColumn Header="Pfx" Binding="{Binding Prefix}" Width="Auto" MinWidth="34" />
+                    <!-- CQ: insigna cyan, se vede dintr-o privire cine cheama -->
+                    <DataGridTemplateColumn Header="CQ" Width="Auto" SortMemberPath="IsCq">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border Background="#00B8D4" CornerRadius="2" Padding="3,0" Margin="1,1" HorizontalAlignment="Center"
+                                        Visibility="{Binding IsCq, Converter={StaticResource Visible}}">
+                                    <TextBlock Text="CQ" Foreground="Black" FontWeight="Bold" FontSize="11" />
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="dB" Binding="{Binding SnrDb, StringFormat=0}" Width="Auto" />
-                    <DataGridTextColumn Header="UTC" Binding="{Binding LastSeenUtc, StringFormat=HH:mm:ss}" Width="Auto" />
-                    <DataGridTextColumn Header="Tara" Binding="{Binding Country}" Width="Auto" MaxWidth="160" />
-                    <DataGridTextColumn Header="Text" Binding="{Binding Text}" Width="*" FontFamily="Consolas" />
+                    <DataGridTemplateColumn Header="Text" Width="*" SortMemberPath="Text">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <sk:SkimmerTextBlock Source="{Binding Text}" Call="{Binding Call}"
+                                                     MyCall="{Binding DataContext.MyCall, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
         </Grid>

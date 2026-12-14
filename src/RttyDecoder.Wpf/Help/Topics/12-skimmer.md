@@ -4,11 +4,14 @@
 
 ## Ce face
 
-Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare semnal RTTY (doua tonuri la 170 Hz) si il decodeaza separat cu DeepRTTY. Lista arata pentru fiecare statie frecventa Mark-ului, indicativul, daca cheama CQ, cat e peste zgomot, ora UTC, tara si ultimul text.
+Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare semnal RTTY (doua tonuri la 170 Hz) si il decodeaza separat cu DeepRTTY. Lista arata pentru fiecare statie frecventa Mark-ului, indicativul, prefixul tarii (DL, I, G...), insigna **CQ** (cyan) daca cheama CQ, cat e peste zgomot si ultimul text.
 
 - **Indicativul** se ia din textul statiei: cel dupa DE, dupa CQ / TEST sau repetat ("W1AW W1AW"). Un indicativ urmat de raport (599) e al corespondentului si nu se ia. Indicativul propriu nu apare niciodata.
 - **Culori**: verde = indicativ cunoscut (MASTER.SCP / LoTW), galben = doar forma de indicativ. Cu fereastra Contest deschisa: roz = multiplicator nou, gri taiat = dublu.
-- **Randul verde / galben**: decodorul principal e acum pe statia aceea (sub 15 Hz) sau aproape (sub 50 Hz).
+- **Randul verde / galben**: decodorul principal e acum pe statia aceea (sub 15 Hz) sau aproape (sub 50 Hz). Randul de sub mouse e evidentiat discret.
+- **In text**: rapoartele (599, 5NN, 579...) sunt galbene ingrosate, indicativul statiei verde, iar **indicativul propriu alb pe rosu** - te cheama cineva.
+- **Sagetile 5NN**: sageata **rosie** in stanga randului = ultima statie din care s-a decodat un raport (5NN / 5x9), **portocalie** = penultima. Pe banda apar triunghiuri de aceeasi culoare, cu indicativul langa ele (1 = rosu, 2 = portocaliu). O statie care tocmai a dat 5NN e in QSO si in cateva secunde cheama din nou. Sageata dispare dupa 25 s fara un raport nou.
+- **Tooltip** (mouse peste rand): indicativul, tara, continentul, zonele CQ / ITU, frecventa, nivelul, ora UTC si textul complet.
 - Un decodor nou primeste si ultimele 4 secunde de semnal, deci prinde de obicei si inceputul (CQ-ul cu indicativul).
 - **Doar segmentele RTTY** (bifat implicit): statiile se cauta doar unde se lucreaza RTTY - 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul; cu extinderile din concursuri, fara balize). Pe banda, segmentele au o bara verde pe scara, restul e umbrit.
 - **Doar RTTY**: o pereche de tonuri gasita in spectru apare in lista abia dupa ce canalul ei arata RTTY - un singur ton odata, schimbari dese in ritmul bitilor (45,45 Bd), fara pauze. FT8/FT4, CW, purtatoarele sau doua semnale care se intampla sa fie la 170 Hz unul de altul nu apar; frecventa lor e ignorata 90 s. In bara de jos, "in verificare" sunt perechile care inca se verifica (cateva secunde). O statie RTTY care tine doar purtatoarea pe Mark (fara text) apare cand incepe sa transmita.
@@ -17,7 +20,7 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 
 - **Rotita** mouse-ului mareste / micsoreaza banda in jurul cursorului.
 - Cu banda marita, **cursorul la marginea din stanga sau din dreapta** devine un triunghi verde cu varful spre exterior si banda se deruleaza in acea parte (mai repede cu cat e mai aproape de margine).
-- **Mouse-ul peste o statie din lista**: triunghiul verde de sub banda arata unde e; daca e in afara vederii, triunghiul sta la margine, cu varful spre ea. **Click** pe ea in lista deruleaza banda pana la ea.
+- **Mouse-ul peste o statie din lista**: randul se evidentiaza si triunghiul verde de sub banda arata unde e; daca e in afara vederii, triunghiul sta la margine, cu varful spre ea. **Click** pe ea in lista deruleaza banda pana la ea.
 
 ## QSY
 
@@ -27,7 +30,9 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 - **USB / DATA-U / LSB / DATA-L** (AFSK): perechea lui ajunge pe perechea decodorului.
 - QSY-ul trece prin aceeasi confirmare ca la A-TUNE: daca statia nu raporteaza frecventa noua, apare un avertisment.
 
-Click dreapta: QSY, Look-up QRZ.com, copiaza indicativul sau textul.
+La QSY, **indicativul statiei se copiaza in clipboard**, gata de lipit in log (o statie fara indicativ nu schimba clipboard-ul).
+
+Click dreapta: QSY sau Look-up QRZ.com.
 
 ## Receptorul (SDRplay RSP1A pe iesirea RF a FTDX10)
 

@@ -101,24 +101,11 @@ public partial class SkimmerWindow : Window
         var row = Selected;
         QsyItem.IsEnabled = row != null;
         QrzItem.IsEnabled = row?.Callsign != null;
-        CopyItem.IsEnabled = row?.Call.Length > 0;
-        CopyTextItem.IsEnabled = row?.Text.Length > 0;
     }
 
     private void OnQsy(object sender, RoutedEventArgs e) => _vm.Qsy(Selected);
 
     private void OnQrz(object sender, RoutedEventArgs e) => _vm.OpenQrz(Selected);
-
-    private void OnCopy(object sender, RoutedEventArgs e) => Copy(Selected?.Call);
-
-    private void OnCopyText(object sender, RoutedEventArgs e) => Copy(Selected?.Station.Text);
-
-    private void Copy(string? text)
-    {
-        if (string.IsNullOrEmpty(text)) return;
-        try { Clipboard.SetText(text); _vm.Message = "Copiat in clipboard."; }
-        catch { /* clipboard ocupat */ }
-    }
 
     private void OnSourceRsp(object sender, RoutedEventArgs e)
     {

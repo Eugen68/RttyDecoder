@@ -361,6 +361,25 @@ public sealed class SkimmerBandControl : FrameworkElement
         // sub scara, deasupra listei: triunghiul verde pe statia de sub mouse din lista
         double laneTop = h - PointerLane;
         dc.DrawRectangle(LaneBrush, null, new Rect(0, laneTop, w, PointerLane));
+        // sagetile 5NN: rosu = ultima statie care a dat un raport, portocaliu = penultima (cu indicativul langa)
+        foreach (var r in _rows.Where(r => r.ReportMark > 0).OrderByDescending(r => r.ReportMark))
+        {
+            var brush = r.ReportMark == 1 ? ReportRed : ReportOrange;
+            double x = HzToX(r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2);
+            if (x < 0 || x > w)
+            {
+                int side = x < 0 ? -1 : 1;
+                double xe = side < 0 ? 2 : w - 2;
+                dc.DrawGeometry(brush, null, Triangle(new Point(xe, laneTop + PointerLane / 2), side, 7));
+                continue;
+            }
+            dc.DrawGeometry(brush, null, UpTriangle(x, laneTop, 7));
+            dc.DrawLine(r.ReportMark == 1 ? ReportRedPen : ReportOrangePen, new Point(x, wf.Top), new Point(x, wf.Bottom));
+            string label = (r.ReportMark == 1 ? "1 " : "2 ") + (r.Call.Length > 0 ? r.Call : r.FrequencyText);
+            var t = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 10, brush, dpi);
+            double tx = x + 9 + t.Width <= w ? x + 9 : x - 9 - t.Width;
+            dc.DrawText(t, new Point(Math.Max(0, tx), laneTop + (PointerLane - t.Height) / 2));
+        }
         if (_pointerMarkHz is { } pm)
         {
             double x = HzToX(pm - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2);
@@ -373,15 +392,7 @@ public sealed class SkimmerBandControl : FrameworkElement
             }
             else
             {
-                var tri = new StreamGeometry();
-                using (var g = tri.Open())
-                {
-                    g.BeginFigure(new Point(x, laneTop + 2), true, true);
-                    g.LineTo(new Point(x + 8, laneTop + PointerLane - 2), true, false);
-                    g.LineTo(new Point(x - 8, laneTop + PointerLane - 2), true, false);
-                }
-                tri.Freeze();
-                dc.DrawGeometry(KnownBrush, null, tri);
+                dc.DrawGeometry(KnownBrush, null, UpTriangle(x, laneTop, 8));
                 dc.DrawLine(PointerPen, new Point(x, wf.Top), new Point(x, wf.Bottom));
             }
         }
@@ -389,6 +400,20 @@ public sealed class SkimmerBandControl : FrameworkElement
         // cursorul la marginea benzii marite: triunghi cu varful spre exterior (sensul derularii)
         if (_edgeDir != 0)
             dc.DrawGeometry(KnownBrush, EdgePen, Triangle(_mouse, _edgeDir, 11));
+    }
+
+    /// <summary>Triunghi cu varful in sus, in banda de sub scara, centrat pe <paramref name="x"/>.</summary>
+    private static StreamGeometry UpTriangle(double x, double laneTop, double half)
+    {
+        var tri = new StreamGeometry();
+        using (var g = tri.Open())
+        {
+            g.BeginFigure(new Point(x, laneTop + 2), true, true);
+            g.LineTo(new Point(x + half, laneTop + PointerLane - 2), true, false);
+            g.LineTo(new Point(x - half, laneTop + PointerLane - 2), true, false);
+        }
+        tri.Freeze();
+        return tri;
     }
 
     /// <summary>Triunghi cu varful in <paramref name="tip"/> spre stanga (-1) sau dreapta (+1).</summary>
@@ -465,6 +490,10 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush ExactBack = Frozen(0x12, 0x38, 0x26);
     private static readonly Brush NearBack = Frozen(0x33, 0x2B, 0x00);
     private static readonly Pen EdgePen = FrozenPen(Frozen(0x12, 0x38, 0x26), 1.5);
+    private static readonly Brush ReportRed = Frozen(0xFF, 0x3B, 0x3B);
+    private static readonly Brush ReportOrange = Frozen(0xFF, 0x9F, 0x1A);
+    private static readonly Pen ReportRedPen = FrozenPen(Frozen(0xFF, 0x3B, 0x3B, 0x70), 1);
+    private static readonly Pen ReportOrangePen = FrozenPen(Frozen(0xFF, 0x9F, 0x1A, 0x70), 1);
     private static readonly Brush LaneBrush = Frozen(0x1B, 0x1B, 0x1B);
     private static readonly Pen PointerPen = FrozenPen(Frozen(0x69, 0xF0, 0xAE, 0x90), 1);
     private static readonly Brush OutsideShade = Frozen(0x00, 0x00, 0x00, 0x90);

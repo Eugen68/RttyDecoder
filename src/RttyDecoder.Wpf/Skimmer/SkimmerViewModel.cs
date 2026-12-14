@@ -598,8 +598,35 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             if (callChanged || contest) row.ContestState = row.Call.Length > 0 ? _host.ContestStateOf(row.Call) : ContestCallState.None;
             changed |= callChanged || row.MarkHz != before;
         }
+        changed |= UpdateReportMarks(DateTime.UtcNow);
         if (changed) RowsChanged?.Invoke();
     }
+
+    /// <summary>Cat timp ramane sageata 5NN pe o statie dupa ultimul ei raport.</summary>
+    public static readonly TimeSpan ReportMarkTime = TimeSpan.FromSeconds(25);
+
+    /// <summary>
+    /// Sagetile 5NN: rosu pe statia cu cel mai nou raport (5NN / 5x9) din ultimele <see cref="ReportMarkTime"/>,
+    /// portocaliu pe penultima. True daca s-a schimbat ceva.
+    /// </summary>
+    internal bool UpdateReportMarks(DateTime nowUtc)
+    {
+        var recent = Rows.Where(r => r.LastReportUtc != default && nowUtc - r.LastReportUtc <= ReportMarkTime)
+            .OrderByDescending(r => r.LastReportUtc).Take(2).ToList();
+        bool changed = false;
+        foreach (var r in Rows)
+        {
+            int mark = recent.IndexOf(r) + 1;
+            if (r.ReportMark != mark) { r.ReportMark = mark; changed = true; }
+        }
+        return changed;
+    }
+
+    /// <summary>Indicativul propriu (evidentiat in textul statiilor).</summary>
+    public string MyCall => _host.MyCall;
+
+    /// <summary>Statiile cu sageata 5NN (1 = rosu, 2 = portocaliu), pentru banda.</summary>
+    public IReadOnlyList<SkimmerRow> ReportRows => Rows.Where(r => r.ReportMark > 0).OrderBy(r => r.ReportMark).ToList();
 
     private void Insert(SkimmerRow row)
     {
@@ -615,8 +642,18 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     public void Qsy(SkimmerRow? row)
     {
         if (row == null) return;
-        if (_host.QsyTo(row.MarkHz, row.Call.Length > 0 ? row.Call : null)) Message = $"QSY pe {(row.Call.Length > 0 ? row.Call : row.FrequencyText + " kHz")}.";
+        if (!_host.QsyTo(row.MarkHz, row.Call.Length > 0 ? row.Call : null)) return;
+        // indicativul in clipboard, gata de lipit in log (fara indicativ, clipboard-ul ramane cum era)
+        bool copied = row.Call.Length > 0 && CopyToClipboard(row.Call);
+        Message = $"QSY pe {(row.Call.Length > 0 ? row.Call : row.FrequencyText + " kHz")}{(copied ? " (indicativul copiat in clipboard)" : "")}.";
     }
+
+    /// <summary>Copierea in clipboard (testele o inlocuiesc); false daca clipboard-ul e ocupat.</summary>
+    internal Func<string, bool> CopyToClipboard { get; set; } = text =>
+    {
+        try { System.Windows.Clipboard.SetText(text); return true; }
+        catch (Exception) { return false; }
+    };
 
     /// <summary>Click pe banda: statia cea mai apropiata de <paramref name="rfHz"/> (cel mult <paramref name="maxHz"/>).</summary>
     public SkimmerRow? Nearest(double rfHz, double maxHz)
