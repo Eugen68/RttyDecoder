@@ -75,6 +75,7 @@ public sealed class RttySkimmer : IDisposable
 
     private readonly ComplexFft _fft;
     private readonly float[] _win, _re, _im, _avg, _floor, _sort, _ring;
+    private float[] _floorHop;
     private readonly int _hop;
     private int _ringPos, _since;
     private long _tick;
@@ -105,6 +106,7 @@ public sealed class RttySkimmer : IDisposable
         for (int i = 0; i < n; i++) _win[i] = (float)(_win[i] / sum);   // un ton de amplitudine A da A
         _re = new float[n]; _im = new float[n]; _avg = new float[n]; _floor = new float[n];
         _sort = new float[256];
+        _floorHop = new float[(n + 31) / 32];
         _ring = new float[2 * n];
         _history = new float[2 * (int)(sampleRate * HistorySeconds)];
     }
@@ -120,7 +122,7 @@ public sealed class RttySkimmer : IDisposable
     public bool Mirror { get; set; }
 
     /// <summary>Pragul de detectie: fiecare ton al perechii peste zgomotul local, in dB (puterea medie).</summary>
-    public double DetectDb { get; set; } = 8;
+    public double DetectDb { get; set; } = 6;
 
     /// <summary>Distanta minima intre doua statii (centrele perechilor): mai aproape tonurile s-ar suprapune.</summary>
     public const double MinSpacingHz = 150;
@@ -134,8 +136,11 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>O statie nevazuta si fara text atata timp se scoate.</summary>
     public double DropAfterSeconds { get; set; } = 30;
 
-    /// <summary>Pasul DeepRTTY (esantioane la 3200 Hz); implicit Rapid (2 s).</summary>
-    public int DeepHop { get; set; } = DeepRttyConst.HopFor(DeepRttyLatency.Rapid);
+    /// <summary>
+    /// Pasul DeepRTTY (esantioane la 3200 Hz); implicit 4 s. Fata de 2 s, jumatate din inferente (procesorul
+    /// tine de doua ori mai multe statii) cu aceeasi decodare; textul apare cu ~2 s mai tarziu.
+    /// </summary>
+    public int DeepHop { get; set; } = DeepRttyConst.HopFor(DeepRttyLatency.Normal);
 
     /// <summary>Tabelul FIGS US-TTY in loc de ITA2.</summary>
     public bool UsTty { get; set; }
@@ -176,7 +181,7 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>Cat se ignora o frecventa pe care s-a gasit altceva decat RTTY (FT8, CW...).</summary>
     public double RejectSeconds { get; set; } = 90;
 
-    private readonly List<(double OffsetHz, long UntilTick)> _rejected = new();
+    private readonly List<(double OffsetHz, long UntilTick, double Level)> _rejected = new();
 
     /// <summary>Statii decodate acum cu DeepRTTY.</summary>
     public int DecoderCount => _decoding.Count(s => s.Deep != null);
@@ -458,15 +463,26 @@ public sealed class RttySkimmer : IDisposable
     private void Detect(long tick)
     {
         int n = FftSize;
-        // zgomotul: mediana puterii medii pe blocuri de 256 de linii (fondul se schimba de-a lungul benzii)
-        const int B = 256;
-        for (int s = 0; s < n; s += B)
+        // zgomotul: percentila 20 a puterii medii pe o fereastra de 256 de linii care aluneca in pasi de 32, cu
+        // interpolare intre pasi (in benzile pline mediana ar cadea pe semnale). Blocuri fixe faceau trepte: cele doua
+        // tonuri ale unei statii de o parte si de alta a granitei iesau cu SNR-uri diferite cu cativa dB.
+        const int B = 256, H = 32;
+        int steps = (n + H - 1) / H;
+        if (_floorHop.Length < steps) _floorHop = new float[steps];
+        for (int j = 0; j < steps; j++)
         {
-            int len = Math.Min(B, n - s);
-            Array.Copy(_avg, s, _sort, 0, len);
+            int len = Math.Min(B, n);
+            int from = Math.Clamp(j * H + H / 2 - len / 2, 0, n - len);
+            for (int t = 0; t < len; t++) _sort[t] = _avg[(from + t + n / 2) % n];
             Array.Sort(_sort, 0, len);
-            float med = _sort[len / 5];   // percentila 20: in benzile pline mediana ar cadea pe semnale
-            for (int k = s; k < s + len; k++) _floor[k] = med;
+            _floorHop[j] = _sort[len / 5];
+        }
+        for (int i = 0; i < n; i++)
+        {
+            double x = (i - H / 2.0) / H;
+            int j0 = Math.Clamp((int)Math.Floor(x), 0, steps - 1), j1 = Math.Min(j0 + 1, steps - 1);
+            double f = Math.Clamp(x - j0, 0, 1);
+            _floor[(i + n / 2) % n] = (float)(_floorHop[j0] + (_floorHop[j1] - _floorHop[j0]) * f);
         }
         float thr = (float)Math.Pow(10, DetectDb / 10);
         int edge = (int)(n * 0.05);
@@ -513,7 +529,8 @@ public sealed class RttySkimmer : IDisposable
         HashSet<int> confirmed;
         lock (_lock)
         {
-            pairs.RemoveAll(p => _rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 60));
+            // ...si nici benzile laterale ale lor (manipularea unui CW tare face perechi la sute de Hz in jur)
+            pairs.RemoveAll(p => _rejected.Any(x => Math.Abs(x.OffsetHz - p.Center) <= 60 || InSkirt((x.OffsetHz, 0, x.Level), p)));
             confirmed = pairs.Select((p, i) => (p, i))
                 .Where(x => _stations.Any(st => st.Verified && Math.Abs(st.OffsetHz - x.p.Center) <= 40))
                 .Select(x => x.i).ToHashSet();
@@ -590,7 +607,7 @@ public sealed class RttySkimmer : IDisposable
                 {
                     _stations.RemoveAt(i);
                     removed.Add(s);
-                    _rejected.Add((s.OffsetHz, tick + (long)(RejectSeconds / TickSeconds)));
+                    _rejected.Add((s.OffsetHz, tick + (long)(RejectSeconds / TickSeconds), s.Level));
                 }
             }
 
@@ -600,6 +617,9 @@ public sealed class RttySkimmer : IDisposable
                 var s = _stations[i];
                 var other = _stations.FirstOrDefault(o => o != s && TonesClash(o.OffsetHz - s.OffsetHz));
                 if (other == null) continue;
+                // una confirmata, dar pe care alegerea perechilor n-o mai vede, nu blocheaza perechea aleasa acum:
+                // pleaca ea, mai jos, dupa 3 s (altfel o pereche falsa confirmata o data ar tine locul pentru totdeauna)
+                if (other.Verified != s.Verified && Math.Abs(s.SeenTick - other.SeenTick) > 10) continue;
                 var loser = other.Verified != s.Verified ? (s.Verified ? other : s)
                     : other.CharCount > s.CharCount || (other.CharCount == s.CharCount && other.Id < s.Id) ? s : other;
                 _stations.Remove(loser);
@@ -730,14 +750,29 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>Intarzierea peste care se renunta la decodoarele celor mai slabe statii (secunde).</summary>
     public double ShedSeconds { get; set; } = 1.5;
 
+    private long _lagWindowStart;
+    private double _lagWindowMin, _lagTrough;
+
     private void AdaptLoad()
     {
         long now = Environment.TickCount64;
-        double lag = PendingSeconds;
+        // DeepRTTY lucreaza pe toate statiile in acelasi bloc, o data pe pas: intarzierea sare atunci si scade la loc
+        // pana la pasul urmator. Conteaza minimul pe un pas intreg: daca nici atunci coada nu se goleste, procesorul
+        // chiar nu tine pasul (altfel un varf trecator ar taia decodoare pe un procesor care face fata in medie).
+        double current = PendingSeconds;
+        long period = (long)(DeepHop * 1000.0 / DeepRttyConst.SampleRate) + 500;
+        if (_lagWindowStart == 0 || now - _lagWindowStart > period)
+        {
+            _lagTrough = _lagWindowStart == 0 ? 0 : _lagWindowMin;
+            _lagWindowStart = now;
+            _lagWindowMin = current;
+        }
+        else _lagWindowMin = Math.Min(_lagWindowMin, current);
+        double lag = _lagTrough;
         if (lag > ShedSeconds)
         {
             _calmSince = 0;
-            if (now - _lastShed < 2000) return;
+            if (now - _lastShed < period) return;   // dupa o reducere, un pas intreg cu noul numar
             _lastShed = now;
             lock (_lock)
             {

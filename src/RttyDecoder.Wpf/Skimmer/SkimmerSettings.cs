@@ -96,7 +96,7 @@ public sealed class SkimmerSettings
     public double BandHeight { get; set; } = 250;
 
     /// <summary>Pragul de detectie peste zgomot (dB).</summary>
-    public double DetectDb { get; set; } = 8;
+    public double DetectDb { get; set; } = 6;
 
     /// <summary>Cate statii se decodeaza simultan (DeepRTTY pe fiecare).</summary>
     public int MaxDecoders { get; set; } = 48;
@@ -128,7 +128,7 @@ public sealed class SkimmerSettings
         if (!double.IsFinite(Ppm)) Ppm = 0;
         Ppm = Math.Clamp(Ppm, -100, 100);
         if (CenterHz < 100_000 || CenterHz > 2_000_000_000) CenterHz = 14_080_000;
-        if (!double.IsFinite(DetectDb)) DetectDb = 8;
+        if (!double.IsFinite(DetectDb)) DetectDb = 6;
         DetectDb = Math.Clamp(DetectDb, 4, 30);
         MaxDecoders = Math.Clamp(MaxDecoders, 1, 80);
         Serial ??= "";
