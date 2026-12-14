@@ -17,11 +17,17 @@ public sealed class SkimmerBandControl : FrameworkElement
 {
     private const double ScaleHeight = 18, PointerLane = 20;
 
-    /// <summary>Inaltimea etichetelor verticale de deasupra waterfall-ului (incape "CQ YO3TEST/P").</summary>
-    public const double LabelArea = 80;
+    /// <summary>Inaltimea etichetelor inclinate de deasupra waterfall-ului (incape "CQ OH2RTTY").</summary>
+    public const double LabelArea = 64;
 
-    /// <summary>Latimea unei etichete verticale (un rand de text intors) si spatiul minim dintre doua.</summary>
-    private const double LabelColumn = 13;
+    /// <summary>Unghiul etichetelor (grade, urca spre dreapta).</summary>
+    public const double LabelAngle = 45;
+
+    /// <summary>
+    /// Distanta minima pe orizontala dintre doua etichete: inclinate si paralele, intre ele raman ~13 px
+    /// (distanta * sin 45), cat un rand de text.
+    /// </summary>
+    private const double LabelColumn = 19;
     private const double DynamicDb = 36;
 
     private WriteableBitmap? _bitmap;
@@ -110,6 +116,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         double bestD = TipDistance;
         foreach (var r in _rows)
         {
+            if (r.Filtered) continue;
             double d = Math.Abs(HzToX(r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2) - p.X);
             if (d <= bestD) { bestD = d; best = r; }
         }
@@ -408,10 +415,11 @@ public sealed class SkimmerBandControl : FrameworkElement
             if (from < w) dc.DrawRectangle(OutsideShade, null, new Rect(from, top, w - from, sr.Bottom - top));
         }
 
-        // statiile: pe waterfall linie punctata si eticheta verticala deasupra (citita de jos in sus, ca la skimmer-ele
-        // CW: orizontal, intr-o banda plina, etichetele se calcau si treceau pe trei randuri); pe spectru o linie scurta
+        // statiile: pe waterfall linie punctata si eticheta inclinata la 45 de grade deasupra (orizontal, intr-o banda
+        // plina, etichetele se calcau si treceau pe trei randuri; verticale se citeau greu); pe spectru o linie scurta
         foreach (var r in _rows)
         {
+            if (r.Filtered) continue;
             double x = HzToX(r.MarkHz - half);
             if (x < -40 || x > w + 40) continue;
             var brush = LabelBrush(r);
@@ -422,28 +430,36 @@ public sealed class SkimmerBandControl : FrameworkElement
         {
             // cele care emit, apoi acordul, apoi cele mai puternice iau locurile; prea aproape de una desenata: doar in lista
             var taken = new List<double>();
-            foreach (var r in _rows.OrderBy(r => r.Idle).ThenByDescending(r => r.Tuning).ThenByDescending(r => r.SnrDb))
+            double sin = Math.Sin(LabelAngle * Math.PI / 180), cos = Math.Cos(LabelAngle * Math.PI / 180);
+            foreach (var r in _rows.Where(r => !r.Filtered).OrderBy(r => r.Idle).ThenByDescending(r => r.Tuning).ThenByDescending(r => r.SnrDb))
             {
                 double x = HzToX(r.MarkHz - half);
-                if (x < LabelColumn / 2 || x > w - LabelColumn / 2) continue;
+                if (x < 0 || x > w - 8) continue;
                 if (taken.Any(t => Math.Abs(t - x) < LabelColumn)) continue;
                 taken.Add(x);
                 var brush = LabelBrush(r);
                 string label = r.Call.Length > 0 ? (r.IsCq ? "CQ " : "") + r.Call : r.FrequencyText;
-                var text = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 11, brush, dpi)
+                var text = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 11, brush, dpi);
+                // cat incape: in inaltimea zonei si pana la marginea din dreapta
+                double room = Math.Min((LabelArea - 4) / sin - text.Height, (w - x) / cos - 4);
+                if (room < 12) continue;
+                if (text.Width > room)
                 {
-                    MaxTextWidth = LabelArea - 6, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis,
-                };
+                    text.MaxTextWidth = room;
+                    text.MaxLineCount = 1;
+                    text.Trimming = TextTrimming.CharacterEllipsis;
+                }
                 if (r.ContestState == ContestCallState.Dupe) text.SetTextDecorations(TextDecorations.Strikethrough);
-                // intoarsa cu 90 de grade: incepe jos, langa waterfall, si urca; centrata pe linia statiei
+                // marginea de jos a textului porneste din linia statiei si urca spre dreapta
                 var turn = new TransformGroup();
-                turn.Children.Add(new RotateTransform(-90));
+                turn.Children.Add(new RotateTransform(-LabelAngle));
                 turn.Children.Add(new TranslateTransform(x, WaterfallTop - 3));
                 dc.PushTransform(turn);
+                double tw = Math.Min(text.Width, text.MaxTextWidth > 0 ? text.MaxTextWidth : text.Width);
                 if (r.Tuning != SkimmerTuning.None)
                     dc.DrawRoundedRectangle(r.Tuning == SkimmerTuning.Exact ? ExactBack : NearBack, null,
-                        new Rect(-2, -text.Height / 2 - 1, text.Width + 4, text.Height + 2), 3, 3);
-                dc.DrawText(text, new Point(0, -text.Height / 2));
+                        new Rect(0, -text.Height - 1, tw + 4, text.Height + 2), 3, 3);
+                dc.DrawText(text, new Point(2, -text.Height));
                 dc.Pop();
             }
         }
@@ -469,7 +485,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         }
 
         // sagetile 5NN, sus pe spectru, cu varful in jos: rosu = ultima statie care a dat un raport, portocaliu = penultima
-        foreach (var r in _rows.Where(r => r.ReportMark > 0).OrderByDescending(r => r.ReportMark))
+        foreach (var r in _rows.Where(r => r.ReportMark > 0 && !r.Filtered).OrderByDescending(r => r.ReportMark))
         {
             var brush = r.ReportMark == 1 ? ReportRed : ReportOrange;
             double x = HzToX(r.MarkHz - half);
@@ -589,7 +605,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2, reach = humps ? 45 : half + 35;
         foreach (var r in _rows)
         {
-            if (r.Idle) continue;   // in pauza: nu emite, nimic de colorat
+            if (r.Idle || r.Filtered) continue;   // in pauza (nu emite) sau ascunsa de filtre: nimic de colorat
             double c = r.MarkHz - half;
             int x0 = (int)Math.Max(0, Math.Floor(HzToX(c - reach))), x1 = (int)Math.Min(n - 1, Math.Ceiling(HzToX(c + reach)));
             if (x1 - x0 < 2) continue;

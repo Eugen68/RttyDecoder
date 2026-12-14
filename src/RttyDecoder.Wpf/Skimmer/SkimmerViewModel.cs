@@ -809,9 +809,10 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         string limited = k.LoadLimited ? $" (max {k.DecoderLimit}: procesorul nu tine pasul)" : "";
         string spots = _spots is { } sp ? $", spoturi {sp.SpotCount} la {sp.ClientCount} logger(e)" : "";
         string pending = k.PendingCount > 0 ? $" (+{k.PendingCount} in verificare)" : "";
-        int idle = Rows.Count(r => r.Idle);
+        int idle = Rows.Count(r => r.Idle), hidden = FilteredCount;
         string paused = idle > 0 ? $" ({idle} in pauza)" : "";
-        Status = $"{Rows.Count} statii RTTY{paused}{pending}, {k.DecoderCount} decodate{limited}{spots}{lag}{lost}";
+        string filtered = hidden > 0 ? $", {hidden} ascunse de filtre" : "";
+        Status = $"{Rows.Count} statii RTTY{paused}{pending}{filtered}, {k.DecoderCount} decodate{limited}{spots}{lag}{lost}";
     }
 
     private void ClearRows()
@@ -861,8 +862,54 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             changed |= callChanged || row.MarkHz != before;
         }
         changed |= UpdateReportMarks(DateTime.UtcNow);
+        changed |= ApplyFilters();
         if (changed) RowsChanged?.Invoke();
     }
+
+    // ------------------------------------------------------------------
+    // Filtrele listei (spoturile pentru logger nu se filtreaza: logger-ul are filtrele lui)
+    // ------------------------------------------------------------------
+
+    /// <summary>Doar statiile care cheama CQ (in ultimul text).</summary>
+    public bool OnlyCq { get => Settings.OnlyCq; set => SetFilter(Settings.OnlyCq = value); }
+
+    /// <summary>Fara dublurile din log-ul de concurs (fara fereastra Contest deschisa nu ascunde nimic).</summary>
+    public bool OnlyNew { get => Settings.OnlyNew; set => SetFilter(Settings.OnlyNew = value); }
+
+    /// <summary>Doar multiplicatorii noi (cu fereastra Contest deschisa).</summary>
+    public bool OnlyMultipliers { get => Settings.OnlyMultipliers; set => SetFilter(Settings.OnlyMultipliers = value); }
+
+    private void SetFilter(bool _)
+    {
+        OnPropertyChanged(nameof(OnlyCq));
+        OnPropertyChanged(nameof(OnlyNew));
+        OnPropertyChanged(nameof(OnlyMultipliers));
+        if (ApplyFilters()) RowsChanged?.Invoke();
+        UpdateStatus();
+    }
+
+    /// <summary>
+    /// Ascunde statiile care nu trec de filtre. Statia pe care e acordat decodorul ramane mereu (lucrezi cu ea).
+    /// True daca s-a schimbat ceva.
+    /// </summary>
+    internal bool ApplyFilters()
+    {
+        bool changed = false;
+        foreach (var row in Rows)
+        {
+            bool show = row.Tuning != SkimmerTuning.None
+                        || (!Settings.OnlyCq || row.IsCq)
+                        && (!Settings.OnlyNew || row.ContestState != ContestCallState.Dupe)
+                        && (!Settings.OnlyMultipliers || row.ContestState == ContestCallState.NewMultiplier);
+            if (row.Filtered == !show) continue;
+            row.Filtered = !show;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>Cate statii ascund filtrele acum.</summary>
+    public int FilteredCount => Rows.Count(r => r.Filtered);
 
     /// <summary>Cat timp ramane sageata 5NN pe o statie dupa ultimul ei raport.</summary>
     public static readonly TimeSpan ReportMarkTime = TimeSpan.FromSeconds(25);

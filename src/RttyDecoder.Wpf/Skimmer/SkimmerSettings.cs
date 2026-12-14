@@ -91,6 +91,15 @@ public sealed class SkimmerSettings
     /// <summary>Cauta doar in segmentele RTTY ale benzilor (<see cref="RttyDecoder.Core.Skimmer.RttyBandPlan"/>).</summary>
     public bool BandPlanOnly { get; set; } = true;
 
+    /// <summary>Filtrul listei: doar statiile care cheama CQ.</summary>
+    public bool OnlyCq { get; set; }
+
+    /// <summary>Filtrul listei: fara dublurile din log-ul de concurs.</summary>
+    public bool OnlyNew { get; set; }
+
+    /// <summary>Filtrul listei: doar multiplicatorii noi.</summary>
+    public bool OnlyMultipliers { get; set; }
+
     /// <summary>Waterfall-ul deasupra spectrului (ascuns = doar linia spectrului).</summary>
     public bool ShowWaterfall { get; set; } = true;
 

@@ -77,6 +77,10 @@ public sealed class SkimmerRow : ObservableObject
     private bool _decoding;
     public bool Decoding { get => _decoding; private set => Set(ref _decoding, value); }
 
+    private bool _filtered;
+    /// <summary>Ascunsa de filtrele listei (doar CQ / doar noi / doar multiplicatori): nici in lista, nici eticheta pe banda.</summary>
+    public bool Filtered { get => _filtered; internal set => Set(ref _filtered, value); }
+
     private bool _idle;
     /// <summary>In pauza: n-a mai emis de cateva secunde; ramane in lista (gri) cu textul, se reia daca revine.</summary>
     public bool Idle { get => _idle; private set => Set(ref _idle, value); }

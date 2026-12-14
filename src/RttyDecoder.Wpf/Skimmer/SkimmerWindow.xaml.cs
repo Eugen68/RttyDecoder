@@ -26,6 +26,13 @@ public partial class SkimmerWindow : Window
         vm.RowsChanged += OnRowsChanged;
         Band.FrequencyClicked += OnBandClick;
         Band.SetRows(vm.Rows);
+        // filtrele: lista se reface singura cand se schimba Filtered pe un rand
+        if (System.Windows.Data.CollectionViewSource.GetDefaultView(vm.Rows) is System.Windows.Data.ListCollectionView view)
+        {
+            view.Filter = r => r is SkimmerRow { Filtered: false };
+            view.IsLiveFiltering = true;
+            view.LiveFilteringProperties.Add(nameof(SkimmerRow.Filtered));
+        }
         ApplyBandHeight();
         vm.PropertyChanged += OnVmChanged;
         // inaltimea trasa cu despartitorul se tine minte (doar cu waterfall)

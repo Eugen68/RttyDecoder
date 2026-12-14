@@ -229,6 +229,40 @@ public class SkimmerWindowTests
     }
 
     [Fact]
+    public async Task FiltrulCqAscundeStatiileDarNuPeCeaAcordata()
+    {
+        const int rate = 48000;
+        const long center = 14_080_000;
+        var host = new FakeHost();
+        FakeSource? source = null;
+        var settings = new SkimmerSettings { Source = SkimmerSourceKind.Wav, CenterHz = center };
+        var vm = new SkimmerViewModel(host, settings, (s, c) => source = new FakeSource(rate, c));
+        await vm.StartAsync();
+        try
+        {
+            var iq = TwoStations(rate, 8, 3000, 12000);
+            for (int i = 0; i < iq.Length; i += 2 * 960) source!.Push(iq[i..Math.Min(iq.Length, i + 2 * 960)]);
+            for (int wait = 0; wait < 300 && vm.Rows.Count < 2; wait++) { await Task.Delay(50); vm.SyncRows(); }
+            Assert.Equal(2, vm.Rows.Count);
+            Assert.Equal(0, vm.FilteredCount);
+
+            vm.OnlyCq = true;   // fara DeepRTTY in test: niciun text, deci niciun CQ
+            Assert.True(settings.OnlyCq);
+            Assert.All(vm.Rows, r => Assert.True(r.Filtered));
+
+            var tuned = vm.Rows[0];
+            host.DecoderMarkRfHz = tuned.MarkHz;   // decodorul pe ea: ramane, chiar fara CQ
+            vm.SyncRows();
+            Assert.False(tuned.Filtered);
+            Assert.Equal(1, vm.FilteredCount);
+
+            vm.OnlyCq = false;
+            Assert.Equal(0, vm.FilteredCount);
+        }
+        finally { vm.Stop(); }
+    }
+
+    [Fact]
     public void LiniaRosieDoarLaSplit()
     {
         var host = new FakeHost();
