@@ -100,10 +100,19 @@ public class SdrAudioSourceTests
         Assert.True(P(2125) > 1000 * P(2295));
 
         // statia deconectata: liniste; oprita: nu mai primeste nimic
+        // statia nu raspunde o clipa la CAT: receptorul ramane pe ultima frecventa, nu tace
         connected = false;
         got.Clear();
         SkimmerIqTap.Publish(iq, block, rate, center, false);
+        Assert.Contains(got, v => v != 0f);
+        Assert.Equal(0, src.SilentGaps);
+        // fara statie mai mult decat se pastreaza frecventa: liniste, numarata
+        src.HoldMs = 0;
+        Thread.Sleep(20);
+        got.Clear();
+        SkimmerIqTap.Publish(iq, block, rate, center, false);
         Assert.All(got, v => Assert.Equal(0f, v));
+        Assert.Equal(1, src.SilentGaps);
         src.Stop();
         got.Clear();
         SkimmerIqTap.Publish(iq, block, rate, center, false);

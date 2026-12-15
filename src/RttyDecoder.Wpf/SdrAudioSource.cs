@@ -34,6 +34,25 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
     /// <summary>Statia e conectata si banda audio e in IQ.</summary>
     public bool Tuned => _out?.IsTuned == true;
 
+    /// <summary>
+    /// Cat timp (ms) se pastreaza ultima frecventa cand ea lipseste (statia nu raspunde scurt la CAT): fara asta,
+    /// fiecare tacere de o clipa a statiei ar fi o tacere a receptorului.
+    /// </summary>
+    public const int HoldTuningMs = 5000;
+
+    /// <summary><see cref="HoldTuningMs"/>; testele il scurteaza.</summary>
+    internal int HoldMs { get; set; } = HoldTuningMs;
+
+    private (double RfAtZeroAudio, int Sign)? _held;
+    private long _heldAt;
+    private bool _silent = true;
+
+    /// <summary>De cate ori receptorul a ramas fara frecventa (dupa <see cref="HoldTuningMs"/>) si a dat liniste.</summary>
+    public int SilentGaps { get; private set; }
+
+    /// <summary>Receptorul a ramas fara frecventa si da liniste (pe firul IQ-ului).</summary>
+    public event Action? WentSilent;
+
     public event Action<float[], int, int>? SamplesAvailable;
     public event Action<Exception?>? Stopped;
 
@@ -63,8 +82,25 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
         if (!_running || rate < 6400) return;
         _lastIq = Environment.TickCount64;
         if (_out == null || _out.IqRate != rate) _out = new IqAudioOut(rate);   // alta rata: alt filtru
-        if (tuning() is { } t) _out.Tune(t.RfAtZeroAudio, t.Sign);
-        else _out.Untune();
+        long now = Environment.TickCount64;
+        var t = tuning();
+        if (t != null) { _held = t; _heldAt = now; }
+        else if (_held != null && now - _heldAt <= HoldMs) t = _held;   // o clipa fara statie: ramane acordat
+        if (t is { } tt)
+        {
+            _out.Tune(tt.RfAtZeroAudio, tt.Sign);
+            _silent = false;
+        }
+        else
+        {
+            _out.Untune();
+            if (!_silent)
+            {
+                _silent = true;
+                SilentGaps++;
+                try { WentSilent?.Invoke(); } catch { }
+            }
+        }
         int max = pairs / Math.Max(1, rate / _out.AudioRate) + 2;
         if (_audio.Length < max) _audio = new float[max];
         int n = _out.Process(iq.AsSpan(0, 2 * pairs), pairs, centerHz, mirror, _audio);

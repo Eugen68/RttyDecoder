@@ -179,6 +179,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
             if (value)
             {
                 _monitorGaps = 0;
+                _sdrSilences = 0;
                 UpdateMonitorToolTip();
                 Monitor.Start();
                 if (_file is { RealTime: false }) Message = "Monitorizare: se aude doar cu \"Timp real\" bifat.";
@@ -219,7 +220,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<AudioDevice> MonitorDevices() =>
         OperatingSystem.IsWindows() ? WasapiAfskSink.ListDevices() : Array.Empty<AudioDevice>();
 
-    private int _monitorGaps;
+    private int _monitorGaps, _sdrSilences;
     private const string MonitorHelp =
         "Clic: se aude receptia (ce intra in decodor, si de la receptorul SDR). Clic dreapta: alegi unde se aude " +
         "(difuzoare, casti, cablu virtual). Atentie: daca intrarea e chiar iesirea aleasa (Stereo Mix, acelasi cablu), apare reactie.";
@@ -228,9 +229,13 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     /// <summary>Ajutorul butonului Monitor, cu golurile de pana acum (sursa a intarziat) si rezerva la care a ajuns.</summary>
     public string MonitorToolTip { get => _monitorToolTip; private set => Set(ref _monitorToolTip, value); }
 
-    private void UpdateMonitorToolTip() =>
-        MonitorToolTip = _monitorGaps == 0 ? MonitorHelp
-            : MonitorHelp + $"\n\nGoluri de la pornire: {_monitorGaps} (sursa a intarziat); rezerva acum {Monitor.CurrentTargetMs:0} ms.";
+    private void UpdateMonitorToolTip()
+    {
+        string info = "";
+        if (_monitorGaps > 0) info += $"\nGoluri de la pornire: {_monitorGaps} (sursa a intarziat); rezerva acum {Monitor.CurrentTargetMs:0} ms.";
+        if (_sdrSilences > 0) info += $"\nReceptorul SDR a ramas fara frecventa de {_sdrSilences} ori (statia nu a raspuns la CAT peste {SdrAudioSource.HoldTuningMs / 1000} s): atunci e liniste.";
+        MonitorToolTip = info.Length == 0 ? MonitorHelp : MonitorHelp + "\n" + info;
+    }
 
     private double _monitorVolume = 50;
     /// <summary>Volumul monitorizarii, 0-100.</summary>
@@ -515,6 +520,8 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
         IAudioSource src = SelectedDevice?.Id == SdrAudioSource.DeviceId
             ? new SdrAudioSource(SdrTuning)
             : new WasapiInputSource(SelectedDevice?.Id, Channel);
+        if (src is SdrAudioSource sdr)
+            sdr.WentSilent += () => _dispatcher.BeginInvoke(() => { _sdrSilences++; UpdateMonitorToolTip(); });
         try
         {
             Attach(src, file: false);
