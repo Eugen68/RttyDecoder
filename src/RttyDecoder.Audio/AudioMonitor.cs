@@ -5,23 +5,32 @@ namespace RttyDecoder.Audio;
 
 /// <summary>
 /// Monitorizare: reda in difuzoare semnalul primit de decodor (acelasi audio mono, de la placa de
-/// sunet sau din fisier). Se alimenteaza de pe firul sursei cu <see cref="Write"/>; redarea porneste
-/// la primul bloc (cand se stie rata) si se refa daca rata se schimba.
+/// sunet, din fisier sau de la receptorul SDR). Se alimenteaza de pe firul sursei cu <see cref="Write"/>; redarea
+/// porneste la primul bloc (cand se stie rata) si se refa daca rata se schimba.
 ///
-/// Intarzierea ramane mica: ceasurile placii de intrare si ale celei de iesire nu sunt identice, deci
-/// bufferul ar creste incet; peste <see cref="MaxBufferMs"/> se goleste (un mic "pocnet", rar).
+/// Intre sursa si placa de iesire e un buffer adaptiv (<see cref="JitterBuffer"/>): sursele vin in blocuri
+/// (WAV si SDR: 20 ms, cu sacadari de ceas de pana la ~15 ms), iar ceasul intrarii nu e al placii de iesire.
+/// Redarea porneste dupa <see cref="TargetMs"/> de rezerva, viteza se ajusteaza fin (cel mult
+/// <see cref="MaxRateAdjust"/>, inaudibil) ca rezerva sa ramana in jurul tintei, iar la gol sunetul se stinge
+/// lin si revine lin - fara pocnituri. Doar peste <see cref="MaxBufferMs"/> (sursa blocata, apoi o rafala) bufferul
+/// se aduce inapoi la tinta.
 /// </summary>
 public sealed class AudioMonitor : IDisposable
 {
-    /// <summary>Peste atata audio in asteptare, bufferul se goleste.</summary>
-    public const int MaxBufferMs = 400;
+    /// <summary>Rezerva tinta (ms): cat asteapta redarea la pornire si dupa un gol.</summary>
+    public const int TargetMs = 150;
+
+    /// <summary>Peste atata audio in asteptare, bufferul se aduce inapoi la tinta.</summary>
+    public const int MaxBufferMs = 600;
+
+    /// <summary>Cat se poate abate viteza de redare ca sa tina rezerva (0,005 = 0,5%).</summary>
+    public const double MaxRateAdjust = 0.005;
 
     private Func<IWavePlayer> _playerFactory;
     private readonly object _lock = new();
     private IWavePlayer? _player;
-    private BufferedWaveProvider? _buffer;
+    private JitterBuffer? _buffer;
     private int _rate;
-    private byte[] _bytes = Array.Empty<byte>();
     private volatile bool _enabled;
     private volatile float _volume = 0.5f;
 
@@ -32,7 +41,7 @@ public sealed class AudioMonitor : IDisposable
     }
 
     [SupportedOSPlatform("windows")]
-    private static IWavePlayer CreateWaveOut() => new WaveOutEvent { DesiredLatency = 120, NumberOfBuffers = 3 };
+    private static IWavePlayer CreateWaveOut() => new WaveOutEvent { DesiredLatency = 100, NumberOfBuffers = 4 };
 
     private static IWavePlayer DefaultPlayer() =>
         OperatingSystem.IsWindows() ? CreateWaveOut() : throw new PlatformNotSupportedException("Monitorizarea audio merge doar pe Windows.");
@@ -63,8 +72,14 @@ public sealed class AudioMonitor : IDisposable
         set => _volume = Math.Clamp(value, 0f, 1f);
     }
 
-    /// <summary>Cate ori s-a golit bufferul ca sa nu creasca intarzierea (pentru diagnostic/teste).</summary>
-    public int BufferResets { get; private set; }
+    /// <summary>De cate ori bufferul a trecut de <see cref="MaxBufferMs"/> si a fost adus la tinta (diagnostic/teste).</summary>
+    public int BufferResets => _buffer?.Resets ?? 0;
+
+    /// <summary>De cate ori s-a golit bufferul (sursa a intarziat), cu stingere lina (diagnostic/teste).</summary>
+    public int Underruns => _buffer?.Underruns ?? 0;
+
+    /// <summary>Audio in asteptare acum (ms).</summary>
+    public double BufferedMs => _buffer?.BufferedMs ?? 0;
 
     public void Start() => _enabled = true;
 
@@ -85,24 +100,7 @@ public sealed class AudioMonitor : IDisposable
             try
             {
                 if (_buffer == null || _rate != sampleRate) OpenPlayer(sampleRate);
-                var buffer = _buffer!;
-                if (buffer.BufferedDuration.TotalMilliseconds > MaxBufferMs)
-                {
-                    buffer.ClearBuffer();
-                    BufferResets++;
-                }
-
-                int n = count * 2;
-                if (_bytes.Length < n) _bytes = new byte[n];
-                float vol = _volume;
-                for (int i = 0; i < count; i++)
-                {
-                    float v = Math.Clamp(samples[i] * vol, -1f, 1f);
-                    short s = (short)Math.Round(v * 32767f);
-                    _bytes[2 * i] = (byte)s;
-                    _bytes[2 * i + 1] = (byte)(s >> 8);
-                }
-                buffer.AddSamples(_bytes, 0, n);
+                _buffer!.Write(samples, count, _volume);
             }
             catch (Exception e)
             {
@@ -117,12 +115,7 @@ public sealed class AudioMonitor : IDisposable
     private void OpenPlayer(int sampleRate)
     {
         ClosePlayer();
-        var buffer = new BufferedWaveProvider(new WaveFormat(sampleRate, 16, 1))
-        {
-            BufferDuration = TimeSpan.FromSeconds(2),
-            DiscardOnBufferOverflow = true,
-            ReadFully = true, // cand nu vine nimic se reda liniste, fara sa se opreasca redarea
-        };
+        var buffer = new JitterBuffer(sampleRate);
         var player = _playerFactory();
         try
         {
@@ -171,4 +164,107 @@ public sealed class AudioMonitor : IDisposable
     }
 
     public void Dispose() => Stop();
+
+    /// <summary>
+    /// Bufferul dintre sursa si placa de iesire (16 biti mono): asteapta rezerva, ajusteaza fin viteza dupa cat e in
+    /// asteptare (interpolare liniara, cel mult <see cref="MaxRateAdjust"/>), la gol se stinge lin si revine lin.
+    /// Placa citeste mereu (liniste cand nu e nimic), deci redarea nu se opreste.
+    /// </summary>
+    internal sealed class JitterBuffer : IWaveProvider
+    {
+        private readonly object _lock = new();
+        private readonly float[] _ring;
+        private readonly int _rate, _target, _max, _fade;
+        private int _head, _count;      // primul esantion necitit si cate sunt
+        private double _frac;           // pozitia fractionara intre _head si _head + 1
+        private bool _playing;
+        private float _gain;            // 0..1: intrarea si iesirea din liniste, lina
+        private float _last;            // ultimul esantion redat (stins lin la gol)
+
+        public JitterBuffer(int sampleRate)
+        {
+            _rate = sampleRate;
+            _ring = new float[Math.Max(16, sampleRate * 2)];
+            _target = Math.Max(1, sampleRate * TargetMs / 1000);
+            _max = Math.Max(_target + 1, sampleRate * MaxBufferMs / 1000);
+            _fade = Math.Max(1, sampleRate / 200);   // 5 ms
+            WaveFormat = new WaveFormat(sampleRate, 16, 1);
+        }
+
+        public WaveFormat WaveFormat { get; }
+
+        public int Resets { get; private set; }
+        public int Underruns { get; private set; }
+
+        public double BufferedMs { get { lock (_lock) return _count * 1000.0 / _rate; } }
+
+        public void Write(float[] samples, int count, float volume)
+        {
+            lock (_lock)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (_count == _ring.Length) { _head = (_head + 1) % _ring.Length; _count--; }   // plin: cel mai vechi iese
+                    _ring[(_head + _count) % _ring.Length] = samples[i] * volume;
+                    _count++;
+                }
+                if (_count > _max)
+                {
+                    // sursa a trimis o rafala (dupa o blocare): inapoi la tinta, cu o intrare lina
+                    int drop = _count - _target;
+                    _head = (_head + drop) % _ring.Length;
+                    _count -= drop;
+                    _gain = 0;
+                    Resets++;
+                }
+            }
+        }
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            int n = count / 2;
+            lock (_lock)
+            {
+                if (!_playing && _count >= _target) { _playing = true; _gain = 0; }
+                // viteza: rezerva peste tinta -> putin mai repede, sub tinta -> putin mai incet
+                double ratio = 1 + Math.Clamp((double)(_count - _target) / _target * MaxRateAdjust, -MaxRateAdjust, MaxRateAdjust);
+                float step = 1f / _fade;
+                for (int i = 0; i < n; i++)
+                {
+                    float v;
+                    if (_playing && _count >= 2)
+                    {
+                        float a = _ring[_head], b = _ring[(_head + 1) % _ring.Length];
+                        v = a + (b - a) * (float)_frac;
+                        _frac += ratio;
+                        while (_frac >= 1 && _count > 1)
+                        {
+                            _frac -= 1;
+                            _head = (_head + 1) % _ring.Length;
+                            _count--;
+                        }
+                        if (_gain < 1) _gain = Math.Min(1, _gain + step);
+                        v *= _gain;
+                        _last = v;
+                    }
+                    else
+                    {
+                        if (_playing)
+                        {
+                            // gol: sursa a intarziat; se asteapta din nou rezerva
+                            _playing = false;
+                            Underruns++;
+                        }
+                        _last *= 1 - step;   // stingere lina (~5 ms) din ultimul esantion, nu salt la 0
+                        if (Math.Abs(_last) < 1e-4f) _last = 0;
+                        v = _last;
+                    }
+                    short s = (short)Math.Round(Math.Clamp(v, -1f, 1f) * 32767f);
+                    buffer[offset + 2 * i] = (byte)s;
+                    buffer[offset + 2 * i + 1] = (byte)(s >> 8);
+                }
+            }
+            return n * 2;
+        }
+    }
 }

@@ -67,7 +67,15 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         StartStopCommand = new RelayCommand(() => { if (IsRunning) Stop(); else _ = StartAsync(); }, () => !_starting);
         LnaUpCommand = new RelayCommand(() => Lna++);
         LnaDownCommand = new RelayCommand(() => Lna--);
-        ClearCommand = new RelayCommand(() => { _skimmer?.Clear(); SyncRows(); });
+        ClearCommand = new RelayCommand(() =>
+        {
+            if (_skimmer == null) return;
+            int n = Rows.Count;
+            Journal("CLEAR", $"sterse {n} statii din meniu");
+            _skimmer.Clear();
+            SyncRows();
+            Message = $"Clear: {n} statii sterse; se cauta din nou.";
+        });
         RecordCommand = new RelayCommand(() => { if (IsRecording) StopRecording(); else StartRecording(); }, () => IsRunning);
     }
 
@@ -980,9 +988,10 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         RowsChanged?.Invoke();
     }
 
-    /// <summary>Lista dupa statiile skimmer-ului (pe firul UI).</summary>
     /// <summary>Mark-ul (Hz pe RF) perechilor inca in verificare (spectrul le coloreaza altfel).</summary>
     public IReadOnlyList<long> PendingMarks => _skimmer?.PendingMarks ?? (IReadOnlyList<long>)Array.Empty<long>();
+
+    /// <summary>Lista dupa statiile skimmer-ului (pe firul UI).</summary>
 
     internal void SyncRows()
     {

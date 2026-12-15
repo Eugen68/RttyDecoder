@@ -59,8 +59,14 @@ public class AudioMonitorTests
         Assert.Equal(48000, o.Sursa!.WaveFormat.SampleRate);
         Assert.Equal(1, o.Sursa.WaveFormat.Channels);
         Assert.Equal(16, o.Sursa.WaveFormat.BitsPerSample);
+        // 100 ms: sub rezerva (150 ms), deci inca liniste
+        Assert.All(o.Citeste(480), v => Assert.Equal(0, v));
+        m.Write(x, x.Length, 48000);
+        // 200 ms in asteptare: porneste, cu intrare lina (5 ms), apoi tonul cu volumul
         var y = o.Citeste(4800);
-        for (int i = 0; i < y.Length; i++) Assert.InRange(y[i], x[i] * 0.5 * 32767 - 1.5, x[i] * 0.5 * 32767 + 1.5);
+        Assert.True(Math.Abs((int)y[0]) < 300);
+        short varf = y.Skip(480).Max();
+        Assert.InRange(varf, 0.25 * 32767 * 0.97, 0.25 * 32767 * 1.01);
     }
 
     [Fact]
@@ -81,16 +87,75 @@ public class AudioMonitorTests
     }
 
     [Fact]
-    public void IntarziereaNuCrestePeste400ms()
+    public void IntarziereaNuCrestePesteMaxim()
     {
         IesireFalsa? o = null;
         using var m = new AudioMonitor(() => o = new IesireFalsa());
         m.Start();
         // intrarea "merge mai repede" decat iesirea: 2 s scrise, nimic citit
         for (int k = 0; k < 20; k++) m.Write(Sinus(4800, 48000, 1000), 4800, 48000);
-        var buf = (BufferedWaveProvider)o!.Sursa!;
-        Assert.True(buf.BufferedDuration.TotalMilliseconds <= AudioMonitor.MaxBufferMs + 100, $"{buf.BufferedDuration.TotalMilliseconds} ms");
+        Assert.True(m.BufferedMs <= AudioMonitor.MaxBufferMs, $"{m.BufferedMs} ms");
         Assert.True(m.BufferResets > 0);
+    }
+
+    [Fact]
+    public void CeasurileDiferiteNuFacPocnituri()
+    {
+        // sursa cu 0,3% mai repede decat placa (ceasuri diferite), in blocuri de 20 ms, 2 minute: viteza de redare
+        // se ajusteaza fin, deci bufferul nu se goleste si nu se taie
+        IesireFalsa? o = null;
+        using var m = new AudioMonitor(() => o = new IesireFalsa());
+        m.Start();
+        const int fs = 8000;
+        double scris = 0;
+        int scrise = 0;
+        for (int k = 0; k < 6000; k++)
+        {
+            scris += 160 * 1.003;
+            int n = (int)scris - scrise;
+            m.Write(Sinus(n, fs, 1000, 0.5), n, fs);
+            scrise += n;
+            if (k % 2 == 1) o!.Citeste(320);   // placa cere 40 ms o data la doua blocuri
+        }
+        Assert.Equal(0, m.BufferResets);
+        Assert.Equal(0, m.Underruns);
+        Assert.InRange(m.BufferedMs, 100, 300);
+
+        // si invers: sursa cu 0,3% mai incet
+        using var m2 = new AudioMonitor(() => o = new IesireFalsa());
+        m2.Start();
+        scris = 0; scrise = 0;
+        for (int k = 0; k < 6000; k++)
+        {
+            scris += 160 * 0.997;
+            int n = (int)scris - scrise;
+            m2.Write(Sinus(n, fs, 1000, 0.5), n, fs);
+            scrise += n;
+            if (k % 2 == 1) o!.Citeste(320);
+        }
+        Assert.Equal(0, m2.Underruns);
+        Assert.Equal(0, m2.BufferResets);
+    }
+
+    [Fact]
+    public void LaGolSunetulSeStingeLin()
+    {
+        IesireFalsa? o = null;
+        using var m = new AudioMonitor(() => o = new IesireFalsa());
+        m.Volume = 1;
+        m.Start();
+        const int fs = 8000;
+        var dc = Enumerable.Repeat(0.5f, 1600).ToArray();   // 200 ms constant: o treapta ar fi o pocnitura
+        m.Write(dc, dc.Length, fs);
+        var y = o!.Citeste(2400);   // 300 ms cerute, doar 200 ms au venit
+        Assert.Equal(1, m.Underruns);
+        // nicio saritura mare intre doua esantioane vecine (intrarea si iesirea din liniste sunt line)
+        for (int i = 1; i < y.Length; i++) Assert.True(Math.Abs(y[i] - y[i - 1]) < 32767 * 0.05, $"saritura la {i}: {y[i - 1]} -> {y[i]}");
+        Assert.Equal(0, y[^1]);
+        // revine dupa ce se strange din nou rezerva
+        m.Write(dc, dc.Length, fs);
+        var z = o.Citeste(800);
+        Assert.True(z.Max() > 0.45 * 32767);
     }
 
     [Fact]
