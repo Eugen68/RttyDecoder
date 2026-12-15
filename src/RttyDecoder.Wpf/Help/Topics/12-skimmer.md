@@ -19,6 +19,7 @@ Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare 
 
 - **Shift inversat**: o statie emisa pe banda laterala gresita (Mark sub Space) se gaseste la fel; la inceput fiecare statie se decodeaza pe ambele polaritati pana se vede care da text de concurs (cu incredere mare si cu indicative care nu sunt ale vecinelor), apoi ramane doar aceea. Cand polaritatea inversa castiga, textul ei il inlocuieste pe cel fara sens. Decodarea dubla dureaza doar cateva secunde pe statie.
 - **Pauze intre transmisii**: cand o statie tace, canalul ei prinde tonurile vecinelor; textul din acele momente (perechea ei nu se vede in spectru mai mult de 3 s) nu se afiseaza. O statie confirmata din care nu iese niciun caracter in 20 s (de obicei o pereche facuta din tonurile a doua vecine) iese din lista.
+- **Setari > Clear** sterge pe loc toate statiile din lista si de pe banda (si perechile in verificare); skimmer-ul le gaseste din nou pe cele care emit. In jurnal apare un rand CLEAR.
 - **Statii in pauza**: o statie cu text care nu mai emite de ~15 s nu dispare: randul ei ramane in lista, estompat, cu textul de pana atunci, eticheta de pe banda devine gri, iar spectrul ei gri estompat; decodorul ei trece la alta statie. Daca emite din nou pe aceeasi frecventa, continua pe acelasi rand. Dupa 3 minute de tacere iese din lista. Bara de jos arata cate sunt in pauza ("44 statii RTTY (6 in pauza)"). Doua statii la ~170 Hz una de alta (cu un ton comun), fiecare cu indicativul ei, raman amandoua; o banda laterala, care repeta textul vecinei, se scoate in continuare.
 
 ## Banda
@@ -99,10 +100,20 @@ O inregistrare reala de pe RSP1A e cea mai buna proba pentru reglaje (pragul, ma
 
 ## Decodorul ascultand prin SDR
 
-In fereastra principala, la placa de sunet, alege **SDR: IQ din skimmer (urmeaza VFO-ul)**: decodorul primeste audio din IQ-ul RSP1A in loc de audio-ul statiei. E un al doilea receptor SSB pe frecventa si in modul statiei (RTTY-L / RTTY-U, LSB / USB, DATA), deci Mark-ul si Space-ul cad pe aceleasi tonuri ca de la statie; QSY, waterfall-ul si emisia merg ca pana acum.
+In fereastra principala, la **Intrare**, alege **SDR: receptor din skimmer**: decodorul primeste audio ca de la un receptor, scos din IQ-ul RSP1A, in loc de audio-ul statiei. E un al doilea receptor SSB:
 
-- trebuie pornit skimmer-ul (receptorul SDR) si conectata statia prin CAT (de acolo se stie frecventa); fara statie, decodorul primeste liniste;
-- banda audio e ~150-3050 Hz, cu un AGC lent (urca in ~2 s, coboara repede la un semnal puternic nou);
+- **cu statia conectata prin CAT** urmeaza VFO-ul, pe frecventa si in modul statiei (RTTY-L / RTTY-U, LSB / USB, DATA), deci Mark-ul si Space-ul cad pe aceleasi tonuri ca de la statie; QSY, waterfall-ul si emisia merg ca pana acum;
+- **fara statie** (de exemplu cu un fisier WAV IQ) urmeaza statia aleasa in skimmer: dublu clic pe ea (in lista sau pe banda) si receptorul SDR se muta acolo, in LSB, cu Mark-ul pe 2125 Hz si Space-ul pe 2295 Hz; pana la primul QSY decodorul primeste liniste;
+- trebuie pornit skimmer-ul (el aduce IQ-ul);
+- butonul **Monitor** (dupa Reglaje) il face sa se auda;
+- banda audio e ~150-3050 Hz; **AGC SDR** (langa Monitor) alege castigul:
+  - *Rapid* (implicit): imun la impulsuri; o pocnitura (QRN) nu-l face sa taca, un semnal puternic nou ajunge la nivel in ~0,2 s, iar dupa el castigul urca inapoi in ~1,5 s;
+  - *Lent*: la fel, dar de ~5 ori mai incet; nivelul variaza mai putin intre statii;
+  - *Oprit*: castig fix, dupa zgomotul de fond din ultimele ~10 s; statiile se aud cu nivelurile lor din banda, cele tari trec printr-un limitator;
+- pauzele dintre emisii (CQ, raspuns, schimb) sunt liniste si in receptor, si la decodor: intr-un program SDR care asculta toata banda le acopera celelalte statii, in receptorul de 3 kHz nu;
+- tooltip-ul butonului Monitor numara golurile de redare, momentele fara frecventa si iesirile frecventei din banda IQ;
+- cu IQ-ul de pe un cablu virtual / placa de sunet, linia de stare a skimmer-ului spune cand din cablu vine liniste exacta in mijlocul semnalului (sursa sau cablul a sarit date) sau cand lipsesc date;
+- o **cadere a audio-ului SDR** (iesirea scade cu peste 12 dB, desi semnalul din banda nu a scazut la fel - deci nu e o pauza intre emisii) apare pe linia de stare, cu ora, durata si cauza: receptorul fara frecventa, frecventa in afara IQ-ului, IQ-ul de la skimmer a cazut, sau AGC-ul;
 - cu **Urmareste VFO-ul** din Setari > SDR receptorul se muta singur cand VFO-ul iese din banda IQ;
 - in timpul emisiei decodorul sta, ca la audio-ul statiei.
 

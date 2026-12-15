@@ -53,6 +53,11 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
 
         Monitor = new AudioMonitor();
         Monitor.Volume = (float)(_monitorVolume / 100.0);
+        Monitor.Underrun += () => _dispatcher.BeginInvoke(() =>
+        {
+            _monitorGaps++;
+            UpdateMonitorToolTip();
+        });
         Monitor.Failed += e => _dispatcher.BeginInvoke(() =>
         {
             MonitorOn = false;
@@ -164,7 +169,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     public AudioMonitor Monitor { get; }
 
     private bool _monitorOn;
-    /// <summary>MONITOR: semnalul primit se aude in difuzoare (placa de iesire implicita).</summary>
+    /// <summary>MONITOR: semnalul primit se aude in difuzoare (placa aleasa in <see cref="MonitorDeviceId"/>).</summary>
     public bool MonitorOn
     {
         get => _monitorOn;
@@ -173,6 +178,12 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
             if (!Set(ref _monitorOn, value)) return;
             if (value)
             {
+                _monitorGaps = 0;
+                _sdrSilences = 0;
+                _sdrOutside = 0;
+                _sdrDropouts = 0;
+                _inputGaps = 0;
+                UpdateMonitorToolTip();
                 Monitor.Start();
                 if (_file is { RealTime: false }) Message = "Monitorizare: se aude doar cu \"Timp real\" bifat.";
             }
@@ -181,6 +192,73 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
                 Monitor.Stop();
             }
         }
+    }
+
+    private string _monitorDeviceId = "";
+    /// <summary>Unde se aude MONITOR: id-ul WASAPI al placii de redare (difuzoare, casti, cablu virtual); gol = implicita.</summary>
+    public string MonitorDeviceId
+    {
+        get => _monitorDeviceId;
+        set
+        {
+            value ??= "";
+            if (!Set(ref _monitorDeviceId, value)) return;
+            Monitor.SetPlayer(MonitorPlayerFactory(value));
+        }
+    }
+
+    /// <summary>Iesirea MONITOR pentru un id (testele o inlocuiesc); null = placa implicita.</summary>
+    internal Func<string, Func<NAudio.Wave.IWavePlayer>?> MonitorPlayerFactory { get; set; } = id =>
+        string.IsNullOrEmpty(id) || !OperatingSystem.IsWindows() ? null : () => OpenMonitorOutput(id);
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static NAudio.Wave.IWavePlayer OpenMonitorOutput(string id)
+    {
+        using var en = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+        var device = en.GetDevice(id);   // lipsa (deconectata): eroarea ajunge in Monitor.Failed
+        return new NAudio.Wave.WasapiOut(device, NAudio.CoreAudioApi.AudioClientShareMode.Shared, true, 200);
+    }
+
+    /// <summary>Placile de redare pentru meniul MONITOR (gol pe alt sistem decat Windows).</summary>
+    public static IReadOnlyList<AudioDevice> MonitorDevices() =>
+        OperatingSystem.IsWindows() ? WasapiAfskSink.ListDevices() : Array.Empty<AudioDevice>();
+
+    private int _monitorGaps, _sdrSilences, _sdrOutside, _sdrDropouts;
+    private string _sdrLastDropout = "";
+    private int _inputGaps;
+    private string _lastInputGap = "";
+
+    /// <summary>Modurile AGC ale receptorului SDR (pentru lista din fereastra).</summary>
+    public IReadOnlyList<RttyDecoder.Core.Skimmer.SdrAgcMode> SdrAgcModes { get; } = Enum.GetValues<RttyDecoder.Core.Skimmer.SdrAgcMode>();
+
+    private RttyDecoder.Core.Skimmer.SdrAgcMode _sdrAgc = RttyDecoder.Core.Skimmer.SdrAgcMode.Rapid;
+    /// <summary>AGC-ul receptorului SDR din skimmer (intrarea "SDR"); se aplica din mers.</summary>
+    public RttyDecoder.Core.Skimmer.SdrAgcMode SdrAgc
+    {
+        get => _sdrAgc;
+        set
+        {
+            if (!Set(ref _sdrAgc, value)) return;
+            if (_source is SdrAudioSource sdr) sdr.Agc = value;
+        }
+    }
+    private const string MonitorHelp =
+        "Clic: se aude receptia (ce intra in decodor, si de la receptorul SDR). Clic dreapta: alegi unde se aude " +
+        "(difuzoare, casti, cablu virtual). Atentie: daca intrarea e chiar iesirea aleasa (Stereo Mix, acelasi cablu), apare reactie.";
+
+    private string _monitorToolTip = MonitorHelp;
+    /// <summary>Ajutorul butonului Monitor, cu golurile de pana acum (sursa a intarziat) si rezerva la care a ajuns.</summary>
+    public string MonitorToolTip { get => _monitorToolTip; private set => Set(ref _monitorToolTip, value); }
+
+    private void UpdateMonitorToolTip()
+    {
+        string info = "";
+        if (_monitorGaps > 0) info += $"\nGoluri de la pornire: {_monitorGaps} (sursa a intarziat); rezerva acum {Monitor.CurrentTargetMs:0} ms.";
+        if (_sdrSilences > 0) info += $"\nReceptorul SDR a ramas fara frecventa de {_sdrSilences} ori (statia nu a raspuns la CAT peste {SdrAudioSource.HoldTuningMs / 1000} s): atunci e liniste.";
+        if (_sdrOutside > 0) info += $"\nFrecventa receptorului SDR a iesit din banda IQ de {_sdrOutside} ori (prea aproape de marginea IQ-ului): atunci e liniste.";
+        if (_inputGaps > 0) info += $"\nProbleme venite de la placa / cablu: {_inputGaps}; ultima {_lastInputGap}";
+        if (_sdrDropouts > 0) info += $"\nCaderi ale audio-ului SDR (nu pauze intre emisii): {_sdrDropouts}; ultima {_sdrLastDropout}.";
+        MonitorToolTip = info.Length == 0 ? MonitorHelp : MonitorHelp + "\n" + info;
     }
 
     private double _monitorVolume = 50;
@@ -466,6 +544,27 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
         IAudioSource src = SelectedDevice?.Id == SdrAudioSource.DeviceId
             ? new SdrAudioSource(SdrTuning)
             : new WasapiInputSource(SelectedDevice?.Id, Channel);
+        if (src is SdrAudioSource sdr) sdr.Agc = SdrAgc;
+        if (src is WasapiInputSource card)
+            card.Log += text => _dispatcher.BeginInvoke(() =>
+            {
+                _inputGaps++;
+                _lastInputGap = text;
+                Message = text;
+                UpdateMonitorToolTip();
+            });
+        if (src is SdrAudioSource sdr2)
+        {
+            sdr2.WentSilent += () => _dispatcher.BeginInvoke(() => { _sdrSilences++; UpdateMonitorToolTip(); });
+            sdr2.WentOutside += () => _dispatcher.BeginInvoke(() => { _sdrOutside++; UpdateMonitorToolTip(); });
+            sdr2.Dropout += (cause, ms) => _dispatcher.BeginInvoke(() =>
+            {
+                _sdrDropouts++;
+                _sdrLastDropout = $"{DateTime.Now:HH:mm:ss}, {ms} ms: {cause}";
+                Message = "Cadere audio SDR " + _sdrLastDropout;
+                UpdateMonitorToolTip();
+            });
+        }
         try
         {
             Attach(src, file: false);
@@ -473,7 +572,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
             src.Start();
             SourceName = src is SdrAudioSource ? src.Name : src.Name + $" ({src.SampleRate} Hz)";
             Message = src is SdrAudioSource
-                ? "Audio din IQ-ul skimmer-ului, pe frecventa si modul statiei: porneste skimmer-ul (SDRplay) si conecteaza statia (CAT)."
+                ? "Receptorul SDR din skimmer: porneste skimmer-ul. Cu statia conectata (CAT) urmeaza VFO-ul; fara statie, dublu clic pe o statie in skimmer."
                 : "";
         }
         catch (Exception e)
@@ -570,15 +669,16 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     private void OnSamples(float[] buffer, int count, int sampleRate)
     {
         // in timpul emisiei statia nu receptioneaza: decodarea sta (monitorizarea merge mai departe)
+        // fisier decodat "cat de repede se poate": sunetul ar fi accelerat - nu il redam. Monitorul primul: nu
+        // asteapta dupa decodor
+        var file = _file;
+        if (file == null || file.RealTime) Monitor.Write(buffer, count, sampleRate);
         if (!_tx.IsTransmitting)
         {
             KeepAudio(buffer.AsSpan(0, count), sampleRate);
             Receiver.Process(buffer.AsSpan(0, count), sampleRate, waitForDecoder: _file != null);
             Scope.Process(buffer.AsSpan(0, count), sampleRate);
         }
-        // fisier decodat "cat de repede se poate": sunetul ar fi accelerat - nu il redam
-        var file = _file;
-        if (file == null || file.RealTime) Monitor.Write(buffer, count, sampleRate);
     }
 
     /// <summary>Pe firul sursei: sfarsitul fisierului sau o eroare (placa deconectata).</summary>

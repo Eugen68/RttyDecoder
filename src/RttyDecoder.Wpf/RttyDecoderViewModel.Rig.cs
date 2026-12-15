@@ -105,12 +105,18 @@ public sealed partial class RttyDecoderViewModel
 
     /// <summary>
     /// Acordul iesirii audio din IQ (<see cref="SdrAudioSource"/>): dreapta RF = A + sign * audio, din frecventa si
-    /// modul statiei, la fel ca waterfall-ul. Null fara statie (sau intr-un mod fara audio, AM/FM). Pe firul receptorului.
+    /// modul statiei, la fel ca waterfall-ul; fara statie, pe statia aleasa in skimmer. Null fara niciuna (sau intr-un mod fara audio, AM/FM). Pe firul receptorului.
     /// </summary>
     internal (double RfAtZeroAudio, int Sign)? SdrTuning()
     {
         var s = _rigState;
-        if (!s.Connected || s.FrequencyHz <= 0) return null;
+        if (!s.Connected || s.FrequencyHz <= 0)
+        {
+            // fara statie: receptorul SDR e acordat din skimmer (QSY pe o statie), in LSB ca RTTY-L: Mark-ul pe
+            // FskMarkHz, Space-ul 170 Hz mai sus in audio (NORM)
+            long mark = Interlocked.Read(ref _sdrMarkRf);
+            return mark > 0 ? (mark + FskMarkHz, -1) : null;
+        }
         if (AudioToRf(s.FrequencyHz, s.Mode, 0) is not { } a || AudioToRf(s.FrequencyHz, s.Mode, 1000) is not { } b) return null;
         return (a, b > a ? 1 : -1);
     }
@@ -253,9 +259,13 @@ public sealed partial class RttyDecoderViewModel
     private bool CanQsy() =>
         _rig != null && _rigState.Connected && RigMath.QsyDial(_rigState.FrequencyHz, _rigState.Mode, 1000, 2000) != null;
 
-    /// <summary>Frecventa Mark-ului pe RF (Hz) pentru ora din terminal; null fara statie.</summary>
+    /// <summary>Frecventa Mark-ului pe RF (Hz) pentru ora din terminal; null fara statie (si fara receptorul SDR acordat).</summary>
     public double? StampFrequencyHz =>
-        _rig != null && _rigState.Connected ? AudioToRf(_rigState.FrequencyHz, _rigState.Mode, MarkFrequencyHz) : null;
+        _rig != null && _rigState.Connected ? AudioToRf(_rigState.FrequencyHz, _rigState.Mode, MarkFrequencyHz)
+        : _source is SdrAudioSource && SdrTuning() is { } t ? t.RfAtZeroAudio + t.Sign * MarkFrequencyHz : null;
+
+    /// <summary>Mark-ul (Hz pe RF) ales in skimmer pentru receptorul SDR cand statia nu e conectata; 0 = niciunul.</summary>
+    private long _sdrMarkRf;
 
     /// <summary>"3505.20" (kHz) pentru ora din terminal; null fara statie.</summary>
     public string? StampFrequencyText =>
@@ -350,8 +360,22 @@ public sealed partial class RttyDecoderViewModel
         string who = string.IsNullOrEmpty(call) ? RigMath.FormatFrequency(markRfHz) : call;
         if (_rig == null || !_rigState.Connected)
         {
-            Message = $"Skimmer {who}: QSY doar cu statia conectata.";
-            return false;
+            if (_source is not SdrAudioSource)
+            {
+                Message = $"Skimmer {who}: QSY doar cu statia conectata (sau cu intrarea \"SDR\" in decodor).";
+                return false;
+            }
+            // fara statie, dar decodorul asculta receptorul SDR: el se muta pe statia aleasa
+            Interlocked.Exchange(ref _sdrMarkRf, markRfHz);
+            if (Reverse)
+            {
+                Receiver.Update(s => s.Reverse = false);
+                SyncFromSettings(Receiver.Settings);
+            }
+            _dispatcher.BeginInvoke(() => MarkFrequencyHz = FskMarkHz, System.Windows.Threading.DispatcherPriority.Background);
+            TuningChanged?.Invoke();
+            Message = $"QSY skimmer {who}: receptorul SDR pe Mark {RigMath.FormatFrequency(markRfHz)} (statia nu e conectata).";
+            return true;
         }
         if (SkimmerQsyPlan(_rigState.FrequencyHz, _rigState.Mode, markRfHz, DecoderLowerHz) is not { } plan)
         {

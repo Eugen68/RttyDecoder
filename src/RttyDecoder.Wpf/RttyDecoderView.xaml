@@ -45,10 +45,6 @@
                     Style="{StaticResource Rtty.PrimaryButton}" ToolTip="Porneste / opreste receptia de la placa de sunet" />
             <CheckBox DockPanel.Dock="Left" Margin="12,0,0,0" VerticalAlignment="Center" Content="Timp real" IsChecked="{Binding RealTime}"
                       ToolTip="Bifat: fisierul se reda in ritmul real. Debifat: decodare cat de repede se poate." />
-            <ToggleButton DockPanel.Dock="Left" Margin="12,2,2,2" Content="&#x1F50A; MONITOR" IsChecked="{Binding MonitorOn}"
-                          ToolTip="Semnalul primit se aude in difuzoare (placa de iesire implicita). Atentie: daca intrarea e chiar iesirea placii (Stereo Mix, cablu virtual), apare reactie." />
-            <Slider DockPanel.Dock="Left" Width="80" Minimum="0" Maximum="100" Value="{Binding MonitorVolume}" VerticalAlignment="Center"
-                    ToolTip="Volumul monitorizarii" />
             <TextBlock DockPanel.Dock="Left" Text="UTC" Margin="20,0,6,0" VerticalAlignment="Center" Foreground="{StaticResource Rtty.Muted}" />
             <TextBlock x:Name="UtcClock" DockPanel.Dock="Left" VerticalAlignment="Center" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
                        Foreground="{StaticResource Rtty.Accent}" ToolTip="Ora UTC" />
@@ -61,16 +57,11 @@
 
         <!-- STARE -->
         <DockPanel Grid.Row="1" Margin="0,0,0,4" LastChildFill="True">
-            <TextBlock DockPanel.Dock="Left" Text="{Binding MarkText}" Foreground="{StaticResource Rtty.Accent}" FontWeight="Bold" />
-            <TextBlock DockPanel.Dock="Left" Text="{Binding SnrText}" Margin="20,0,0,0" Foreground="{StaticResource Rtty.Accent}" FontWeight="Bold" />
-            <TextBlock DockPanel.Dock="Left" Text="{Binding LevelText}" Margin="20,0,6,0" />
-            <ProgressBar DockPanel.Dock="Left" Width="90" Height="8" Minimum="-60" Maximum="0" Value="{Binding InputLevelDb, Mode=OneWay}"
-                         ToolTip="Nivelul de intrare. Ideal intre -30 si -6 dBFS; la 0 dBFS semnalul e taiat." />
-            <Border DockPanel.Dock="Left" Margin="20,0,0,0" Padding="6,0" CornerRadius="2" Background="#B71C1C"
+            <Border DockPanel.Dock="Left" Margin="0,0,8,0" Padding="6,0" CornerRadius="2" Background="#B71C1C"
                     Visibility="{Binding RigTransmitting, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="TX" FontWeight="Bold" Foreground="White" />
             </Border>
-            <TextBlock DockPanel.Dock="Left" Text="{Binding RigText}" Margin="12,0,0,0" FontWeight="Bold" ToolTip="{Binding RigToolTip}">
+            <TextBlock DockPanel.Dock="Left" Text="{Binding RigText}" Margin="0,0,20,0" FontWeight="Bold" ToolTip="{Binding RigToolTip}">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="{StaticResource Rtty.Muted}" />
@@ -78,10 +69,18 @@
                             <DataTrigger Binding="{Binding RigConnected}" Value="True">
                                 <Setter Property="Foreground" Value="{StaticResource Call.FormatOnly}" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding RigText}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
+            <TextBlock DockPanel.Dock="Left" Text="{Binding MarkText}" Foreground="{StaticResource Rtty.Accent}" FontWeight="Bold" />
+            <TextBlock DockPanel.Dock="Left" Text="{Binding SnrText}" Margin="20,0,0,0" Foreground="{StaticResource Rtty.Accent}" FontWeight="Bold" />
+            <TextBlock DockPanel.Dock="Left" Text="{Binding LevelText}" Margin="20,0,6,0" />
+            <ProgressBar DockPanel.Dock="Left" Width="90" Height="8" Minimum="-60" Maximum="0" Value="{Binding InputLevelDb, Mode=OneWay}"
+                         ToolTip="Nivelul de intrare. Ideal intre -30 si -6 dBFS; la 0 dBFS semnalul e taiat." />
             <TextBlock Text="{Binding SourceName}" HorizontalAlignment="Right" Foreground="{StaticResource Rtty.Muted}" TextTrimming="CharacterEllipsis" />
         </DockPanel>
 
@@ -185,6 +184,18 @@
             <Button Width="80" Content="Salveaza..." Click="OnSaveText" ToolTip="Salveaza textul receptionat intr-un fisier .txt" />
             <ToggleButton Margin="12,2,2,2" Content="Statii" IsChecked="{Binding ShowStations}" ToolTip="Lista statiilor auzite (indicativele din text)" />
             <ToggleButton x:Name="AdvancedToggle" Margin="12,2,2,2" Content="Reglaje" ToolTip="Arata pragurile si latimile filtrelor" />
+            <ToggleButton x:Name="MonitorToggle" Margin="12,2,2,2" Content="&#x1F50A; Monitor" IsChecked="{Binding MonitorOn}"
+                          ContextMenuOpening="OnMonitorMenuOpening"
+                          ToolTip="{Binding MonitorToolTip}">
+                <ToggleButton.ContextMenu>
+                    <ContextMenu />
+                </ToggleButton.ContextMenu>
+            </ToggleButton>
+            <Slider Width="80" Minimum="0" Maximum="100" Value="{Binding MonitorVolume}" VerticalAlignment="Center"
+                    ToolTip="Volumul monitorizarii" />
+            <TextBlock Text="AGC SDR:" VerticalAlignment="Center" Margin="12,0,4,0" />
+            <ComboBox Width="72" ItemsSource="{Binding SdrAgcModes}" SelectedItem="{Binding SdrAgc}"
+                      ToolTip="AGC-ul receptorului SDR din skimmer (intrarea &quot;SDR: receptor din skimmer&quot;), ca la statie. Rapid: un semnal tare coboara castigul in ~0,1 s, revine in ~1,5 s. Lent: schimbari mai line. Oprit: castig fix dupa zgomotul de fond, semnalele tari limitate lin - sunetul ramane ca in banda, fara coborari cand intra si ies statiile tari." />
         </WrapPanel>
 
         <!-- REGLAJE -->

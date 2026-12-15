@@ -26,6 +26,10 @@ public sealed class IqAudioOut
     private readonly int _decim;
     private double _nco, _out;
     private double _ms = 1e-6;
+    // AGC oprit: zgomotul de fond (minimul puterii pe blocuri de 50 ms, din ultimele 2 s)
+    private readonly double[] _blocks = new double[200];   // 10 s de blocuri de 50 ms: o statie care emite continuu sub 10 s nu ridica fondul
+    private int _blockAt, _blockN, _blocksSeen;
+    private double _blockSum, _noise;
     private volatile Tuning? _tuning;
 
     private sealed record Tuning(double RfAtZeroAudio, int Sign);
@@ -76,11 +80,38 @@ public sealed class IqAudioOut
     public int Taps => _taps.Length + _taps2.Length;
 
     /// <summary>Acordul: frecventa RF a tonului audio 0 si sensul (+1 USB, -1 LSB); null = liniste.</summary>
+    /// <summary>AGC-ul (ca la statie): Rapid, Lent sau Oprit (castig fix dupa zgomot, cu limitator).</summary>
+    public SdrAgcMode Agc { get; set; } = SdrAgcMode.Rapid;
+
+    /// <summary>AGC oprit: nivelul zgomotului de fond la iesire (RMS); semnalele urca peste el, limitate lin.</summary>
+    public const float NoiseRms = 0.02f;
+
+    /// <summary>Limitatorul lin de la iesire (tanh): pana pe la jumatate din el e practic liniar.</summary>
+    public const float LimitLevel = 0.7f;
+
     public void Tune(double rfAtZeroAudio, int sign) => _tuning = new Tuning(rfAtZeroAudio, sign >= 0 ? 1 : -1);
 
     public void Untune() => _tuning = null;
 
     public bool IsTuned => _tuning != null;
+
+    /// <summary>Ultimul bloc: banda audio era in IQ (altfel, liniste: frecventa e prea aproape de marginea IQ-ului).</summary>
+    public bool LastInside { get; private set; }
+
+    /// <summary>Ultimul bloc: puterea audio inainte de AGC (suma a^2) si cate esantioane (diagnostic).</summary>
+    public double LastPreSum { get; private set; }
+
+    /// <summary>Castigul AGC-ului la sfarsitul ultimului bloc (diagnostic).</summary>
+    public float LastGain { get; private set; }
+
+    /// <summary>AGC: viteza de coborare a castigului (1/s, pe putere; impulsul e limitat la 4x nivelul).</summary>
+    public const double AgcAttack = 10;
+
+    /// <summary>AGC: viteza de urcare a castigului (1/s, pe putere): 20 dB in ~1,5 s.</summary>
+    public const double AgcRelease = 3;
+
+    /// <summary>AGC lent: coborare si urcare (1/s, pe putere).</summary>
+    public const double AgcAttackSlow = 2, AgcReleaseSlow = 0.6;
 
     /// <summary>Nivelul RMS al audio-ului iesit (AGC-ul il tine pe aici).</summary>
     public const float TargetRms = 0.1f;
@@ -97,8 +128,11 @@ public sealed class IqAudioOut
         double mid = t == null ? 0 : t.RfAtZeroAudio + t.Sign * CenterAudioHz - centerHz;
         // mijlocul benzii audio in IQ (la rate IQ mici, marginea benzii audio poate iesi din IQ: acolo e doar zgomot)
         bool inside = t != null && Math.Abs(mid) + 300 < IqRate / 2.0;
+        LastInside = inside;
         double step = -2 * Math.PI * mid / IqRate;
         double outStep = 2 * Math.PI * CenterAudioHz / AudioRate;
+        double preSum = 0;
+        float lastG = LastGain;
         for (int k = 0; k < pairs; k++)
         {
             float i0 = iq[2 * k], q0 = iq[2 * k + 1];
@@ -132,12 +166,55 @@ public sealed class IqAudioOut
             _out += outStep;
             if (_out > Math.PI) _out -= 2 * Math.PI;
             float a = (float)(yi * oc - yq * os);
-            // AGC: urca incet (~2 s), coboara repede (~20 ms), ca un semnal puternic nou sa nu sature decodorul
-            double p = (double)a * a;
-            _ms += (p - _ms) * (p > _ms ? 50.0 : 0.5) / AudioRate;
-            float g = (float)Math.Min(TargetRms / Math.Sqrt(_ms + 1e-12), 1e5);
-            audio[count++] = Math.Clamp(a * g, -1f, 1f);
+            // AGC imun la impulsuri: un esantion conteaza cel mult de 4 ori nivelul de acum, coboara in ~100 ms (un
+            // semnal puternic nou ajunge la nivel in ~0,2 s; o pocnitura de cativa ms schimba castigul sub 1 dB) si
+            // urca inapoi in ~1,5 s la 20 dB. Inainte coboara in 20 ms si urca in 2 s: dupa fiecare pocnitura
+            // receptorul tacea 10-15 s.
+            double p0 = (double)a * a;
+            preSum += p0;
+            float g;
+            var mode = Agc;
+            if (mode == SdrAgcMode.Oprit)
+            {
+                // castig fix dupa zgomotul de fond: nivelurile raman ca in banda (ca fisierul ascultat direct), fara
+                // "respiratii" cand intra si ies statiile tari; ele trec prin limitator
+                _blockSum += p0;
+                if (++_blockN >= AudioRate / 20)
+                {
+                    _blocks[_blockAt] = _blockSum / _blockN;
+                    _blockAt = (_blockAt + 1) % _blocks.Length;
+                    _blockSum = 0; _blockN = 0;
+                    int seen = Math.Min(++_blocksSeen, _blocks.Length);
+                    double min = double.MaxValue;
+                    for (int j = 0; j < seen; j++) min = Math.Min(min, _blocks[j]);
+                    _noise = _blocksSeen <= 2 ? min : _noise + (min - _noise) * 0.05;   // ~1 s
+                }
+                g = _noise > 0 ? (float)Math.Min(NoiseRms / Math.Sqrt(_noise + 1e-20), 1e5) : 0f;
+            }
+            else
+            {
+                double attack = mode == SdrAgcMode.Lent ? AgcAttackSlow : AgcAttack;
+                double release = mode == SdrAgcMode.Lent ? AgcReleaseSlow : AgcRelease;
+                double p = Math.Min(p0, Math.Max(4 * _ms, 1e-10));
+                _ms += (p - _ms) * (p > _ms ? attack : release) / AudioRate;
+                g = (float)Math.Min(TargetRms / Math.Sqrt(_ms + 1e-12), 1e5);
+            }
+            lastG = g;
+            audio[count++] = LimitLevel * MathF.Tanh(a * g / LimitLevel);
         }
+        LastPreSum = preSum;
+        LastGain = lastG;
         return count;
     }
+}
+
+/// <summary>AGC-ul receptorului SDR din skimmer.</summary>
+public enum SdrAgcMode
+{
+    /// <summary>Ca AGC FAST la statie: un semnal tare coboara castigul in ~0,1 s, revine in ~1,5 s.</summary>
+    Rapid,
+    /// <summary>Ca AGC SLOW: schimbari mai line, in cateva secunde.</summary>
+    Lent,
+    /// <summary>Castig fix dupa zgomotul de fond, semnalele tari limitate lin: sunetul ramane ca in banda.</summary>
+    Oprit,
 }

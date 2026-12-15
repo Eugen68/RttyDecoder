@@ -34,12 +34,13 @@
                           ToolTip="La fiecare pornire, un fisier text cu tot ce se intampla: statii gasite, confirmate, indicative, in pauza, revenite, scoase si de ce, cu frecventa si ora; QSY-uri, mutarile receptorului si un rezumat pe minut" />
                 <MenuItem Header="Deschide folderul j_urnalelor" Click="OnOpenJournalFolder" />
                 <MenuItem Header="Alege folderul jurnalelor..." Click="OnChooseJournalFolder" />
-                <Separator />
-                <MenuItem Header="_Goleste lista" Command="{Binding ClearCommand}" />
             </MenuItem>
             <MenuItem Header="S_etari">
                 <MenuItem Header="_SDR..." Click="OnSdrSettings" ToolTip="Receptorul SDR: sursa IQ, centrul, LNA si atenuarea pe banda, AGC, corectia ppm, notch" />
                 <MenuItem Header="_Network..." Click="OnNetworkSettings" ToolTip="Spoturile pentru logger: serverul telnet, portul, accesul din retea" />
+                <Separator />
+                <MenuItem Header="_Clear" Command="{Binding ClearCommand}"
+                          ToolTip="Sterge acum toate statiile din lista si de pe banda; skimmer-ul le cauta din nou pe cele care emit" />
             </MenuItem>
             <MenuItem x:Name="KeepAboveItem" Header="_Deasupra decodorului" IsCheckable="True"
                       Checked="OnKeepAboveChanged" Unchecked="OnKeepAboveChanged"

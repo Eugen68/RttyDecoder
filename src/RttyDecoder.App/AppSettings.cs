@@ -34,6 +34,12 @@ public sealed class AppSettings
     /// <summary>Volumul monitorizarii (0-100). Butonul MONITOR porneste mereu oprit.</summary>
     public double MonitorVolume { get; set; } = 50;
 
+    /// <summary>Placa pe care se aude MONITOR (id WASAPI); gol = iesirea implicita a Windows.</summary>
+    public string? MonitorDeviceId { get; set; }
+
+    /// <summary>AGC-ul receptorului SDR din skimmer: Rapid, Lent sau Oprit.</summary>
+    public string? SdrAgc { get; set; }
+
     /// <summary>Indicativul propriu (evidentiat altfel, neinclus in lista statiilor).</summary>
     public string? MyCall { get; set; }
 

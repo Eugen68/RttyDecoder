@@ -69,6 +69,74 @@ public class IqAudioOutTests
     }
 
     [Fact]
+    public void PocnituraNuOpresteReceptorul()
+    {
+        // un ton constant si, la 2 s, o pocnitura de 5 ms cu 40 dB peste el (QRN): nivelul revine imediat
+        const int rate = 96000;
+        long dial = 14_081_000;
+        var o = new IqAudioOut(rate);
+        o.Tune(dial + 2125, -1);
+        var iq = Tone(rate, dial, 4);
+        var rnd = new Random(7);
+        for (int k = 2 * rate; k < 2 * rate + rate / 200; k++)
+        {
+            iq[2 * k] += (float)(rnd.NextDouble() - 0.5) * 2f;
+            iq[2 * k + 1] += (float)(rnd.NextDouble() - 0.5) * 2f;
+        }
+        var y = Run(o, iq);
+        int ar = o.AudioRate;
+        double Rms(double from, double to) => Math.Sqrt(y[(int)(from * ar)..(int)(to * ar)].Average(v => (double)v * v));
+        double before = Rms(1.5, 1.95);
+        Assert.InRange(before, 0.05, 0.2);
+        // 100 ms dupa pocnitura semnalul se aude ca inainte (cel mult 3 dB mai incet), nu tace secunde
+        Assert.True(20 * Math.Log10(Rms(2.1, 2.3) / before) > -3, $"{Rms(2.1, 2.3)} fata de {before}");
+        Assert.True(20 * Math.Log10(Rms(3.0, 3.5) / before) > -1);
+    }
+
+    [Fact]
+    public void StatiaTareNouaAjungeRepedeLaNivel()
+    {
+        // linistea (zgomot slab), apoi o statie cu 40 dB mai tare: in 0,3 s AGC-ul a adus-o la nivel
+        const int rate = 96000;
+        long dial = 14_081_000;
+        var o = new IqAudioOut(rate);
+        o.Tune(dial + 2125, -1);
+        var iq = Tone(rate, dial, 3, amp: 0.0001f);
+        var tare = Tone(rate, dial, 3, amp: 0.01f);
+        for (int k = rate; k < 3 * rate; k++) { iq[2 * k] = tare[2 * k]; iq[2 * k + 1] = tare[2 * k + 1]; }
+        var y = Run(o, iq);
+        int ar = o.AudioRate;
+        double rms = Math.Sqrt(y[(int)(1.3 * ar)..(int)(1.6 * ar)].Average(v => (double)v * v));
+        Assert.InRange(rms, 0.05, 0.2);
+    }
+
+    [Fact]
+    public void AgcOpritStatiaTareNuInmoaieCeaSlaba()
+    {
+        // zgomot + o statie slaba; la 2 s apare in banda una cu 20 dB mai tare si emite 6 s: cu AGC oprit cea slaba nu scade
+        const int rate = 96000;
+        long dial = 14_081_000;
+        var o = new IqAudioOut(rate) { Agc = SdrAgcMode.Oprit };
+        o.Tune(dial + 2125, -1);
+        var iq = Tone(rate, dial, 8, amp: 0.001f);
+        var rnd = new Random(3);
+        for (int k = 0; k < iq.Length; k++) iq[k] += (float)(rnd.NextDouble() - 0.5) * 0.002f;
+        var tare = Tone(rate, dial + 2125 - 1000, 8, amp: 0.01f);   // pe 1000 Hz audio
+        for (int k = 2 * rate; k < 8 * rate; k++) { iq[2 * k] += tare[2 * k]; iq[2 * k + 1] += tare[2 * k + 1]; }
+        var y = Run(o, iq);
+        int ar = o.AudioRate;
+        Assert.All(y, v => Assert.InRange(v, -IqAudioOut.LimitLevel, IqAudioOut.LimitLevel));
+        double Slaba(double from, double to)
+        {
+            var seg = y[(int)(from * ar)..(int)(to * ar)];
+            return Power(seg.Concat(seg).ToArray(), ar, 2125);
+        }
+        double inainte = Slaba(1.0, 1.9), dupa = Slaba(6.0, 7.9);
+        Assert.True(Db(inainte, 1e-12) > -60, $"slaba {inainte}");
+        Assert.True(Math.Abs(Db(dupa, inainte)) < 3, $"{Db(dupa, inainte):F1} dB");
+    }
+
+    [Fact]
     public void UsbSiSpectrulInversat()
     {
         const int rate = 96000;

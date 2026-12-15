@@ -56,7 +56,7 @@ public sealed class SkimmerJournal : IDisposable
             foreach (var l in info.Split('\n')) _w.WriteLine("# " + l.TrimEnd('\r'));
             _w.WriteLine("# Coloane: ora UTC | timp IQ (mm:ss de la pornire; la WAV, pozitia in fisier) | eveniment | #statie | Mark kHz | dB | indicativ | detalii");
             _w.WriteLine("# Evenimente: GASITA (pereche noua), CONFIRMATA (RTTY), RESPINSA (nu e RTTY), INDICATIV, PAUZA, REVINE, SCOASA,");
-            _w.WriteLine("#   DECODOARE (procesorul), START, STOP, CENTRU, QSY, RIG, IQ, STARE (rezumat pe minut).");
+            _w.WriteLine("#   DECODOARE (procesorul), START, STOP, CENTRU, QSY, RIG, IQ, CLEAR, STARE (rezumat pe minut).");
             _w.WriteLine("#   La PAUZA si SCOASA, dupa \"|\" vine ultimul text decodat.");
             _w.WriteLine("#");
         }
