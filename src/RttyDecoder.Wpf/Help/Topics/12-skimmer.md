@@ -106,7 +106,12 @@ In fereastra principala, la **Intrare**, alege **SDR: receptor din skimmer**: de
 - **fara statie** (de exemplu cu un fisier WAV IQ) urmeaza statia aleasa in skimmer: dublu clic pe ea (in lista sau pe banda) si receptorul SDR se muta acolo, in LSB, cu Mark-ul pe 2125 Hz si Space-ul pe 2295 Hz; pana la primul QSY decodorul primeste liniste;
 - trebuie pornit skimmer-ul (el aduce IQ-ul);
 - butonul **Monitor** (dupa Reglaje) il face sa se auda;
-- banda audio e ~150-3050 Hz, cu un AGC imun la impulsuri: o pocnitura (QRN) nu-l face sa taca, un semnal puternic nou ajunge la nivel in ~0,2 s, iar dupa el castigul urca inapoi in ~1,5 s;
+- banda audio e ~150-3050 Hz; **AGC SDR** (langa Monitor) alege castigul:
+  - *Rapid* (implicit): imun la impulsuri; o pocnitura (QRN) nu-l face sa taca, un semnal puternic nou ajunge la nivel in ~0,2 s, iar dupa el castigul urca inapoi in ~1,5 s;
+  - *Lent*: la fel, dar de ~5 ori mai incet; nivelul variaza mai putin intre statii;
+  - *Oprit*: castig fix, dupa zgomotul de fond din ultimele ~10 s; statiile se aud cu nivelurile lor din banda, cele tari trec printr-un limitator;
+- pauzele dintre emisii (CQ, raspuns, schimb) sunt liniste si in receptor, si la decodor: intr-un program SDR care asculta toata banda le acopera celelalte statii, in receptorul de 3 kHz nu;
+- tooltip-ul butonului Monitor numara golurile de redare, momentele fara frecventa si iesirile frecventei din banda IQ;
 - cu **Urmareste VFO-ul** din Setari > SDR receptorul se muta singur cand VFO-ul iese din banda IQ;
 - in timpul emisiei decodorul sta, ca la audio-ul statiei.
 

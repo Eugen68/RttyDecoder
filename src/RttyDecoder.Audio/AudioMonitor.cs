@@ -47,7 +47,7 @@ public sealed class AudioMonitor : IDisposable
     }
 
     [SupportedOSPlatform("windows")]
-    private static IWavePlayer CreateWaveOut() => new WaveOutEvent { DesiredLatency = 100, NumberOfBuffers = 4 };
+    private static IWavePlayer CreateWaveOut() => new WaveOutEvent { DesiredLatency = 300, NumberOfBuffers = 3 };   // bucati de 100 ms: un fir intarziat de procesor nu mai face goluri
 
     private static IWavePlayer DefaultPlayer() =>
         OperatingSystem.IsWindows() ? CreateWaveOut() : throw new PlatformNotSupportedException("Monitorizarea audio merge doar pe Windows.");

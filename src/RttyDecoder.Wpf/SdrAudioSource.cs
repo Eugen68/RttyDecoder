@@ -43,6 +43,14 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
     /// <summary><see cref="HoldTuningMs"/>; testele il scurteaza.</summary>
     internal int HoldMs { get; set; } = HoldTuningMs;
 
+    private volatile int _agc;
+    /// <summary>AGC-ul receptorului (se aplica din mers).</summary>
+    public RttyDecoder.Core.Skimmer.SdrAgcMode Agc
+    {
+        get => (RttyDecoder.Core.Skimmer.SdrAgcMode)_agc;
+        set => _agc = (int)value;
+    }
+
     private (double RfAtZeroAudio, int Sign)? _held;
     private long _heldAt;
     private bool _silent = true;
@@ -50,8 +58,15 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
     /// <summary>De cate ori receptorul a ramas fara frecventa (dupa <see cref="HoldTuningMs"/>) si a dat liniste.</summary>
     public int SilentGaps { get; private set; }
 
+    /// <summary>De cate ori banda audio a iesit din IQ (frecventa prea aproape de marginea lui) si a dat liniste.</summary>
+    public int OutsideGaps { get; private set; }
+    private bool _outside;
+
     /// <summary>Receptorul a ramas fara frecventa si da liniste (pe firul IQ-ului).</summary>
     public event Action? WentSilent;
+
+    /// <summary>Banda audio a iesit din IQ si receptorul da liniste (pe firul IQ-ului).</summary>
+    public event Action? WentOutside;
 
     public event Action<float[], int, int>? SamplesAvailable;
     public event Action<Exception?>? Stopped;
@@ -82,6 +97,7 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
         if (!_running || rate < 6400) return;
         _lastIq = Environment.TickCount64;
         if (_out == null || _out.IqRate != rate) _out = new IqAudioOut(rate);   // alta rata: alt filtru
+        _out.Agc = Agc;
         long now = Environment.TickCount64;
         var t = tuning();
         if (t != null) { _held = t; _heldAt = now; }
@@ -104,6 +120,13 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
         int max = pairs / Math.Max(1, rate / _out.AudioRate) + 2;
         if (_audio.Length < max) _audio = new float[max];
         int n = _out.Process(iq.AsSpan(0, 2 * pairs), pairs, centerHz, mirror, _audio);
+        bool outside = _out.IsTuned && !_out.LastInside;
+        if (outside && !_outside)
+        {
+            OutsideGaps++;
+            try { WentOutside?.Invoke(); } catch { }
+        }
+        _outside = outside;
         if (n > 0) SamplesAvailable?.Invoke(_audio, n, _out.AudioRate);
     }
 }

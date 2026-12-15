@@ -193,6 +193,9 @@
             </ToggleButton>
             <Slider Width="80" Minimum="0" Maximum="100" Value="{Binding MonitorVolume}" VerticalAlignment="Center"
                     ToolTip="Volumul monitorizarii" />
+            <TextBlock Text="AGC SDR:" VerticalAlignment="Center" Margin="12,0,4,0" />
+            <ComboBox Width="72" ItemsSource="{Binding SdrAgcModes}" SelectedItem="{Binding SdrAgc}"
+                      ToolTip="AGC-ul receptorului SDR din skimmer (intrarea &quot;SDR: receptor din skimmer&quot;), ca la statie. Rapid: un semnal tare coboara castigul in ~0,1 s, revine in ~1,5 s. Lent: schimbari mai line. Oprit: castig fix dupa zgomotul de fond, semnalele tari limitate lin - sunetul ramane ca in banda, fara coborari cand intra si ies statiile tari." />
         </WrapPanel>
 
         <!-- REGLAJE -->

@@ -111,6 +111,32 @@ public class IqAudioOutTests
     }
 
     [Fact]
+    public void AgcOpritStatiaTareNuInmoaieCeaSlaba()
+    {
+        // zgomot + o statie slaba; la 2 s apare in banda una cu 20 dB mai tare si emite 6 s: cu AGC oprit cea slaba nu scade
+        const int rate = 96000;
+        long dial = 14_081_000;
+        var o = new IqAudioOut(rate) { Agc = SdrAgcMode.Oprit };
+        o.Tune(dial + 2125, -1);
+        var iq = Tone(rate, dial, 8, amp: 0.001f);
+        var rnd = new Random(3);
+        for (int k = 0; k < iq.Length; k++) iq[k] += (float)(rnd.NextDouble() - 0.5) * 0.002f;
+        var tare = Tone(rate, dial + 2125 - 1000, 8, amp: 0.01f);   // pe 1000 Hz audio
+        for (int k = 2 * rate; k < 8 * rate; k++) { iq[2 * k] += tare[2 * k]; iq[2 * k + 1] += tare[2 * k + 1]; }
+        var y = Run(o, iq);
+        int ar = o.AudioRate;
+        Assert.All(y, v => Assert.InRange(v, -IqAudioOut.LimitLevel, IqAudioOut.LimitLevel));
+        double Slaba(double from, double to)
+        {
+            var seg = y[(int)(from * ar)..(int)(to * ar)];
+            return Power(seg.Concat(seg).ToArray(), ar, 2125);
+        }
+        double inainte = Slaba(1.0, 1.9), dupa = Slaba(6.0, 7.9);
+        Assert.True(Db(inainte, 1e-12) > -60, $"slaba {inainte}");
+        Assert.True(Math.Abs(Db(dupa, inainte)) < 3, $"{Db(dupa, inainte):F1} dB");
+    }
+
+    [Fact]
     public void UsbSiSpectrulInversat()
     {
         const int rate = 96000;
