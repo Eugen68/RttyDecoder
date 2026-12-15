@@ -103,6 +103,18 @@ public sealed partial class RttyDecoderViewModel
         };
     }
 
+    /// <summary>
+    /// Acordul iesirii audio din IQ (<see cref="SdrAudioSource"/>): dreapta RF = A + sign * audio, din frecventa si
+    /// modul statiei, la fel ca waterfall-ul. Null fara statie (sau intr-un mod fara audio, AM/FM). Pe firul receptorului.
+    /// </summary>
+    internal (double RfAtZeroAudio, int Sign)? SdrTuning()
+    {
+        var s = _rigState;
+        if (!s.Connected || s.FrequencyHz <= 0) return null;
+        if (AudioToRf(s.FrequencyHz, s.Mode, 0) is not { } a || AudioToRf(s.FrequencyHz, s.Mode, 1000) is not { } b) return null;
+        return (a, b > a ? 1 : -1);
+    }
+
     private Func<double, double?>? _waterfallRf;
     /// <summary>Ton audio -&gt; RF pentru cursorul waterfall-ului (null fara statie conectata).</summary>
     public Func<double, double?>? WaterfallRf { get => _waterfallRf; private set => Set(ref _waterfallRf, value); }

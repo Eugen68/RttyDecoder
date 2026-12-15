@@ -95,6 +95,15 @@ Butonul **● REC** (langa PORNESTE, sau **Sursa > Inregistreaza IQ**) salveaza 
 
 O inregistrare reala de pe RSP1A e cea mai buna proba pentru reglaje (pragul, marginea benzii, zgomotul): se reda de cate ori e nevoie, cu aceleasi statii.
 
+## Decodorul ascultand prin SDR
+
+In fereastra principala, la placa de sunet, alege **SDR: IQ din skimmer (urmeaza VFO-ul)**: decodorul primeste audio din IQ-ul RSP1A in loc de audio-ul statiei. E un al doilea receptor SSB pe frecventa si in modul statiei (RTTY-L / RTTY-U, LSB / USB, DATA), deci Mark-ul si Space-ul cad pe aceleasi tonuri ca de la statie; QSY, waterfall-ul si emisia merg ca pana acum.
+
+- trebuie pornit skimmer-ul (receptorul SDR) si conectata statia prin CAT (de acolo se stie frecventa); fara statie, decodorul primeste liniste;
+- banda audio e ~150-3050 Hz, cu un AGC lent (urca in ~2 s, coboara repede la un semnal puternic nou);
+- cu **Urmareste VFO-ul** din Setari > SDR receptorul se muta singur cand VFO-ul iese din banda IQ;
+- in timpul emisiei decodorul sta, ca la audio-ul statiei.
+
 ## Jurnalul statiilor
 
 La fiecare PORNESTE skimmer-ul scrie un fisier text in *Documente\RttyDecoder\Jurnal* (Sursa > Deschide folderul jurnalelor; alt folder din Sursa > Alege folderul jurnalelor; se opreste din Sursa > Salveaza jurnalul statiilor). Numele: `Skimmer_<data>_<ora>Z.txt`.

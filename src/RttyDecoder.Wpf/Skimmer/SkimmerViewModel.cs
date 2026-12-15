@@ -517,6 +517,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
                 long c = src is ITunableIqSource ? src.CenterHz : Interlocked.Read(ref _manualCenter);
                 s.Feed(iq, pairs, c);
                 Record(iq, pairs, rate, c);
+                if (SkimmerIqTap.HasListeners) SkimmerIqTap.Publish(iq, pairs, rate, c, Settings.Mirror);
             };
             source.Log += text => _dispatcher.BeginInvoke(() => Message = text);
             if (source is WavIqSource wav)

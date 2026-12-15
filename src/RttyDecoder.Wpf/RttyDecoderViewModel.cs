@@ -446,6 +446,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
         {
             Message = "Nu pot lista placile de sunet: " + e.Message;
         }
+        Devices.Add(SdrAudioSource.Device);   // al doilea receptor din IQ-ul skimmer-ului (RSP1A)
         SelectedDevice = Devices.FirstOrDefault(d => d.Id == selectat)
                          ?? Devices.FirstOrDefault(d => d.IsDefault)
                          ?? Devices.FirstOrDefault();
@@ -462,14 +463,18 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         StopSource();
-        var src = new WasapiInputSource(SelectedDevice?.Id, Channel);
+        IAudioSource src = SelectedDevice?.Id == SdrAudioSource.DeviceId
+            ? new SdrAudioSource(SdrTuning)
+            : new WasapiInputSource(SelectedDevice?.Id, Channel);
         try
         {
             Attach(src, file: false);
             Receiver.Start();
             src.Start();
-            SourceName = src.Name + $" ({src.SampleRate} Hz)";
-            Message = "";
+            SourceName = src is SdrAudioSource ? src.Name : src.Name + $" ({src.SampleRate} Hz)";
+            Message = src is SdrAudioSource
+                ? "Audio din IQ-ul skimmer-ului, pe frecventa si modul statiei: porneste skimmer-ul (SDRplay) si conecteaza statia (CAT)."
+                : "";
         }
         catch (Exception e)
         {
