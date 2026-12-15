@@ -20,6 +20,10 @@ public sealed class WasapiIqSource : IIqSource
     private readonly int _channels;
     private float[] _interleaved = Array.Empty<float>();
     private float[] _iq = Array.Empty<float>();
+    private readonly IqHandoff _handoff;
+
+    /// <summary>Bufferul placii (ms): destul cat o pauza scurta a programului sa nu piarda date din cablu.</summary>
+    public const int CaptureBufferMs = 100;
 
     public WasapiIqSource(string? deviceId, long centerHz)
     {
@@ -27,7 +31,7 @@ public sealed class WasapiIqSource : IIqSource
         _device = deviceId != null ? en.GetDevice(deviceId) : en.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
         try
         {
-            _capture = new WasapiCapture(_device, true, 20);
+            _capture = new WasapiCapture(_device, true, CaptureBufferMs);
             var fmt = _capture.WaveFormat;
             _channels = fmt.Channels;
             if (_channels < 2)
@@ -43,6 +47,8 @@ public sealed class WasapiIqSource : IIqSource
         }
         Name = _device.FriendlyName;
         CenterHz = centerHz;
+        // firul placii doar copiaza; skimmer-ul, receptorul SDR si decodorul lucreaza pe firul IQ-ului
+        _handoff = new IqHandoff(SampleRate, (iq, pairs, rate) => Iq?.Invoke(iq, pairs, rate), text => Log?.Invoke(text));
         _capture.DataAvailable += OnData;
         _capture.RecordingStopped += (_, e) => { if (e.Exception != null) Log?.Invoke("Intrarea IQ s-a oprit: " + e.Exception.Message); };
     }
@@ -76,13 +82,14 @@ public sealed class WasapiIqSource : IIqSource
             _iq[2 * f] = _interleaved[f * _channels];
             _iq[2 * f + 1] = _interleaved[f * _channels + 1];
         }
-        Iq?.Invoke(_iq, frames, SampleRate);
+        _handoff.Write(_iq.AsSpan(0, 2 * frames), frames);
     }
 
     public void Dispose()
     {
         Stop();
         _capture.Dispose();
+        _handoff.Dispose();
         _device.Dispose();
     }
 }
