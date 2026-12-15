@@ -140,15 +140,15 @@ public sealed class SkimmerRow : ObservableObject
                 else if (CallScore < SkimmerCalls.Sure || pick.Score > CallScore)
                 {
                     // un indicativ sigur nu se schimba cu unul mai slab (un corespondent pomenit o data)
-                    Callsign = pick.Match.Callsign;
-                    Call = pick.Match.Callsign.Full;
-                    CallScore = pick.Score;
-                    IsConfirmed = pick.Match.Status == CallsignStatus.Known;
-                    Country = pick.Match.Entity?.Name ?? "";
-                    Prefix = pick.Match.Entity?.PrimaryPrefix ?? "";
-                    Place = pick.Match.Entity is { } en ? $"{en.Continent} · CQ {en.CqZone} · ITU {en.ItuZone}" : "";
+                    SetCall(pick.Match, pick.Score);
                     callChanged = true;
                 }
+            }
+            // alt run pe aceeasi frecventa: cel vechi are scor mare din tot textul, dar nu mai cheama CQ
+            if (Call.Length > 0 && SkimmerCalls.Handover(text, Call, recognize) is { } next)
+            {
+                SetCall(next.Match, Math.Max(next.Score, SkimmerCalls.Sure));
+                callChanged = true;
             }
             // indicativul auzit din nou: in textul nou de la sfarsit (spoturile doar cu indicativul proaspat)
             string tail = flat.Length > HeardTail ? flat[^HeardTail..] : flat;
@@ -156,6 +156,17 @@ public sealed class SkimmerRow : ObservableObject
             _heardTail = tail;
         }
         return callChanged;
+    }
+
+    private void SetCall(CallsignMatch m, int score)
+    {
+        Callsign = m.Callsign;
+        Call = m.Callsign.Full;
+        CallScore = score;
+        IsConfirmed = m.Status == CallsignStatus.Known;
+        Country = m.Entity?.Name ?? "";
+        Prefix = m.Entity?.PrimaryPrefix ?? "";
+        Place = m.Entity is { } en ? $"{en.Continent} · CQ {en.CqZone} · ITU {en.ItuZone}" : "";
     }
 
     /// <summary>

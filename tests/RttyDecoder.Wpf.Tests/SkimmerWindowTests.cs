@@ -40,6 +40,25 @@ public class SkimmerWindowTests
     }
 
     [Fact]
+    public void AltRunPeAceeasiFrecventaIaLocul()
+    {
+        // JH0WJE a terminat run-ul; HA8AT cheama CQ pe aceeasi frecventa (emisiile despartite de CR LF)
+        string text = "TU 599 035 035\r\nTU JH0WJE QRZ?\r\nDK1OAX TU 599\r\nCQ TEST DE HA8AT HA8AT HA8AT K\r\nWA1FXK WA1FXK\r\n";
+        Assert.Equal("HA8AT", SkimmerCalls.Handover(text, "JH0WJE", Recognizer.Recognize)?.Match.Callsign.Full);
+        // acelasi run: nimic
+        Assert.Null(SkimmerCalls.Handover(text, "HA8AT", Recognizer.Recognize));
+    }
+
+    [Fact]
+    public void CorespondentulDupaCqNuIaLoculRunului()
+    {
+        // "TU I4DZ CQ" e sfarsitul emisiei run-ului; SP5TWA cheama in emisia lui, nu e run
+        string text = "TU 599 032 032\r\nTU I4DZ CQ\r\nSP5TWA SP5TWA SP5TWA\r\nSP5TWA 599 009 009\r\nTU 599 017 017 SP5TWA\r\n";
+        Assert.Null(SkimmerCalls.Handover(text, "I4DZ", Recognizer.Recognize));
+        Assert.Equal("I4DZ", CallOf("CQ TEST DE I4DZ I4DZ K\r\n" + text));
+    }
+
+    [Fact]
     public void IndicativulPropriuNiciodata()
     {
         Assert.Null(CallOf("YO9VA YO9VA 599 001"));

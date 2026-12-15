@@ -32,10 +32,28 @@ public static class SkimmerCalls
     public static string[] Words(string text) =>
         text.ToUpperInvariant().Split(Separators, StringSplitOptions.RemoveEmptyEntries);
 
+    /// <summary>
+    /// Cuvintele si emisia fiecaruia: emisiile se despart prin CR / LF (macro-urile de concurs incep cu ele). Fara
+    /// granita "TU I4DZ CQ" s-ar lipi de "SP5TWA SP5TWA" de dupa, si CQ-ul run-ului ar parea al corespondentului.
+    /// </summary>
+    private static (string[] Words, int[] Segment) Tokens(string text)
+    {
+        var words = new List<string>();
+        var seg = new List<int>();
+        int k = 0;
+        foreach (var line in text.ToUpperInvariant().Split('\r', '\n'))
+        {
+            bool any = false;
+            foreach (var w in line.Split(Separators, StringSplitOptions.RemoveEmptyEntries)) { words.Add(w); seg.Add(k); any = true; }
+            if (any) k++;
+        }
+        return (words.ToArray(), seg.ToArray());
+    }
+
     /// <summary>Cel mai probabil indicativ al statiei care emite, sau null.</summary>
     public static Pick? Best(string text, Func<string, CallsignMatch?> recognize)
     {
-        var words = Words(text);
+        var (words, seg) = Tokens(text);
         var scores = new Dictionary<string, (CallsignMatch Match, int Score, int Last)>(StringComparer.Ordinal);
         for (int i = 0; i < words.Length; i++)
         {
@@ -51,7 +69,7 @@ public static class SkimmerCalls
             string prev = i > 0 ? words[i - 1] : "", next = i + 1 < words.Length ? words[i + 1] : "";
             // CQ / TEST / QRZ in aceeasi emisie (cateva cuvinte in jur): statia care face run
             bool cq = false;
-            for (int k = Math.Max(0, i - 2); k < Math.Min(words.Length, i + 2) && !cq; k++) cq = IsCq(words[k]);
+            for (int k = Math.Max(0, i - 2); k < Math.Min(words.Length, i + 2) && !cq; k++) cq = seg[k] == seg[i] && IsCq(words[k]);
             if (prev == "DE") score += cq ? 4 : 1;   // "DE DL1ABC DL1ABC K" fara CQ: si un corespondent cheama asa
             if (IsCq(prev)) score += 3;
             if (IsCq(next)) score += 3;              // TEST W1AW W1AW TEST, TU W1AW CQ, TU W1AW QRZ?
@@ -74,6 +92,55 @@ public static class SkimmerCalls
             }
         }
         return best;
+    }
+
+    /// <summary>Cat de la sfarsitul textului se cauta un run nou pe aceeasi frecventa (~25 s de RTTY).</summary>
+    public const int HandoverTail = 150;
+
+    /// <summary>
+    /// Alt run pe frecventa: in ultimele <see cref="HandoverTail"/> caractere, cel mai nou indicativ dat ca run
+    /// ("CQ TEST DE X", "TEST X X TEST", "TU X QRZ?", in aceeasi emisie) nu e <paramref name="current"/>, iar
+    /// <paramref name="current"/> nu mai apare asa dupa el. Indicativul vechi are scor mare din tot textul (minute de
+    /// run), deci fara asta ar ramane pana iese din text. Noul trebuie sa fie cunoscut (MASTER.SCP / LoTW) sau dat
+    /// asa de doua ori, si tot el sa fie cel mai probabil in coada textului. Null: ramane cum e.
+    /// </summary>
+    public static Pick? Handover(string text, string current, Func<string, CallsignMatch?> recognize)
+    {
+        if (text.Length > HandoverTail) text = text[^HandoverTail..];
+        var (words, seg) = Tokens(text);
+        var last = new Dictionary<string, (CallsignMatch Match, int Last, int Count)>(StringComparer.Ordinal);
+        for (int i = 0; i < words.Length; i++)
+        {
+            var w = words[i];
+            if (w.Length < 3 || w is "CQ" or "DE" or "TEST" or "QRZ" or "TU" or "599" or "5NN" || !IsRunner(words, seg, i)) continue;
+            CallsignMatch? m;
+            try { m = recognize(w); }
+            catch (Exception) { continue; }
+            if (m == null || m.Status == CallsignStatus.Own || m.Length < w.Length - 2) continue;
+            string key = m.Callsign.Full;
+            last[key] = (m, i, last.TryGetValue(key, out var o) ? o.Count + 1 : 1);
+        }
+        string? newest = null;
+        int newestAt = -1;
+        foreach (var (key, v) in last)
+            if ((v.Match.Status == CallsignStatus.Known || v.Count >= 2) && v.Last > newestAt) { newest = key; newestAt = v.Last; }
+        if (newest == null || newest == current) return null;
+        if (last.TryGetValue(current, out var cur) && cur.Last > newestAt) return null;
+        return Best(text, recognize) is { } tail && tail.Match.Callsign.Full == newest ? tail : null;
+    }
+
+    /// <summary>Indicativul dat ca run, in aceeasi emisie: X CQ / X TEST / X QRZ?, CQ X, TEST X, CQ TEST DE X, CQ X X.</summary>
+    private static bool IsRunner(string[] words, int[] seg, int i)
+    {
+        bool Same(int j) => j >= 0 && j < words.Length && seg[j] == seg[i];
+        string prev = i > 0 ? words[i - 1] : "", next = i + 1 < words.Length ? words[i + 1] : "";
+        if (Same(i + 1) && IsCq(next)) return true;
+        if (Same(i - 1) && prev is "CQ" or "TEST") return true;
+        if (Same(i - 1) && prev == "DE")
+            for (int j = Math.Max(0, i - 3); j < i - 1; j++) if (Same(j) && words[j] is "CQ" or "TEST") return true;
+        if (Same(i - 1) && prev == words[i] && Same(i - 2) &&
+            (words[i - 2] is "CQ" or "TEST" || words[i - 2] == "DE" && Same(i - 3) && words[i - 3] is "CQ" or "TEST")) return true;
+        return false;
     }
 
     /// <summary>Statia cheama CQ (in ultimele <paramref name="tail"/> caractere): "CQ" ca un cuvant.</summary>

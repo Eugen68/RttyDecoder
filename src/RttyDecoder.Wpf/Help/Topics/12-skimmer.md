@@ -66,6 +66,8 @@ In **Setari > Network...** bifeaza **Spoturi telnet**: skimmer-ul porneste un se
 
 - frecventa e Mark-ul (ca afisajul statiei in RTTY-L), semnatura e indicativul tau cu **-#** (cum se recunosc skimmere-le);
 - se spoteaza doar statiile decodate cu indicativ sigur, o data la 10 minute pe aceeasi frecventa. Indicativul e cel de langa CQ / TEST / QRZ ("CQ TEST DE W1AW W1AW", "TEST W1AW W1AW TEST", "TU W1AW QRZ?"); intr-un pile-up, indicativele celor care cheama ("DE DL1ABC DL1ABC K", "DL1ABC TU 599") conteaza putin, oricat s-ar repeta;
+- cand un run se termina si altcineva cheama CQ pe aceeasi frecventa, indicativul trece pe cel nou cand acesta isi da indicativul ca run ("CQ TEST DE X", "TU X QRZ?"), fara sa astepte ca indicativul vechi sa iasa din text; emisiile se despart dupa randurile noi (CR/LF) din macro-uri, ca un corespondent care cheama imediat dupa "TU X CQ" sa nu para run;
+- indicativele speciale cu mai multe cifre (DM800KM, OU25AEI, 4U30B) se recunosc doar daca sunt in MASTER.SCP sau LoTW;
 - si doar cu indicativul auzit de curand (in ultimele ~150 de caractere, in ultimele 30 s): o statie care a plecat nu mai e spotata cu indicativul vechi, chiar daca frecventa ei mai pare ocupata;
 - **Din retea**: si alte calculatoare (de ex. logger-ul pe alt PC); altfel doar acest calculator.
 
