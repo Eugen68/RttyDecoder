@@ -49,7 +49,7 @@ In bara skimmer-ului raman **LNA − / +** si indicatorul **OVL** (suprasarcina)
 - **Banda IQ**: 48, 96 sau 192 kHz. **Seria receptorului**, daca sunt mai multe.
 - **Receptorul dupa VFO**: receptorul se muta singur cand VFO-ul statiei iese din banda vazuta, cu VFO-ul la un sfert de banda sub centru (departe de linia de continuu din mijloc). Cat timp VFO-ul ramane in banda, lista nu se pierde.
 - **Spectru inversat**: daca statiile apar oglindite (I si Q inversate pe drum).
-- **Centru fara statie (kHz)**: centrul benzii IQ cand statia nu e conectata; la WAV frecventa la care a fost inregistrat, la cablu virtual LO-ul din programul SDR.
+- **Centru fara statie (kHz)**: centrul benzii IQ cand statia nu e conectata; la WAV frecventa la care a fost inregistrat, la cablu virtual LO-ul din programul SDR. Se poate scrie si direct in casuta **Centru kHz** de langa REC (Enter il aplica).
 - **LNA (40m)** si **Atenuare IF (40m, dB)**: se tin minte **pe banda**. Cand statia (sau receptorul) trece pe alta banda, SDRplay-ul ia imediat LNA-ul si IF-ul tinute minte pentru ea; ce schimbi se pastreaza pentru banda de acum. O banda noua porneste de la valorile de atunci.
 - **LNA automat**: la suprasarcini repetate LNA-ul urca singur o treapta si coboara dupa 5 minute de liniste.
 - **Suprasarcina**: starea in direct (rosu = suprasarcina acum) - reglezi LNA-ul urmarind randul acesta.

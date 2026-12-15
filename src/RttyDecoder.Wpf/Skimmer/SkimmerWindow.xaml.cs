@@ -203,6 +203,14 @@ public partial class SkimmerWindow : Window
         _vm.Message = "Inregistrarile IQ se salveaza in " + dialog.FolderName;
     }
 
+    /// <summary>Enter in casuta centrului: aplica imediat (altfel abia la iesirea din casuta).</summary>
+    private void OnCenterKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter || sender is not System.Windows.Controls.TextBox box) return;
+        box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        e.Handled = true;
+    }
+
     private void OnOpenJournalFolder(object sender, RoutedEventArgs e)
     {
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = _vm.JournalFolder, UseShellExecute = true }); }

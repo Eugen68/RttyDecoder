@@ -67,6 +67,9 @@
                         </Style>
                     </Button.Style>
                 </Button>
+                <TextBlock Text="Centru kHz" Style="{StaticResource Lbl}" />
+                <TextBox Width="78" Margin="0,0,10,0" Text="{Binding CenterKhzText, UpdateSourceTrigger=LostFocus}" KeyDown="OnCenterKeyDown"
+                         ToolTip="Centrul benzii IQ fara statie conectata (la fel ca in Setari > SDR): la WAV frecventa la care a fost inregistrat, la cablu virtual LO-ul din programul SDR. Enter il aplica." />
                 <StackPanel Orientation="Horizontal" Visibility="{Binding IsRsp, Converter={StaticResource Visible}}">
                     <TextBlock Text="LNA" Style="{StaticResource Lbl}" />
                     <Button Content="−" Command="{Binding LnaDownCommand}" ToolTip="Mai putina atenuare (mai mult castig)" />
