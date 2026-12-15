@@ -41,6 +41,14 @@ public sealed class WasapiInputSource : IAudioSource
 
     public event Action<Exception?>? Stopped;
 
+    /// <summary>Ce vine stricat de la placa / cablu (liniste exacta in mijlocul semnalului, date lipsa), pe firul audio.</summary>
+    public event Action<string>? Log;
+
+    private IqHandoff? _handoff;
+
+    /// <summary>Bufferul placii (ms).</summary>
+    public const int CaptureBufferMs = 100;
+
     /// <summary>Dispozitivele de intrare active.</summary>
     public static IReadOnlyList<AudioDevice> ListDevices()
     {
@@ -69,9 +77,13 @@ public sealed class WasapiInputSource : IAudioSource
         using var en = new MMDeviceEnumerator();
         _device = _deviceId != null ? en.GetDevice(_deviceId) : en.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
         Name = _device.FriendlyName;
-        _capture = new WasapiCapture(_device, true, 50);
+        _capture = new WasapiCapture(_device, true, CaptureBufferMs);
         var fmt = _capture.WaveFormat;
         SampleRate = fmt.SampleRate;
+        // firul placii doar copiaza; decodorul lucreaza pe firul lui
+        _handoff?.Dispose();
+        _handoff = new IqHandoff(SampleRate, (buf, n, rate) => SamplesAvailable?.Invoke(buf, n, rate),
+            text => Log?.Invoke(text), channels: 1, label: "Intrarea audio");
         _channels = fmt.Channels;
         _convert = Converter(fmt);
         _capture.DataAvailable += OnData;
@@ -92,7 +104,7 @@ public sealed class WasapiInputSource : IAudioSource
         int n = _convert(e.Buffer, 0, e.BytesRecorded, _interleaved);
         if (_mono.Length < n) _mono = new float[n];
         int frames = Downmix.ToMono(_interleaved.AsSpan(0, n), _channels, _channel, _mono);
-        SamplesAvailable?.Invoke(_mono, frames, SampleRate);
+        _handoff?.Write(_mono.AsSpan(0, frames), frames);
     }
 
     private static readonly Guid IeeeFloatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
@@ -157,5 +169,7 @@ public sealed class WasapiInputSource : IAudioSource
         _capture = null;
         _device?.Dispose();
         _device = null;
+        _handoff?.Dispose();
+        _handoff = null;
     }
 }

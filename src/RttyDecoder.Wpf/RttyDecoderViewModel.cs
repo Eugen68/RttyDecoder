@@ -182,6 +182,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
                 _sdrSilences = 0;
                 _sdrOutside = 0;
                 _sdrDropouts = 0;
+                _inputGaps = 0;
                 UpdateMonitorToolTip();
                 Monitor.Start();
                 if (_file is { RealTime: false }) Message = "Monitorizare: se aude doar cu \"Timp real\" bifat.";
@@ -224,6 +225,8 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
 
     private int _monitorGaps, _sdrSilences, _sdrOutside, _sdrDropouts;
     private string _sdrLastDropout = "";
+    private int _inputGaps;
+    private string _lastInputGap = "";
 
     /// <summary>Modurile AGC ale receptorului SDR (pentru lista din fereastra).</summary>
     public IReadOnlyList<RttyDecoder.Core.Skimmer.SdrAgcMode> SdrAgcModes { get; } = Enum.GetValues<RttyDecoder.Core.Skimmer.SdrAgcMode>();
@@ -253,6 +256,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
         if (_monitorGaps > 0) info += $"\nGoluri de la pornire: {_monitorGaps} (sursa a intarziat); rezerva acum {Monitor.CurrentTargetMs:0} ms.";
         if (_sdrSilences > 0) info += $"\nReceptorul SDR a ramas fara frecventa de {_sdrSilences} ori (statia nu a raspuns la CAT peste {SdrAudioSource.HoldTuningMs / 1000} s): atunci e liniste.";
         if (_sdrOutside > 0) info += $"\nFrecventa receptorului SDR a iesit din banda IQ de {_sdrOutside} ori (prea aproape de marginea IQ-ului): atunci e liniste.";
+        if (_inputGaps > 0) info += $"\nProbleme venite de la placa / cablu: {_inputGaps}; ultima {_lastInputGap}";
         if (_sdrDropouts > 0) info += $"\nCaderi ale audio-ului SDR (nu pauze intre emisii): {_sdrDropouts}; ultima {_sdrLastDropout}.";
         MonitorToolTip = info.Length == 0 ? MonitorHelp : MonitorHelp + "\n" + info;
     }
@@ -541,6 +545,14 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
             ? new SdrAudioSource(SdrTuning)
             : new WasapiInputSource(SelectedDevice?.Id, Channel);
         if (src is SdrAudioSource sdr) sdr.Agc = SdrAgc;
+        if (src is WasapiInputSource card)
+            card.Log += text => _dispatcher.BeginInvoke(() =>
+            {
+                _inputGaps++;
+                _lastInputGap = text;
+                Message = text;
+                UpdateMonitorToolTip();
+            });
         if (src is SdrAudioSource sdr2)
         {
             sdr2.WentSilent += () => _dispatcher.BeginInvoke(() => { _sdrSilences++; UpdateMonitorToolTip(); });

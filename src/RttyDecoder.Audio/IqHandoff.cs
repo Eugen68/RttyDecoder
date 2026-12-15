@@ -16,7 +16,8 @@ public sealed class IqHandoff : IDisposable
     /// <summary>Liniste exacta mai lunga decat atat (ms) e un gol al sursei; mult mai lunga e o pauza / oprire.</summary>
     public const int MinGapMs = 10, MaxGapMs = 3000;
 
-    private readonly int _rate;
+    private readonly int _rate, _ch;
+    private readonly string _label;
     private readonly Action<float[], int, int> _deliver;
     private readonly Action<string> _log;
     private readonly float[] _ring;
@@ -33,13 +34,15 @@ public sealed class IqHandoff : IDisposable
     private double _baseDeficit = double.NaN;
     private long _lastCheck;
 
-    public IqHandoff(int rate, Action<float[], int, int> deliver, Action<string> log)
+    public IqHandoff(int rate, Action<float[], int, int> deliver, Action<string> log, int channels = 2, string label = "IQ")
     {
         _rate = rate;
+        _ch = channels;
+        _label = label;
         _deliver = deliver;
         _log = log;
-        _ring = new float[2 * (int)(rate * CapacitySeconds)];
-        _thread = new Thread(Run) { IsBackground = true, Name = "IQ", Priority = ThreadPriority.AboveNormal };
+        _ring = new float[_ch * (int)(rate * CapacitySeconds)];
+        _thread = new Thread(Run) { IsBackground = true, Name = label, Priority = ThreadPriority.AboveNormal };
         _thread.Start();
     }
 
@@ -57,19 +60,19 @@ public sealed class IqHandoff : IDisposable
         int dropped = 0;
         lock (_lock)
         {
-            int cap = _ring.Length / 2;
+            int cap = _ring.Length / _ch;
             int free = cap - _count;
             if (pairs > free) { dropped = pairs - free; pairs = free; }
             int tail = (_head + _count) % cap;
             int first = Math.Min(pairs, cap - tail);
-            iq[..(2 * first)].CopyTo(_ring.AsSpan(2 * tail));
-            if (pairs > first) iq.Slice(2 * first, 2 * (pairs - first)).CopyTo(_ring);
+            iq[..(_ch * first)].CopyTo(_ring.AsSpan(_ch * tail));
+            if (pairs > first) iq.Slice(_ch * first, _ch * (pairs - first)).CopyTo(_ring);
             _count += pairs;
         }
         if (dropped > 0)
         {
             Losses++;
-            Say($"IQ: {1000.0 * dropped / _rate:0} ms pierdute - prelucrarea nu tine pasul cu cablul.");
+            Say($"{_label}: {1000.0 * dropped / _rate:0} ms pierdute - prelucrarea nu tine pasul cu cablul.");
         }
         _signal.Set();
     }
@@ -78,14 +81,16 @@ public sealed class IqHandoff : IDisposable
     {
         for (int k = 0; k < pairs; k++)
         {
-            if (iq[2 * k] == 0f && iq[2 * k + 1] == 0f) { _zeroRun++; continue; }
+            bool zero = true;
+            for (int c = 0; c < _ch; c++) zero &= iq[_ch * k + c] == 0f;
+            if (zero) { _zeroRun++; continue; }
             if (_zeroRun > 0 && _seenSignal)
             {
                 double ms = 1000.0 * _zeroRun / _rate;
                 if (ms >= MinGapMs && ms <= MaxGapMs)
                 {
                     SilentGaps++;
-                    Say($"IQ: {ms:0} ms de liniste exacta din cablu (sursa / cablul a sarit date).");
+                    Say($"{_label}: {ms:0} ms de liniste exacta din cablu (sursa / cablul a sarit date).");
                 }
             }
             _zeroRun = 0;
@@ -106,7 +111,7 @@ public sealed class IqHandoff : IDisposable
         if (deficit - _baseDeficit > 0.03)
         {
             Losses++;
-            Say($"IQ: ~{1000 * (deficit - _baseDeficit):0} ms lipsa din cablu (placa / cablul a pierdut date).");
+            Say($"{_label}: ~{1000 * (deficit - _baseDeficit):0} ms lipsa din cablu (placa / cablul a pierdut date).");
             _baseDeficit = deficit;
         }
         else _baseDeficit += (deficit - _baseDeficit) * 0.01;   // ceasurile difera putin: urmareste lent
@@ -120,7 +125,7 @@ public sealed class IqHandoff : IDisposable
     private void Run()
     {
         int block = Math.Max(64, _rate / 50);
-        var buf = new float[2 * block];
+        var buf = new float[_ch * block];
         while (!_stop)
         {
             int n;
@@ -129,10 +134,10 @@ public sealed class IqHandoff : IDisposable
                 n = Math.Min(block, _count);
                 if (n > 0)
                 {
-                    int cap = _ring.Length / 2;
+                    int cap = _ring.Length / _ch;
                     int first = Math.Min(n, cap - _head);
-                    _ring.AsSpan(2 * _head, 2 * first).CopyTo(buf);
-                    if (n > first) _ring.AsSpan(0, 2 * (n - first)).CopyTo(buf.AsSpan(2 * first));
+                    _ring.AsSpan(_ch * _head, _ch * first).CopyTo(buf);
+                    if (n > first) _ring.AsSpan(0, _ch * (n - first)).CopyTo(buf.AsSpan(_ch * first));
                     _head = (_head + n) % cap;
                     _count -= n;
                 }
