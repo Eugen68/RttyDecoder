@@ -100,6 +100,20 @@ public sealed class SkimmerRow : ObservableObject
     /// <summary>Textul cat incape intr-o coloana: ultimele caractere, fara randuri noi.</summary>
     public const int TextTail = 90;
 
+    /// <summary>Cat de la sfarsitul textului se cauta indicativul pentru spot (cam o emisie si ceva).</summary>
+    public const int HeardTail = 150;
+
+    private string _heardTail = "";
+
+    /// <summary>
+    /// Cand a aparut ultima data indicativul in textul nou (MinValue: niciodata). O statie care a plecat, dar
+    /// a carei frecventa e inca "vazuta" (o vecina), nu se mai spoteaza cu indicativul vechi.
+    /// </summary>
+    public DateTime CallHeardUtc { get; private set; } = DateTime.MinValue;
+
+    /// <summary>Indicativul e in ultimele <see cref="HeardTail"/> caractere ale textului.</summary>
+    public bool CallInTail => Call.Length > 0 && SkimmerCalls.Words(_heardTail).Contains(Call);
+
     /// <summary>Datele statiei, citite pe firul UI. True daca s-a schimbat indicativul.</summary>
     internal bool Refresh(Func<string, CallsignMatch?> recognize, double? decoderMarkRfHz)
     {
@@ -136,6 +150,10 @@ public sealed class SkimmerRow : ObservableObject
                     callChanged = true;
                 }
             }
+            // indicativul auzit din nou: in textul nou de la sfarsit (spoturile doar cu indicativul proaspat)
+            string tail = flat.Length > HeardTail ? flat[^HeardTail..] : flat;
+            if (Call.Length > 0 && tail != _heardTail && SkimmerCalls.Words(tail).Contains(Call)) CallHeardUtc = DateTime.UtcNow;
+            _heardTail = tail;
         }
         return callChanged;
     }

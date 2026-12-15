@@ -31,6 +31,15 @@ public class SkimmerWindowTests
     }
 
     [Fact]
+    public void InPileUpRamaneCelCareFaceRun()
+    {
+        // corespondentii cheama "DE X X K" si "X X X" (de mai multe ori); cel care face run: CQ / TEST / QRZ in jur
+        Assert.Equal("OK2SLS", CallOf(
+            "CQ TEST DE OK2SLS OK2SLS OK2SLS K   DE AE5T AE5T K   AE5T TU 599 039 039 OK2SLS   TU 599 018 018 AE5T   " +
+            "TU AE5T OK2SLS TEST   DE PW2D PW2D K   PW2D PW2D PW2D   DE PW2D PW2D K   PW2D 599 040 040"));
+    }
+
+    [Fact]
     public void IndicativulPropriuNiciodata()
     {
         Assert.Null(CallOf("YO9VA YO9VA 599 001"));

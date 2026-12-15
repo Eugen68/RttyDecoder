@@ -65,7 +65,8 @@ In **Setari > Network...** bifeaza **Spoturi telnet**: skimmer-ul porneste un se
 `DX de YO9VA-#:   14083.3  W1AW         RTTY 25 dB 45 BPS CQ           1349Z`
 
 - frecventa e Mark-ul (ca afisajul statiei in RTTY-L), semnatura e indicativul tau cu **-#** (cum se recunosc skimmere-le);
-- se spoteaza doar statiile decodate cu indicativ sigur (dupa DE / CQ, repetat), o data la 10 minute pe aceeasi frecventa;
+- se spoteaza doar statiile decodate cu indicativ sigur, o data la 10 minute pe aceeasi frecventa. Indicativul e cel de langa CQ / TEST / QRZ ("CQ TEST DE W1AW W1AW", "TEST W1AW W1AW TEST", "TU W1AW QRZ?"); intr-un pile-up, indicativele celor care cheama ("DE DL1ABC DL1ABC K", "DL1ABC TU 599") conteaza putin, oricat s-ar repeta;
+- si doar cu indicativul auzit de curand (in ultimele ~150 de caractere, in ultimele 30 s): o statie care a plecat nu mai e spotata cu indicativul vechi, chiar daca frecventa ei mai pare ocupata;
 - **Din retea**: si alte calculatoare (de ex. logger-ul pe alt PC); altfel doar acest calculator.
 
 Serverul porneste si se opreste odata cu skimmer-ul.

@@ -359,8 +359,12 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     /// O statie se spoteaza cand indicativul ei e sigur (dupa DE / CQ, repetat) sau cunoscut si dat macar o data
     /// clar, si statia chiar e decodata; acelasi indicativ pe aceeasi frecventa doar o data la 10 minute.
     /// </summary>
-    public static bool Spottable(SkimmerRow row) =>
-        row.Call.Length > 0 && row.Decoding && (row.CallScore >= SkimmerCalls.Sure || row.IsConfirmed && row.CallScore >= 3);
+    /// <summary>Spotul doar cu indicativul auzit de curand: dupa atatea secunde fara el in text nou, nu se mai trimite.</summary>
+    public const double SpotFreshSeconds = 30;
+
+    public static bool Spottable(SkimmerRow row, DateTime now) =>
+        row.Call.Length > 0 && row.Decoding && (row.CallScore >= SkimmerCalls.Sure || row.IsConfirmed && row.CallScore >= 3 * SkimmerCalls.Sure / 5) &&
+        row.CallInTail && (now - row.CallHeardUtc).TotalSeconds <= SpotFreshSeconds;
 
     private void SendSpots()
     {
@@ -368,7 +372,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         var now = DateTime.UtcNow;
         foreach (var row in Rows)
         {
-            if (!Spottable(row)) continue;
+            if (!Spottable(row, now)) continue;
             var spot = new SkimmerSpot(row.Call, row.MarkHz, row.SnrDb, row.IsCq, now);
             if (_throttle.ShouldSpot(spot)) _spots.Send(spot);
         }
