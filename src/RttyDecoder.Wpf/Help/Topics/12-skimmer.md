@@ -118,7 +118,7 @@ Fiecare rand: ora UTC, timpul IQ de la pornire (la un WAV, pozitia in fisier), e
 - **DECODOARE** - procesorul nu tine pasul si se decodeaza mai putine statii (sau din nou mai multe);
 - **START**, **STOP**, **CENTRU** (receptorul mutat), **RIG** (frecventa statiei, split, emisie), **QSY**, **IQ** (inregistrarea);
 - **STARE** - un rezumat in fiecare minut: statii, decodoare, procesorul, indicativele active;
-- **FINAL** - la oprire, toate statiile din lista, cu tot textul.
+- **FINAL** - la oprire (OPRESTE sau sfarsitul fisierului WAV, cand skimmer-ul se opreste singur), toate statiile din lista, cu tot textul.
 
 Jurnalul ajuta la proba pe un WAV: arata ce statie a lipsit, cand a aparut, si de ce a iesit din lista.
 

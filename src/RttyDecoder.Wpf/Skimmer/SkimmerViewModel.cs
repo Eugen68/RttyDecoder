@@ -521,7 +521,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             };
             source.Log += text => _dispatcher.BeginInvoke(() => Message = text);
             if (source is WavIqSource wav)
-                wav.Finished += () => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(_source, src)) Message = "WAV IQ terminat."; });
+                wav.Finished += () => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(_source, src)) WavFinished(); });
             _autoLna.Reset();
             source.Start();
             _source = source;
@@ -551,7 +551,20 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         }
     }
 
-    public void Stop()
+    /// <summary>Fisierul WAV s-a terminat: ultima stare a listei, apoi oprire ca la OPRESTE (jurnalul primeste FINAL si STOP).</summary>
+    internal void WavFinished()
+    {
+        if (_skimmer == null) return;
+        SyncRows();
+        Stop("sfarsitul fisierului WAV");
+        Message = "WAV IQ terminat, skimmer oprit." + (_lastJournal != null ? $" Jurnal: {_lastJournal}" : "");
+    }
+
+    private string? _lastJournal;
+
+    public void Stop() => Stop("oprit");
+
+    private void Stop(string why)
     {
         _timer.Stop();
         StopSpotServer();
@@ -565,7 +578,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         skimmer?.Dispose();
         if (IsRunning) Message = "Skimmer oprit (receptorul eliberat).";
         StopRecording();   // dupa sursa: tot IQ-ul primit ajunge in fisier; mesajul arata unde
-        string? journal = CloseJournal("oprit");
+        string? journal = _lastJournal = CloseJournal(why);
         if (journal != null) Message += $" Jurnal: {journal}";
         IsRunning = false;
         Overload = false;
