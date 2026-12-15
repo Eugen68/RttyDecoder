@@ -193,6 +193,12 @@ public sealed class RttySkimmer : IDisposable
     /// <summary>Pragul de detectie: fiecare ton al perechii peste zgomotul local, in dB (puterea medie).</summary>
     public double DetectDb { get; set; } = 6;
 
+    /// <summary>
+    /// Cat din latimea benzii IQ nu se cauta la fiecare capat (filtrul receptorului slabeste acolo si statiile de
+    /// dincolo se pot oglindi inauntru): 3%, la 96 kHz cate 2,9 kHz.
+    /// </summary>
+    public const double EdgeFraction = 0.03;
+
     /// <summary>Distanta minima intre doua statii (centrele perechilor): mai aproape tonurile s-ar suprapune.</summary>
     public const double MinSpacingHz = 150;
 
@@ -773,7 +779,7 @@ public sealed class RttySkimmer : IDisposable
             _floor[(i + n / 2) % n] = (float)(_floorHop[j0] + (_floorHop[j1] - _floorHop[j0]) * f);
         }
         float thr = (float)Math.Pow(10, DetectDb / 10);
-        int edge = (int)(n * 0.05);
+        int edge = (int)(n * EdgeFraction);
         int dc = (int)Math.Ceiling(DcGuardHz / BinHz);
 
         // varfuri: maxime locale (+-2 linii) peste prag, in ordinea frecventei, cu pozitia interpolata
