@@ -99,7 +99,7 @@ O inregistrare reala de pe RSP1A e cea mai buna proba pentru reglaje (pragul, ma
 
 ## Decodorul ascultand prin SDR
 
-In fereastra principala, la **Intrare**, alege **SDR: receptor din skimmer (urmeaza VFO-ul / statia aleasa)**: decodorul primeste audio ca de la un receptor, scos din IQ-ul RSP1A, in loc de audio-ul statiei. E un al doilea receptor SSB:
+In fereastra principala, la **Intrare**, alege **SDR: receptor din skimmer**: decodorul primeste audio ca de la un receptor, scos din IQ-ul RSP1A, in loc de audio-ul statiei. E un al doilea receptor SSB:
 
 - **cu statia conectata prin CAT** urmeaza VFO-ul, pe frecventa si in modul statiei (RTTY-L / RTTY-U, LSB / USB, DATA), deci Mark-ul si Space-ul cad pe aceleasi tonuri ca de la statie; QSY, waterfall-ul si emisia merg ca pana acum;
 - **fara statie** (de exemplu cu un fisier WAV IQ) urmeaza statia aleasa in skimmer: dublu clic pe ea (in lista sau pe banda) si receptorul SDR se muta acolo, in LSB, cu Mark-ul pe 2125 Hz si Space-ul pe 2295 Hz; pana la primul QSY decodorul primeste liniste;

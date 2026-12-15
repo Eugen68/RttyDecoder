@@ -17,7 +17,7 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
 {
     public const string DeviceId = "skimmer-iq";
 
-    public static AudioDevice Device { get; } = new(DeviceId, "SDR: receptor din skimmer (urmeaza VFO-ul / statia aleasa)", false);
+    public static AudioDevice Device { get; } = new(DeviceId, "SDR: receptor din skimmer", false);
 
     private IqAudioOut? _out;
     private float[] _audio = Array.Empty<float>();
