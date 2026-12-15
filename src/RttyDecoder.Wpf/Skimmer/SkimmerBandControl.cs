@@ -226,6 +226,11 @@ public sealed class SkimmerBandControl : FrameworkElement
 
     public void SetRows(IReadOnlyList<SkimmerRow> rows) { _rows = rows; InvalidateVisual(); }
 
+    private IReadOnlyList<long> _pending = Array.Empty<long>();
+
+    /// <summary>Mark-ul (Hz pe RF) perechilor inca in verificare: in spectru au culoarea lor.</summary>
+    public void SetPending(IReadOnlyList<long> marks) => _pending = marks;
+
     private IReadOnlyList<RttyDecoder.Core.Skimmer.RttySegment>? _segments;
 
     /// <summary>Segmentele RTTY in care se cauta (null = toata banda): marcate pe scara, restul umbrit.</summary>
@@ -567,7 +572,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         double target = Math.Clamp(top - floor + 6, SpectrumMinDb, SpectrumMaxDb);
         _specRange += (target - _specRange) * (target > _specRange ? 0.5 : 0.1);
         double yTop = sr.Top + 13, yBottom = sr.Bottom - 1;   // sus: loc pentru sagetile 5NN
-        double Y(float v) => yBottom - Math.Clamp((v - floor + 3) / _specRange, 0, 1) * (yBottom - yTop);
+        double Y(float v) => yBottom - SpectrumScale(v - floor + 3, _specRange) * (yBottom - yTop);
         var line = new StreamGeometry();
         var fill = new StreamGeometry();
         using (var g = line.Open())
@@ -594,15 +599,16 @@ public sealed class SkimmerBandControl : FrameworkElement
         dc.DrawGeometry(gradient, null, fill);
         dc.DrawGeometry(null, SpectrumPen, line);
 
-        // fiecare statie in culoarea etichetei ei (cunoscuta, nesigura, multiplicator nou, dupe)
+        // fiecare statie in culoarea etichetei ei (cunoscuta, nesigura, multiplicator nou, dupe; gri in pauza);
+        // perechile inca in verificare in culoarea lor, sub statii
         double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2, reach = half + 35;
-        foreach (var r in _rows)
+        var marks = _pending.Select(m => (Mark: (double)m, Brush: PendingBrush))
+            .Concat(_rows.Where(r => !r.Filtered).OrderBy(r => !r.Idle).Select(r => (Mark: (double)r.MarkHz, Brush: LabelBrush(r))));
+        foreach (var (mark, brush) in marks)
         {
-            if (r.Idle || r.Filtered) continue;   // in pauza (nu emite) sau ascunsa de filtre: nimic de colorat
-            double c = r.MarkHz - half;
+            double c = mark - half;
             int x0 = (int)Math.Max(0, Math.Floor(HzToX(c - reach))), x1 = (int)Math.Min(n - 1, Math.Ceiling(HzToX(c + reach)));
             if (x1 - x0 < 2) continue;
-            var brush = LabelBrush(r);
             var seg = new StreamGeometry();
             var area = new StreamGeometry();
             using (var g = seg.Open())
@@ -633,6 +639,17 @@ public sealed class SkimmerBandControl : FrameworkElement
         }
         hold.Freeze();
         dc.DrawGeometry(null, PeakPen, hold);
+    }
+
+    /// <summary>
+    /// Scara comprimata sus: <paramref name="db"/> peste zgomot -&gt; 0...1 (logaritmic, k = 6 dB). Semnalele slabe
+    /// (6-15 dB) urca la o treime - jumatate din inaltime, cele tari raman cele mai inalte fara sa le striveasca.
+    /// </summary>
+    internal static double SpectrumScale(double db, double rangeDb)
+    {
+        const double k = 6;
+        if (db <= 0) return 0;
+        return Math.Min(1, Math.Log(1 + db / k) / Math.Log(1 + rangeDb / k));
     }
 
     /// <summary>Cat coboara linia de varf (dB pe secunda).</summary>
@@ -810,6 +827,7 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush MutedBrush = Frozen(0x9A, 0x9A, 0x9A);
     /// <summary>Statie in pauza: eticheta stearsa, sub cele care emit.</summary>
     private static readonly Brush IdleBrush = Frozen(0x5E, 0x66, 0x6E);
+    private static readonly Brush PendingBrush = Frozen(0x7F, 0xA8, 0xD0);
     private static readonly Brush KnownBrush = Frozen(0x69, 0xF0, 0xAE);
     private static readonly Brush FormatBrush = Frozen(0xFF, 0xD7, 0x00);
     private static readonly Brush NewMultBrush = Frozen(0xFF, 0x80, 0xC0);

@@ -106,6 +106,19 @@ public class SkimmerBandTests
         Assert.Equal(255, px[3]);
     });
 
+    [Fact]
+    public void ScaraSpectruluiComprimataSus()
+    {
+        Assert.Equal(0, SkimmerBandControl.SpectrumScale(-5, 40));
+        Assert.Equal(1, SkimmerBandControl.SpectrumScale(40, 40), 6);
+        Assert.Equal(1, SkimmerBandControl.SpectrumScale(55, 40));
+        // o statie slaba (10 dB peste zgomot) ajunge pe la jumatate, nu la un sfert ca pe scara liniara
+        Assert.InRange(SkimmerBandControl.SpectrumScale(10, 40), 0.45, 0.52);
+        // si ordinea ramane: mai tare = mai sus
+        Assert.True(SkimmerBandControl.SpectrumScale(20, 40) > SkimmerBandControl.SpectrumScale(10, 40));
+        Assert.True(SkimmerBandControl.SpectrumScale(30, 40) > SkimmerBandControl.SpectrumScale(20, 40));
+    }
+
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
 
     private static void Pump(TimeSpan time)

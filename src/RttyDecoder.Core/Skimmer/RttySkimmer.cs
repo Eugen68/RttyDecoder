@@ -273,6 +273,9 @@ public sealed class RttySkimmer : IDisposable
 
     public int StationCount { get { lock (_lock) return _stations.Count(s => s.Verified); } }
 
+    /// <summary>Mark-ul (Hz pe RF) perechilor care inca se verifica, pentru spectru.</summary>
+    public List<long> PendingMarks { get { lock (_lock) return _stations.Where(s => !s.Verified).Select(s => s.MarkHz).ToList(); } }
+
     /// <summary>Perechi gasite care inca se verifica (sau nu sunt RTTY si asteapta sa fie scoase).</summary>
     public int PendingCount { get { lock (_lock) return _stations.Count(s => !s.Verified); } }
 

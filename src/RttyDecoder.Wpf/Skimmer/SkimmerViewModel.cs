@@ -981,6 +981,9 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Lista dupa statiile skimmer-ului (pe firul UI).</summary>
+    /// <summary>Mark-ul (Hz pe RF) perechilor inca in verificare (spectrul le coloreaza altfel).</summary>
+    public IReadOnlyList<long> PendingMarks => _skimmer?.PendingMarks ?? (IReadOnlyList<long>)Array.Empty<long>();
+
     internal void SyncRows()
     {
         if (_skimmer == null) { if (Rows.Count > 0) ClearRows(); return; }
