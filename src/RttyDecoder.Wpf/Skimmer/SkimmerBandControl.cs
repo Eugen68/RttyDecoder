@@ -226,6 +226,11 @@ public sealed class SkimmerBandControl : FrameworkElement
 
     public void SetRows(IReadOnlyList<SkimmerRow> rows) { _rows = rows; InvalidateVisual(); }
 
+    private IReadOnlyList<long> _pending = Array.Empty<long>();
+
+    /// <summary>Mark-ul (Hz pe RF) perechilor inca in verificare: in spectru au culoarea lor.</summary>
+    public void SetPending(IReadOnlyList<long> marks) => _pending = marks;
+
     private IReadOnlyList<RttyDecoder.Core.Skimmer.RttySegment>? _segments;
 
     /// <summary>Segmentele RTTY in care se cauta (null = toata banda): marcate pe scara, restul umbrit.</summary>
@@ -545,16 +550,12 @@ public sealed class SkimmerBandControl : FrameworkElement
     /// <summary>Inaltimea liniilor statiilor la baza spectrului.</summary>
     private const double TickHeight = 10;
 
-    /// <summary>Sub atata latime a vederii (Hz) spectrul se arata real, cu cele doua tonuri ale fiecarei statii.</summary>
-    public const double TwoToneSpanHz = 3000;
-
     private double _specRange = SpectrumMinDb;
     private const double SpectrumMinDb = 24, SpectrumMaxDb = 60;
 
     /// <summary>
-    /// Spectrul mediat ca linie cu umplere in degrade. Marit (sub <see cref="TwoToneSpanHz"/>) e spectrul real, netezit:
-    /// Mark si Space se vad separat (shift, dezacord, un ton slabit). Altfel fiecare statie din lista e o singura
-    /// cocoasa sub eticheta ei. Scara se potriveste singura: de la zgomot la cel mai tare semnal din vedere.
+    /// Spectrul mediat ca linie cu umplere in degrade: spectrul real, cu Mark-ul si Space-ul fiecarei statii separat
+    /// (shift, dezacord, un ton slabit). Scara se potriveste singura: de la zgomot la cel mai tare semnal din vedere.
     /// </summary>
     private void DrawSpectrum(DrawingContext dc, Rect sr)
     {
@@ -563,18 +564,15 @@ public sealed class SkimmerBandControl : FrameworkElement
         if (_spec.Length == 0 || n < 2 || sr.Height < 16 || _specRate <= 0) return;
         double binHz = (double)_specRate / _spec.Length, firstHz = _specCenter - _specRate / 2.0;
         float floor = NoiseFloor(_spec);
-        bool humps = SpanHz > TwoToneSpanHz;
-        var spec = !humps ? _spec
-            : StationHumps(_spec, binHz, _rows.Where(r => !r.Idle).Select(r => (r.MarkHz - RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 - firstHz) / binHz).ToList(), floor);
-        var col = Resample(spec, binHz, firstHz, n, 1);
-        var peak = Resample(UpdatePeak(spec, humps), binHz, firstHz, n, 1);
+        var col = Resample(_spec, binHz, firstHz, n, 1);
+        var peak = Resample(UpdatePeak(_spec), binHz, firstHz, n, 1);
 
         // scara: zgomotul jos, cel mai tare semnal din vedere sus (cu 3 dB loc), schimbata lin ca sa nu sara
         float top = col.Max();
         double target = Math.Clamp(top - floor + 6, SpectrumMinDb, SpectrumMaxDb);
         _specRange += (target - _specRange) * (target > _specRange ? 0.5 : 0.1);
         double yTop = sr.Top + 13, yBottom = sr.Bottom - 1;   // sus: loc pentru sagetile 5NN
-        double Y(float v) => yBottom - Math.Clamp((v - floor + 3) / _specRange, 0, 1) * (yBottom - yTop);
+        double Y(float v) => yBottom - SpectrumScale(v - floor + 3, _specRange) * (yBottom - yTop);
         var line = new StreamGeometry();
         var fill = new StreamGeometry();
         using (var g = line.Open())
@@ -601,15 +599,16 @@ public sealed class SkimmerBandControl : FrameworkElement
         dc.DrawGeometry(gradient, null, fill);
         dc.DrawGeometry(null, SpectrumPen, line);
 
-        // fiecare statie in culoarea etichetei ei (cunoscuta, nesigura, multiplicator nou, dupe)
-        double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2, reach = humps ? 45 : half + 35;
-        foreach (var r in _rows)
+        // fiecare statie in culoarea etichetei ei (cunoscuta, nesigura, multiplicator nou, dupe; gri in pauza);
+        // perechile inca in verificare in culoarea lor, sub statii
+        double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2, reach = half + 35;
+        var marks = _pending.Select(m => (Mark: (double)m, Brush: PendingBrush))
+            .Concat(_rows.Where(r => !r.Filtered).OrderBy(r => !r.Idle).Select(r => (Mark: (double)r.MarkHz, Brush: LabelBrush(r))));
+        foreach (var (mark, brush) in marks)
         {
-            if (r.Idle || r.Filtered) continue;   // in pauza (nu emite) sau ascunsa de filtre: nimic de colorat
-            double c = r.MarkHz - half;
+            double c = mark - half;
             int x0 = (int)Math.Max(0, Math.Floor(HzToX(c - reach))), x1 = (int)Math.Min(n - 1, Math.Ceiling(HzToX(c + reach)));
             if (x1 - x0 < 2) continue;
-            var brush = LabelBrush(r);
             var seg = new StreamGeometry();
             var area = new StreamGeometry();
             using (var g = seg.Open())
@@ -642,21 +641,30 @@ public sealed class SkimmerBandControl : FrameworkElement
         dc.DrawGeometry(null, PeakPen, hold);
     }
 
+    /// <summary>
+    /// Scara comprimata sus: <paramref name="db"/> peste zgomot -&gt; 0...1 (logaritmic, k = 6 dB). Semnalele slabe
+    /// (6-15 dB) urca la o treime - jumatate din inaltime, cele tari raman cele mai inalte fara sa le striveasca.
+    /// </summary>
+    internal static double SpectrumScale(double db, double rangeDb)
+    {
+        const double k = 6;
+        if (db <= 0) return 0;
+        return Math.Min(1, Math.Log(1 + db / k) / Math.Log(1 + rangeDb / k));
+    }
+
     /// <summary>Cat coboara linia de varf (dB pe secunda).</summary>
     public const double PeakDecayDbPerSecond = 4;
 
     private float[] _peak = Array.Empty<float>();
-    private bool _peakHumps;
     private long _peakCenter, _peakAt;
 
-    /// <summary>Varful fiecarei linii, coborat cu <see cref="PeakDecayDbPerSecond"/>; de la capat la alt centru sau alt mod.</summary>
-    private float[] UpdatePeak(float[] spec, bool humps)
+    /// <summary>Varful fiecarei linii, coborat cu <see cref="PeakDecayDbPerSecond"/>; de la capat la alt centru.</summary>
+    private float[] UpdatePeak(float[] spec)
     {
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (_peak.Length != spec.Length || _peakHumps != humps || _peakCenter != _specCenter)
+        if (_peak.Length != spec.Length || _peakCenter != _specCenter)
         {
             _peak = (float[])spec.Clone();
-            _peakHumps = humps;
             _peakCenter = _specCenter;
         }
         else
@@ -720,50 +728,6 @@ public sealed class SkimmerBandControl : FrameworkElement
             col[x] = v;
         }
         return col;
-    }
-
-    /// <summary>
-    /// Statiile gasite ca o singura cocoasa fiecare: tonurile lor (+-25 Hz in jurul Mark-ului si Space-ului) si ce e
-    /// intre ele coboara la zgomot, iar la mijloc se deseneaza o cocoasa neteda cu inaltimea = media celor doua tonuri
-    /// (dB). Pozitiile vin din lista statiilor (<paramref name="centers"/>, in linii FFT), nu se ghicesc din spectru: in
-    /// benzile pline Mark-ul unei statii cu Space-ul vecinei arata si el ca o pereche. Restul (CW, FT8, purtatoare,
-    /// perechi inca in verificare) ramane cum e.
-    /// </summary>
-    internal static float[] StationHumps(float[] s, double binHz, IReadOnlyList<double> centers, float floor)
-    {
-        int n = s.Length;
-        if (n < 8 || binHz <= 0 || centers.Count == 0) return s;
-        double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2 / binHz;
-        int tone = Math.Max(1, (int)Math.Ceiling(25 / binHz));
-        float Peak(double at)
-        {
-            int c = (int)Math.Round(at);
-            float v = float.MinValue;
-            for (int j = c - 2; j <= c + 2; j++) if (j >= 0 && j < n && s[j] > v) v = s[j];
-            return v;
-        }
-        var heights = centers.Select(c => (Peak(c - half) + Peak(c + half)) / 2).ToArray();
-        var d = (float[])s.Clone();
-        foreach (double c in centers)
-        {
-            int lo = (int)Math.Floor(c - half - tone), hi = (int)Math.Ceiling(c + half + tone);
-            for (int j = Math.Max(0, lo); j <= Math.Min(n - 1, hi); j++) d[j] = Math.Min(d[j], floor + 2);
-        }
-        // cocoasa: parabola in dB (gaussiana in putere), -6 dB la +-20 Hz, pana la zgomot
-        double w = 20 / binHz;
-        for (int k = 0; k < centers.Count; k++)
-        {
-            double c = centers[k];
-            float height = heights[k];
-            if (height <= floor) continue;
-            int reach = (int)Math.Ceiling(w * Math.Sqrt((height - floor) / 6.0)) + 1;
-            for (int j = Math.Max(0, (int)c - reach); j <= Math.Min(n - 1, (int)c + reach + 1); j++)
-            {
-                double u = (j - c) / w;
-                d[j] = Math.Max(d[j], (float)(height - 6 * u * u));
-            }
-        }
-        return d;
     }
 
     /// <summary>Triunghi cu varful in jos (varful la <paramref name="top"/> + <paramref name="height"/>).</summary>
@@ -863,6 +827,7 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush MutedBrush = Frozen(0x9A, 0x9A, 0x9A);
     /// <summary>Statie in pauza: eticheta stearsa, sub cele care emit.</summary>
     private static readonly Brush IdleBrush = Frozen(0x5E, 0x66, 0x6E);
+    private static readonly Brush PendingBrush = Frozen(0x7F, 0xA8, 0xD0);
     private static readonly Brush KnownBrush = Frozen(0x69, 0xF0, 0xAE);
     private static readonly Brush FormatBrush = Frozen(0xFF, 0xD7, 0x00);
     private static readonly Brush NewMultBrush = Frozen(0xFF, 0x80, 0xC0);

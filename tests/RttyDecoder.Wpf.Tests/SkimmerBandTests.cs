@@ -107,24 +107,16 @@ public class SkimmerBandTests
     });
 
     [Fact]
-    public void FiecareStatieEOSinguraCocoasaSubEticheta()
+    public void ScaraSpectruluiComprimataSus()
     {
-        const double binHz = 5;                         // 170 Hz = 34 de linii, 85 Hz = 17
-        var s = new float[600];
-        Array.Fill(s, -100f);
-        // doua statii la 100 Hz una de alta (mijloace la 200 si 220), tonurile intercalate: 183/217 si 203/237.
-        // Space-ul celei de-a doua (203) si Mark-ul primei (217) nu sunt o statie: acolo nu apare cocoasa.
-        s[183] = -60; s[217] = -50;                     // statia 1: media -55
-        s[203] = -70; s[237] = -66;                     // statia 2: media -68
-        for (int i = 186; i <= 214; i++) s[i] = Math.Max(s[i], -85f);   // RTTY umple spectrul dintre tonuri
-        s[450] = -55;                                   // CW: un singur ton, ramane
-        var d = SkimmerBandControl.StationHumps(s, binHz, new double[] { 200, 220 }, -100);
-        Assert.InRange(d[200], -55.5, -54.5);           // cocoasa statiei 1, exact sub eticheta
-        Assert.InRange(d[220], -68.5, -67.5);           // si a statiei 2
-        Assert.True(d[183] < -90 && d[237] < -90);      // tonurile coboara
-        Assert.True(d[210] < d[200] - 6 && d[210] < d[220]);   // intre ele o vale, nu o cocoasa falsa
-        Assert.Equal(-55, d[450]);                      // semnalul care nu e statie ramane
-        Assert.Same(s, SkimmerBandControl.StationHumps(s, binHz, Array.Empty<double>(), -100));
+        Assert.Equal(0, SkimmerBandControl.SpectrumScale(-5, 40));
+        Assert.Equal(1, SkimmerBandControl.SpectrumScale(40, 40), 6);
+        Assert.Equal(1, SkimmerBandControl.SpectrumScale(55, 40));
+        // o statie slaba (10 dB peste zgomot) ajunge pe la jumatate, nu la un sfert ca pe scara liniara
+        Assert.InRange(SkimmerBandControl.SpectrumScale(10, 40), 0.45, 0.52);
+        // si ordinea ramane: mai tare = mai sus
+        Assert.True(SkimmerBandControl.SpectrumScale(20, 40) > SkimmerBandControl.SpectrumScale(10, 40));
+        Assert.True(SkimmerBandControl.SpectrumScale(30, 40) > SkimmerBandControl.SpectrumScale(20, 40));
     }
 
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
