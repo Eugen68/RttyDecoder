@@ -53,6 +53,11 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
 
         Monitor = new AudioMonitor();
         Monitor.Volume = (float)(_monitorVolume / 100.0);
+        Monitor.Underrun += () => _dispatcher.BeginInvoke(() =>
+        {
+            _monitorGaps++;
+            UpdateMonitorToolTip();
+        });
         Monitor.Failed += e => _dispatcher.BeginInvoke(() =>
         {
             MonitorOn = false;
@@ -173,6 +178,8 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
             if (!Set(ref _monitorOn, value)) return;
             if (value)
             {
+                _monitorGaps = 0;
+                UpdateMonitorToolTip();
                 Monitor.Start();
                 if (_file is { RealTime: false }) Message = "Monitorizare: se aude doar cu \"Timp real\" bifat.";
             }
@@ -211,6 +218,19 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     /// <summary>Placile de redare pentru meniul MONITOR (gol pe alt sistem decat Windows).</summary>
     public static IReadOnlyList<AudioDevice> MonitorDevices() =>
         OperatingSystem.IsWindows() ? WasapiAfskSink.ListDevices() : Array.Empty<AudioDevice>();
+
+    private int _monitorGaps;
+    private const string MonitorHelp =
+        "Clic: se aude receptia (ce intra in decodor, si de la receptorul SDR). Clic dreapta: alegi unde se aude " +
+        "(difuzoare, casti, cablu virtual). Atentie: daca intrarea e chiar iesirea aleasa (Stereo Mix, acelasi cablu), apare reactie.";
+
+    private string _monitorToolTip = MonitorHelp;
+    /// <summary>Ajutorul butonului Monitor, cu golurile de pana acum (sursa a intarziat) si rezerva la care a ajuns.</summary>
+    public string MonitorToolTip { get => _monitorToolTip; private set => Set(ref _monitorToolTip, value); }
+
+    private void UpdateMonitorToolTip() =>
+        MonitorToolTip = _monitorGaps == 0 ? MonitorHelp
+            : MonitorHelp + $"\n\nGoluri de la pornire: {_monitorGaps} (sursa a intarziat); rezerva acum {Monitor.CurrentTargetMs:0} ms.";
 
     private double _monitorVolume = 50;
     /// <summary>Volumul monitorizarii, 0-100.</summary>
@@ -599,15 +619,16 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     private void OnSamples(float[] buffer, int count, int sampleRate)
     {
         // in timpul emisiei statia nu receptioneaza: decodarea sta (monitorizarea merge mai departe)
+        // fisier decodat "cat de repede se poate": sunetul ar fi accelerat - nu il redam. Monitorul primul: nu
+        // asteapta dupa decodor
+        var file = _file;
+        if (file == null || file.RealTime) Monitor.Write(buffer, count, sampleRate);
         if (!_tx.IsTransmitting)
         {
             KeepAudio(buffer.AsSpan(0, count), sampleRate);
             Receiver.Process(buffer.AsSpan(0, count), sampleRate, waitForDecoder: _file != null);
             Scope.Process(buffer.AsSpan(0, count), sampleRate);
         }
-        // fisier decodat "cat de repede se poate": sunetul ar fi accelerat - nu il redam
-        var file = _file;
-        if (file == null || file.RealTime) Monitor.Write(buffer, count, sampleRate);
     }
 
     /// <summary>Pe firul sursei: sfarsitul fisierului sau o eroare (placa deconectata).</summary>

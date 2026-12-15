@@ -17,11 +17,17 @@ namespace RttyDecoder.Audio;
 /// </summary>
 public sealed class AudioMonitor : IDisposable
 {
-    /// <summary>Rezerva tinta (ms): cat asteapta redarea la pornire si dupa un gol.</summary>
+    /// <summary>Rezerva tinta la pornire (ms): cat asteapta redarea inainte sa inceapa.</summary>
     public const int TargetMs = 150;
 
-    /// <summary>Peste atata audio in asteptare, bufferul se aduce inapoi la tinta.</summary>
-    public const int MaxBufferMs = 600;
+    /// <summary>Dupa fiecare gol rezerva creste cu atat (ms), pana la <see cref="MaxTargetMs"/>.</summary>
+    public const int TargetStepMs = 100;
+
+    /// <summary>Rezerva cea mai mare (ms) la care poate ajunge dupa goluri.</summary>
+    public const int MaxTargetMs = 600;
+
+    /// <summary>Cat poate trece audio-ul in asteptare peste rezerva (ms) inainte sa fie adus inapoi la ea.</summary>
+    public const int MaxBufferMs = 450;
 
     /// <summary>Cat se poate abate viteza de redare ca sa tina rezerva (0,005 = 0,5%).</summary>
     public const double MaxRateAdjust = 0.005;
@@ -81,6 +87,12 @@ public sealed class AudioMonitor : IDisposable
     /// <summary>Audio in asteptare acum (ms).</summary>
     public double BufferedMs => _buffer?.BufferedMs ?? 0;
 
+    /// <summary>Rezerva tinta de acum (ms): <see cref="TargetMs"/>, crescuta dupa goluri.</summary>
+    public double CurrentTargetMs => _buffer?.CurrentTargetMs ?? TargetMs;
+
+    /// <summary>Sursa a intarziat si bufferul s-a golit (pe firul redarii). Rezerva a crescut deja.</summary>
+    public event Action? Underrun;
+
     public void Start() => _enabled = true;
 
     public void Stop()
@@ -116,6 +128,7 @@ public sealed class AudioMonitor : IDisposable
     {
         ClosePlayer();
         var buffer = new JitterBuffer(sampleRate);
+        buffer.Underrun += () => Underrun?.Invoke();
         var player = _playerFactory();
         try
         {
@@ -167,14 +180,16 @@ public sealed class AudioMonitor : IDisposable
 
     /// <summary>
     /// Bufferul dintre sursa si placa de iesire (16 biti mono): asteapta rezerva, ajusteaza fin viteza dupa cat e in
-    /// asteptare (interpolare liniara, cel mult <see cref="MaxRateAdjust"/>), la gol se stinge lin si revine lin.
+    /// asteptare (interpolare liniara, cel mult <see cref="MaxRateAdjust"/>), la gol se stinge lin, mareste rezerva
+    /// (sursa are sacadari mai mari decat se credea) si revine lin.
     /// Placa citeste mereu (liniste cand nu e nimic), deci redarea nu se opreste.
     /// </summary>
     internal sealed class JitterBuffer : IWaveProvider
     {
         private readonly object _lock = new();
         private readonly float[] _ring;
-        private readonly int _rate, _target, _max, _fade;
+        private readonly int _rate, _fade, _step, _maxTarget;
+        private int _target, _max;
         private int _head, _count;      // primul esantion necitit si cate sunt
         private double _frac;           // pozitia fractionara intre _head si _head + 1
         private bool _playing;
@@ -186,7 +201,9 @@ public sealed class AudioMonitor : IDisposable
             _rate = sampleRate;
             _ring = new float[Math.Max(16, sampleRate * 2)];
             _target = Math.Max(1, sampleRate * TargetMs / 1000);
-            _max = Math.Max(_target + 1, sampleRate * MaxBufferMs / 1000);
+            _step = Math.Max(1, sampleRate * TargetStepMs / 1000);
+            _maxTarget = Math.Max(_target, sampleRate * MaxTargetMs / 1000);
+            _max = _target + Math.Max(1, sampleRate * MaxBufferMs / 1000);
             _fade = Math.Max(1, sampleRate / 200);   // 5 ms
             WaveFormat = new WaveFormat(sampleRate, 16, 1);
         }
@@ -197,6 +214,10 @@ public sealed class AudioMonitor : IDisposable
         public int Underruns { get; private set; }
 
         public double BufferedMs { get { lock (_lock) return _count * 1000.0 / _rate; } }
+
+        public double CurrentTargetMs { get { lock (_lock) return _target * 1000.0 / _rate; } }
+
+        public event Action? Underrun;
 
         public void Write(float[] samples, int count, float volume)
         {
@@ -223,6 +244,7 @@ public sealed class AudioMonitor : IDisposable
         public int Read(byte[] buffer, int offset, int count)
         {
             int n = count / 2;
+            bool gol = false;
             lock (_lock)
             {
                 if (!_playing && _count >= _target) { _playing = true; _gain = 0; }
@@ -254,6 +276,10 @@ public sealed class AudioMonitor : IDisposable
                             // gol: sursa a intarziat; se asteapta din nou rezerva
                             _playing = false;
                             Underruns++;
+                            gol = true;
+                            int grown = Math.Min(_maxTarget, _target + _step);
+                            _max += grown - _target;
+                            _target = grown;
                         }
                         _last *= 1 - step;   // stingere lina (~5 ms) din ultimul esantion, nu salt la 0
                         if (Math.Abs(_last) < 1e-4f) _last = 0;
@@ -264,6 +290,7 @@ public sealed class AudioMonitor : IDisposable
                     buffer[offset + 2 * i + 1] = (byte)(s >> 8);
                 }
             }
+            if (gol) try { Underrun?.Invoke(); } catch { }
             return n * 2;
         }
     }

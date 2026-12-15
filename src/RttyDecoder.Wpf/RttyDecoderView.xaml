@@ -186,7 +186,7 @@
             <ToggleButton x:Name="AdvancedToggle" Margin="12,2,2,2" Content="Reglaje" ToolTip="Arata pragurile si latimile filtrelor" />
             <ToggleButton x:Name="MonitorToggle" Margin="12,2,2,2" Content="&#x1F50A; Monitor" IsChecked="{Binding MonitorOn}"
                           ContextMenuOpening="OnMonitorMenuOpening"
-                          ToolTip="Clic: se aude receptia (ce intra in decodor, si de la receptorul SDR). Clic dreapta: alegi unde se aude (difuzoare, casti, cablu virtual). Atentie: daca intrarea e chiar iesirea aleasa (Stereo Mix, acelasi cablu), apare reactie.">
+                          ToolTip="{Binding MonitorToolTip}">
                 <ToggleButton.ContextMenu>
                     <ContextMenu />
                 </ToggleButton.ContextMenu>

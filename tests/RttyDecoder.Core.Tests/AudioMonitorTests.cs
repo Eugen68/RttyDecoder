@@ -94,7 +94,7 @@ public class AudioMonitorTests
         m.Start();
         // intrarea "merge mai repede" decat iesirea: 2 s scrise, nimic citit
         for (int k = 0; k < 20; k++) m.Write(Sinus(4800, 48000, 1000), 4800, 48000);
-        Assert.True(m.BufferedMs <= AudioMonitor.MaxBufferMs, $"{m.BufferedMs} ms");
+        Assert.True(m.BufferedMs <= AudioMonitor.TargetMs + AudioMonitor.MaxBufferMs, $"{m.BufferedMs} ms");
         Assert.True(m.BufferResets > 0);
     }
 
@@ -152,10 +152,22 @@ public class AudioMonitorTests
         // nicio saritura mare intre doua esantioane vecine (intrarea si iesirea din liniste sunt line)
         for (int i = 1; i < y.Length; i++) Assert.True(Math.Abs(y[i] - y[i - 1]) < 32767 * 0.05, $"saritura la {i}: {y[i - 1]} -> {y[i]}");
         Assert.Equal(0, y[^1]);
-        // revine dupa ce se strange din nou rezerva
+        // sursa are sacadari mai mari: rezerva creste cu 100 ms, deci 200 ms nu mai ajung ca sa porneasca
+        Assert.Equal(AudioMonitor.TargetMs + AudioMonitor.TargetStepMs, m.CurrentTargetMs, 6);
+        m.Write(dc, dc.Length, fs);
+        Assert.All(o.Citeste(80), v => Assert.Equal(0, v));
+        // revine dupa ce se strange noua rezerva
         m.Write(dc, dc.Length, fs);
         var z = o.Citeste(800);
         Assert.True(z.Max() > 0.45 * 32767);
+
+        // rezerva nu creste peste maxim, oricate goluri ar fi
+        for (int k = 0; k < 20; k++)
+        {
+            m.Write(dc, dc.Length, fs);
+            o.Citeste(16000);
+        }
+        Assert.Equal(AudioMonitor.MaxTargetMs, m.CurrentTargetMs, 6);
     }
 
     [Fact]
