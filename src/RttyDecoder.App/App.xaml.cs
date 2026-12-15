@@ -6,6 +6,13 @@ namespace RttyDecoder.App;
 
 public partial class App : Application
 {
+    protected override void OnExit(ExitEventArgs e)
+    {
+        base.OnExit(e);
+        // daca vreun fir nativ tine procesul in viata dupa iesire, executabilul ar ramane blocat
+        ExitGuard.Arm(TimeSpan.FromSeconds(1.5), e.ApplicationExitCode);
+    }
+
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         // testul de fum din CI (--smoke): fara fereastra de mesaj, care l-ar bloca la nesfarsit

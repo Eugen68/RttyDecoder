@@ -5,6 +5,10 @@ Android [Yaesu-FTX1-CAT-Control](https://github.com/Eugen68/Yaesu-FTX1-CAT-Contr
 Gandit ca **modul**: decodarea, sursele audio si interfata sunt biblioteci separate, de inclus intr-o
 aplicatie mai mare.
 
+**Versiunea: 1.0.0.** Numerotare X.Y.Z: X = schimbare mare, Y = functii noi, Z = doar corecturi.
+Versiunea apare in titlul ferestrei, in *Ajutor > Despre* (impreuna cu numarul build-ului, commit-ul si
+data) si in proprietatile exe-ului. Se schimba in `src/RttyDecoder.App/RttyDecoder.App.csproj` (`<Version>`).
+
 - trei decodoare: **Chebyshev** (implicit), **Matched Filter** si **DeepRTTY** (model neural ONNX)
 - audio **live** de la placa de sunet / interfata radio / cablu virtual (WASAPI), orice rata
 - decodare din **fisiere WAV** (PCM 8/16/24/32 bit sau float, mono/stereo, orice rata), in timp
@@ -22,6 +26,12 @@ aplicatie mai mare.
 - **emisie RTTY prin FSK sau AFSK** (tonuri pe placa de sunet, de ex. IC-7300 in USB-D): 8 macro-uri (F1..F8), text trimis la Enter si modul LIVE
 - **Contest** intr-o fereastra separata (Ctrl+Shift+C): UDC/SEC prin HamContest, seriale persistente,
   jurnal, duble, punctaj si export ADIF/Cabrillo; [instructiuni](docs/contest.md)
+- **Skimmer RTTY** intr-o fereastra separata (Ctrl+Shift+K), pornit doar cand e nevoie: toate statiile RTTY
+  din banda unui SDR (SDRplay RSP1A pe iesirea RF a FTDX10, 48/96/192 kHz), din IQ pe cablu virtual / placa
+  de sunet (SDRuno, HDSDR...) sau dintr-un WAV IQ, gasite si decodate simultan cu DeepRTTY; doar semnalele
+  verificate ca RTTY (nu FT8, CW, purtatoare); indicativ, CQ, tara, culori de concurs, dublu click = QSY (statia si
+  decodorul pe statia gasita), receptorul urmareste VFO-ul, LNA automat la suprasarcina; spoturi telnet
+  (format DX cluster, port 7300) pentru N1MM Logger+ / DXLog / Win-Test
 - **MONITOR**: semnalul primit se aude in difuzoare (placa de iesire implicita), cu volum reglabil
 - **indicative** evidentiate in terminal si **lista statiilor auzite** (tara, continent, CQ, de cate
   ori, prima/ultima data), cu biblioteca [HamCallsign](https://github.com/Eugen68/HamCallsign)
@@ -49,7 +59,7 @@ marimea ferestrei (daca monitorul pe care era nu mai exista, fereastra apare cen
    reactie: daca intrarea e chiar iesirea placii (Stereo Mix, cablu virtual), sunetul se reintoarce.
    La fisierele WAV se aude doar cu *Timp real* bifat.
 5. **DeepRTTY** decodeaza mai bine semnalele slabe, dar cu intarziere: textul gri de sub terminal e
-   provizoriu si se confirma (verde) dupa ~7 s (Normal; langa decodor: Rapid ~4 s, Precis ~13 s).
+   provizoriu si se confirma (verde) dupa ~3,5 s (Rapid, implicit; Normal ~6,5 s).
 
 6. **Indicativele** din textul decodat apar evidentiate: verde = cunoscut (in MASTER.SCP sau in lista LoTW), auriu =
    forma corecta dar necunoscut (poate fi si o eroare de decodare), portocaliu = indicativul propriu
@@ -244,7 +254,7 @@ Lista **Profil** ofera trei puncte de pornire masurate pe corpusul W6IWI:
 | Profil | Decodor | Utilizare |
 |---|---|---|
 | Semnal bun · rapid | Matched Filter | Acord bun si fading lent, fara confirmarea intarziata a modelului neural |
-| Semnal slab · DeepRTTY | DeepRTTY | Cele mai putine erori pe inregistrarea QRN; confirmarea textului dupa ~7 s (Normal) |
+| Semnal slab · DeepRTTY | DeepRTTY | Cele mai putine erori pe inregistrarea QRN; confirmarea textului dupa ~3,5 s (Rapid) |
 | QRN / flutter · rapid | Chebyshev | Alternativa clasica rapida la flutter; NB si ATC nu sunt activate automat, deoarece au iesit mai slab pe proba QRN masurata |
 
 Toate pornesc cu SQL 35%, volant activ si pragurile implicite. Profilul reseteaza reglajele
@@ -274,7 +284,8 @@ activarea DNR/NB curata si intrarea lui. Rezultatele si metoda de masurare:
 |---|---|---|
 | `src/RttyDecoder.Core` | Decodarea: `RttyReceiver` (API-ul modulului), demodulatorul clasic, DeepRTTY, Baudot, reesantionare, spectru, A-TUNE. Fara UI, merge si pe Linux/macOS. | ONNX Runtime |
 | `src/RttyDecoder.Audio` | `WasapiInputSource` (placa de sunet, Windows), `WavFileSource` | NAudio |
-| `src/RttyDecoder.Wpf` | `RttyDecoderView` (UserControl), `RttyDecoderViewModel`, `WaterfallControl` | WPF, HamCallsign |
+| `src/RttyDecoder.Wpf` | `RttyDecoderView` (UserControl), `RttyDecoderViewModel`, `WaterfallControl`, fereastra Skimmer | WPF, HamCallsign |
+| `src/HamSdr` | IQ de la SDR pentru skimmer: SDRplay (sdrplay_api), WAV IQ, LNA automat (MIT, YO9VA) | |
 | `external/HamCallsign` | Submodul git: recunoasterea indicativelor (biblioteca comuna aplicatiilor noastre) | |
 | `external/HamRig` | Submodul git: controlul statiei (CAT Yaesu direct, OmniRig) | System.IO.Ports |
 | `src/RttyDecoder.App` | Fereastra aplicatiei si salvarea setarilor | |
@@ -310,7 +321,7 @@ Indicativele: gazda da bazele (`vm.UseReferenceData(ReferenceData.Load(folder))`
 
 DeepRTTY pastreaza cel mult 24 s de audio neprocesat, inclusiv blocul aflat in lucru.
 Sub terminal apare cantitatea de audio in asteptare; aceasta nu include intarzierea normala
-(~4 / 7 / 13 s, dupa alegerea Rapid / Normal / Precis) a textului provizoriu. La un WAV (inclusiv cu *Timp real*), citirea asteapta automat
+(~3,5 / 6,5 s, dupa alegerea Rapid / Normal) a textului provizoriu. La un WAV (inclusiv cu *Timp real*), citirea asteapta automat
 loc liber, fara sa piarda audio. La live, daca bufferul se umple, decodorul abandoneaza audio-ul
 vechi si textul lui neconfirmat si reincepe de la semnalul nou; contorul de recuperari apare
 langa starea bufferului. Textul deja confirmat ramane in terminal.

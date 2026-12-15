@@ -1,0 +1,57 @@
+using HamRig;
+using RttyDecoder.Wpf;
+using RttyDecoder.Wpf.Skimmer;
+using Xunit;
+
+namespace RttyDecoder.Wpf.Tests;
+
+public class SdrAudioSourceTests
+{
+    [Fact]
+    public void AudioDinIqPeFrecventaStatiei()
+    {
+        const int rate = 96000;
+        const long center = 14_080_000, dial = 14_083_000;
+        // RTTY-L ca in decodor: Mark-ul unei statii de pe frecventa afisata se aude pe 2125 Hz
+        double a = RttyDecoderViewModel.AudioToRf(dial, RigMode.RttyL, 0)!.Value;
+        bool connected = true;
+        using var src = new SdrAudioSource(() => connected ? (a, -1) : null);
+        var got = new List<float>();
+        int gotRate = 0;
+        src.SamplesAvailable += (buf, n, r) => { lock (got) got.AddRange(buf.AsSpan(0, n).ToArray()); gotRate = r; };
+        src.Start();
+        int block = rate / 50;
+        var iq = new float[2 * block];
+        double f = dial - center;   // Mark-ul statiei, in banda IQ
+        for (int b = 0; b < 100; b++)
+        {
+            for (int k = 0; k < block; k++)
+            {
+                double ph = 2 * Math.PI * f * (b * block + k) / rate;
+                iq[2 * k] = (float)(0.01 * Math.Cos(ph));
+                iq[2 * k + 1] = (float)(0.01 * Math.Sin(ph));
+            }
+            SkimmerIqTap.Publish(iq, block, rate, center, false);
+        }
+        Assert.Equal(8000, gotRate);
+        Assert.Equal(2 * 8000, got.Count);
+        double P(double hz)
+        {
+            int st = got.Count / 2;
+            double w = 2 * Math.PI * hz / gotRate, c = 2 * Math.Cos(w), s1 = 0, s2 = 0;
+            for (int i = st; i < got.Count; i++) { double s = got[i] + c * s1 - s2; s2 = s1; s1 = s; }
+            return s1 * s1 + s2 * s2 - c * s1 * s2;
+        }
+        Assert.True(P(2125) > 1000 * P(2295));
+
+        // statia deconectata: liniste; oprita: nu mai primeste nimic
+        connected = false;
+        got.Clear();
+        SkimmerIqTap.Publish(iq, block, rate, center, false);
+        Assert.All(got, v => Assert.Equal(0f, v));
+        src.Stop();
+        got.Clear();
+        SkimmerIqTap.Publish(iq, block, rate, center, false);
+        Assert.Empty(got);
+    }
+}

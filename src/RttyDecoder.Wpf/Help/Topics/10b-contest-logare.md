@@ -4,8 +4,8 @@
 
 - **Indicativ**: click pe un indicativ in terminal sau in lista statiilor (cu fereastra Contest deschisa), sau scris de mana.
 - **Frecventa RF** in kHz: cu **CAT** bifat e frecventa **semnalului** - Mark-ul pe RF, ca in lista statiilor (rotunjita la 10 Hz). In RTTY-L / RTTY-U e aceeasi cu VFO-ul dupa QSY; in **AFSK** (DATA-U / USB) VFO-ul e cu tonul audio (~1,5-2 kHz) mai jos, iar in jurnal intra frecventa reala a semnalului. Fara statie, debifeaza CAT si scrie frecventa.
-- **RST primit**, **Nr. primit**, **Schimb primit**, plus campurile suplimentare (nume, diverse, sectiune, locator, prefix WPX, comentariu), dupa cum le cere definitia.
-- **Ora UTC**: goala = momentul logarii - cat e goala, in camp se vede **ora UTC curenta in gri**; altfel `yyyy-MM-dd HH:mm:ss`.
+- **RST primit**, **Nr. primit**, **Schimb primit**, plus campurile suplimentare (nume, diverse, sectiune, locator, prefix WPX, comentariu). Se vad **doar campurile cerute de definitia UDC**: cele din `EntryWindowInfo` (ca in fereastra N1MM) si cele obligatorii din `QsoErrorString`. Un camp care are deja ceva (de exemplu la corectarea unui QSO) se vede oricum. O definitie fara `EntryWindowInfo` arata toate campurile.
+- **Ora UTC**: goala = **momentul logarii** (ca in N1MM), nu cel in care s-a trimis raportul si s-a fixat serialul - cat e goala, in camp se vede **ora UTC curenta in gri**; altfel `yyyy-MM-dd HH:mm:ss`.
 - Mesajul de sub formular (si **Verifica**) arata erorile, dublele si multiplicatorii noi.
 
 ## Preluarea din terminal
@@ -14,11 +14,12 @@ Click pe un cuvant din textul decodat (care nu e indicativ):
 
 | Ce dai click | Unde ajunge |
 |---|---|
-| `599` sau `5NN` | RST primit |
-| Un numar | Nr. primit (daca are seriale si campul e gol), altfel Schimb primit |
-| Un cuvant (sectiune, nume, zona) | Schimb primit |
+| Un RST `5x9` (`599`, `579`, `589`...) sau `5NN` | RST primit (`5NN` devine `599`) |
+| Un numar | Nr. primit (daca are seriale si campul e gol), altfel ca un cuvant |
+| Un locator (`KN25`, `JO62QM`) | Locator, daca concursul il cere |
+| Un cuvant (sectiune, nume, zona) | **primul camp gol** cerut de concurs, in ordinea din fereastra N1MM (de exemplu Nume, apoi Schimb la un concurs cu nume + stat). Daca toate sunt pline, inlocuieste primul. |
 
-Cuvintele uzuale (DE, TU, K, CQ, TEST, NR, 73...) sunt ignorate, la fel ora si textul trimis de tine. Sub mouse, cuvintele care se pot prelua se evidentiaza si cursorul devine mana. Preluarea nu transmite nimic. Un serial chiar egal cu 599 se scrie de mana.
+Cuvintele uzuale (DE, TU, K, CQ, TEST, NR, 73...) sunt ignorate, la fel ora si textul trimis de tine. Sub mouse, cuvintele care se pot prelua se evidentiaza si cursorul devine mana. Preluarea nu transmite nimic. Cu ESM, dupa raport cursorul merge tot in primul camp gol cerut de concurs. Un serial chiar egal cu 599 se scrie de mana.
 
 Pentru **RTTYops WW DX**: daca indicativul are acelasi an in toate QSO-urile anterioare din sesiune, formularul arata anul si **Preia anul** il copiaza in Schimb primit (doar daca e gol). Verifica anul receptionat inainte de logare.
 

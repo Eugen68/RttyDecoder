@@ -21,7 +21,7 @@ public sealed class DeepRttyModel : IDisposable
 
     /// <summary>
     /// Implicit un singur fir de inferenta: cu mai multe, ONNX Runtime nu garanteaza rezultate
-    /// identice intre rulari (ordinea sumelor paralele), iar o fereastra de 12 s ia oricum doar
+    /// identice intre rulari (ordinea sumelor paralele), iar o fereastra de 6 s ia oricum doar
     /// cateva zeci de ms - de sute de ori mai repede decat timpul real.
     /// </summary>
     private static SessionOptions Options(int intraOpThreads)
@@ -59,6 +59,18 @@ public sealed class DeepRttyModel : IDisposable
             var output = results.First().AsTensor<float>();
             return (output.ToArray(), output.Dimensions.ToArray().Select(d => (long)d).ToArray());
         }
+    }
+
+    /// <summary>
+    /// Inferenta fara lacat, pentru mai multe statii in paralel (skimmer): ONNX Runtime permite apeluri Run
+    /// simultane pe aceeasi sesiune. Fiecare apel ramane pe un singur fir (IntraOpNumThreads = 1).
+    /// </summary>
+    public (float[] Data, long[] Dims)? RunConcurrent(float[] input, long[] dims)
+    {
+        var tensor = new DenseTensor<float>(input, dims.Select(d => (int)d).ToArray());
+        using var results = _session.Run(new[] { NamedOnnxValue.CreateFromTensor(_inputName, tensor) });
+        var output = results.First().AsTensor<float>();
+        return (output.ToArray(), output.Dimensions.ToArray().Select(d => (long)d).ToArray());
     }
 
     public void Dispose() => _session.Dispose();

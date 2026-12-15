@@ -1,8 +1,14 @@
 # Componente terte
 
 ## DeepRTTY (modelul neural)
-`src/RttyDecoder.Core/Models/model_rtty_2026-10.onnx` si algoritmul de decodare in flux
+`src/RttyDecoder.Core/Models/model_rtty_2026-12.onnx` si algoritmul de decodare in flux
 (`DeepRtty/*`) provin din [e04/DeepRTTY](https://github.com/e04/DeepRTTY), licenta MIT.
+
+## HamSdr (src/HamSdr)
+Partea SDRplay (sursa IQ de la RSP, legatura cu SDRplay API, serviciul SDRplay, LNA automat, decimatorul si
+regula centrului fata de VFO) e preluata din [CWKey-YO9VA](https://github.com/Eugen68/CWKey-for-Yaesu-FTDX-10),
+unde a fost scrisa de Eugen Trifu, YO9VA, si relicentiata de autor sub MIT. Restul CWKey (GPL v3) nu e folosit.
+SDRplay API (`sdrplay_api.dll`) nu e inclus: se instaleaza separat de la sdrplay.com.
 
 ## ONNX Runtime
 [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime), licenta MIT. Pachetul NuGet

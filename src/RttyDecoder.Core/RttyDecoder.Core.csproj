@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <!-- Modelul DeepRTTY e inclus in DLL, ca modulul sa fie un singur fisier de referit. -->
-    <EmbeddedResource Include="Models\model_rtty_2026-10.onnx" LogicalName="RttyDecoder.Core.Models.model_rtty.onnx" />
+    <EmbeddedResource Include="Models\model_rtty_2026-12.onnx" LogicalName="RttyDecoder.Core.Models.model_rtty.onnx" />
   </ItemGroup>
 
   <ItemGroup>

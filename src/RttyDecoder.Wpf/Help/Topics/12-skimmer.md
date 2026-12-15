@@ -1,0 +1,129 @@
+# Skimmer RTTY
+
+**Skimmer > Deschide skimmer-ul RTTY** sau **Ctrl+Shift+K**. Skimmer-ul e o fereastra separata: decodorul principal lucreaza la fel cu ea sau fara ea. Receptorul SDR se deschide doar la **PORNESTE** si se elibereaza la **OPRESTE** sau la inchiderea ferestrei, deci alt program il poate folosi cat timp skimmer-ul e oprit.
+
+## Ce face
+
+Asculta toata banda IQ a receptorului SDR (48, 96 sau 192 kHz), gaseste fiecare semnal RTTY (doua tonuri la 170 Hz) si il decodeaza separat cu DeepRTTY. Lista arata pentru fiecare statie frecventa Mark-ului, indicativul, prefixul tarii (DL, I, G...), insigna **CQ** (cyan) daca cheama CQ, cat e peste zgomot si ultimul text.
+
+- **Indicativul** se ia din textul statiei: cel dupa DE, dupa CQ / TEST sau repetat ("W1AW W1AW"). Un indicativ urmat de raport (599) e al corespondentului si nu se ia. Indicativul propriu nu apare niciodata.
+- **Filtre** (bife sus): **doar CQ** = doar statiile care cheama CQ acum (in ultimul text); **doar noi** = fara dublurile din log-ul de concurs; **doar multiplicatori** = doar cele care aduc un multiplicator nou. Ultimele doua lucreaza cu fereastra Contest deschisa. Statia pe care esti acordat ramane mereu. Statiile ascunse nu apar nici in lista, nici cu eticheta pe banda; bara de jos arata cate sunt ("3 ascunse de filtre"). Spoturile pentru logger nu se filtreaza (logger-ul are filtrele lui).
+- **Culori**: verde = indicativ cunoscut (MASTER.SCP / LoTW), galben = doar forma de indicativ. Cu fereastra Contest deschisa: roz = multiplicator nou, gri taiat = dublu.
+- **Randul verde / galben**: decodorul principal e acum pe statia aceea (sub 15 Hz) sau aproape (sub 50 Hz). Randul de sub mouse e evidentiat discret.
+- **In text**: rapoartele (599, 5NN, 579...) sunt galbene ingrosate, indicativul statiei verde, iar **indicativul propriu alb pe rosu** - te cheama cineva.
+- **Sagetile 5NN**: sageata **rosie** in stanga randului = ultima statie din care s-a decodat un raport (5NN / 5x9), **portocalie** = penultima. Pe banda apar triunghiuri de aceeasi culoare, sus pe spectru, cu varful in jos si indicativul langa ele (1 = rosu, 2 = portocaliu). O statie care tocmai a dat 5NN e in QSO si in cateva secunde cheama din nou. Sageata dispare dupa 25 s fara un raport nou.
+- **Tooltip** (mouse peste linia unei statii din banda): indicativul, tara, continentul, zonele CQ / ITU, frecventa, nivelul, ora UTC si textul complet.
+- Un decodor nou primeste si ultimele 4 secunde de semnal, deci prinde de obicei si inceputul (CQ-ul cu indicativul).
+- **Doar segmentele RTTY** (bifat implicit): statiile se cauta doar unde se lucreaza RTTY - 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul; cu extinderile din concursuri, fara balize). Pe banda, segmentele au o bara verde pe scara, restul e umbrit.
+- **Doar RTTY**: o pereche de tonuri gasita in spectru apare in lista abia dupa ce canalul ei arata RTTY - un singur ton odata, schimbari dese in ritmul bitilor (45,45 Bd), fara pauze. FT8/FT4, CW, purtatoarele sau doua semnale care se intampla sa fie la 170 Hz unul de altul nu apar; frecventa lor e ignorata 90 s. Statiile pot sta si la 80-130 Hz una de alta, cu tonurile intercalate, ca in concursuri: se gasesc si se decodeaza separat (probe: 25 de statii in 3 kHz, 50 in 6 kHz). Nu se cauta statii cu un ton in ultimii 3% de la marginile benzii IQ (acolo taie filtrul receptorului) sau la mai putin de 12 Hz de centru (linia de continuu). Doar cand tonul uneia cade la mai putin de ~20 Hz de tonul alteia nu se mai pot desparti si ramane cea mai tare; o statie foarte slaba stransa intre doua tari se decodeaza cu greseli. In bara de jos, "in verificare" sunt perechile care inca se verifica (cateva secunde). O statie RTTY care tine doar purtatoarea pe Mark (fara text) apare cand incepe sa transmita.
+
+- **Shift inversat**: o statie emisa pe banda laterala gresita (Mark sub Space) se gaseste la fel; la inceput fiecare statie se decodeaza pe ambele polaritati pana se vede care da text de concurs (cu incredere mare si cu indicative care nu sunt ale vecinelor), apoi ramane doar aceea. Cand polaritatea inversa castiga, textul ei il inlocuieste pe cel fara sens. Decodarea dubla dureaza doar cateva secunde pe statie.
+- **Pauze intre transmisii**: cand o statie tace, canalul ei prinde tonurile vecinelor; textul din acele momente (perechea ei nu se vede in spectru mai mult de 3 s) nu se afiseaza. O statie confirmata din care nu iese niciun caracter in 20 s (de obicei o pereche facuta din tonurile a doua vecine) iese din lista.
+- **Statii in pauza**: o statie cu text care nu mai emite de ~15 s nu dispare: randul ei ramane in lista, estompat, cu textul de pana atunci, eticheta de pe banda devine gri si nu mai are cocoasa colorata; decodorul ei trece la alta statie. Daca emite din nou pe aceeasi frecventa, continua pe acelasi rand. Dupa 3 minute de tacere iese din lista. Bara de jos arata cate sunt in pauza ("44 statii RTTY (6 in pauza)"). Doua statii la ~170 Hz una de alta (cu un ton comun), fiecare cu indicativul ei, raman amandoua; o banda laterala, care repeta textul vecinei, se scoate in continuare.
+
+## Banda
+
+- Sus e **waterfall-ul**, cu etichetele statiilor deasupra lui, inclinate la 45 de grade (pornesc din linia statiei si urca spre dreapta; cand doua sunt prea aproape, apare cea care emite / mai puternica, cealalta ramane in lista); dedesubt e **linia spectrului** (cat de tare e fiecare semnal) si, la baza ei, cate o liniuta pentru fiecare statie decodata (in culoarea indicativului). Pe banda larga fiecare statie e o singura cocoasa, exact sub eticheta ei, inalta cat media celor doua tonuri; marit sub 3 kHz se vede spectrul real, cu Mark-ul si Space-ul separat (shift-ul, dezacordul sau un ton slabit de QSB). CW, FT8 si celelalte semnale apar mereu cum sunt. Scara se potriveste singura: zgomotul jos, cel mai tare semnal din vedere sus. Sub fiecare statie spectrul are culoarea etichetei ei (verde = indicativ cunoscut, galben = nesigur, gri = inca fara indicativ; culorile de concurs pentru multiplicator nou si dupe). Linia alba subtire de deasupra e **varful** (peak hold): ramane la cel mai tare nivel si coboara incet (4 dB/s), deci se vad si statiile care emit doar din cand in cand. Comutatorul **waterfall** din bara de sus il ascunde (impreuna cu etichetele): ramane doar spectrul, iar banda se strange; bifat din nou, revine la inaltimea de dinainte.
+- **Linia galbena punctata** e VFO-A al statiei (cand e conectata). **Linia rosie punctata**, cu "TX", apare doar la split: frecventa de emisie (VFO-B). Se citeste la FTDX10 / FTX-1 direct (CAT), prin OmniRig si prin Hamlib.
+- **Rotita** mouse-ului mareste / micsoreaza banda in jurul cursorului (pana la 1 kHz pe toata latimea). Nivelul semnalelor se masoara fata de zgomotul intregii benzi IQ, deci ramane acelasi si marit pe un segment aglomerat.
+- Cu banda marita, **cursorul la marginea din stanga sau din dreapta** devine un triunghi verde cu varful spre exterior si banda se deruleaza in acea parte (mai repede cu cat e mai aproape de margine).
+- **Mouse-ul peste o statie din lista**: randul se evidentiaza si triunghiul verde de sub banda arata unde e; daca e in afara vederii, triunghiul sta la margine, cu varful spre ea. **Click** pe ea in lista deruleaza banda pana la ea.
+
+## QSY
+
+**Dublu click** pe o statie din lista sau pe eticheta ei din banda: statia (FTDX10) se muta pe ea, iar decodorul principal ii preia perechea de tonuri.
+
+- **RTTY-L / RTTY-U**: afisajul statiei ajunge exact pe Mark-ul corespondentului (2125 NORM / 2295 REV), deci emisia FSK pleaca pe frecventa lui.
+- **USB / DATA-U / LSB / DATA-L** (AFSK): perechea lui ajunge pe perechea decodorului.
+- QSY-ul trece prin aceeasi confirmare ca la A-TUNE: daca statia nu raporteaza frecventa noua, apare un avertisment.
+
+La QSY, **indicativul statiei se copiaza in clipboard**, gata de lipit in log (o statie fara indicativ nu schimba clipboard-ul).
+
+Click dreapta: QSY (exact ca dublu click, pe statia de sub mouse) sau Look-up QRZ.com.
+
+## Receptorul (SDRplay RSP1A pe iesirea RF a FTDX10)
+
+In bara skimmer-ului raman **LNA − / +** si indicatorul **OVL** (suprasarcina). Restul e in **Setari > SDR...**, o fereastra care poate ramane deschisa cat reglezi (se aplica imediat):
+
+- **SDR IQ (RF tap)**: SDRplay RSP direct, cablu virtual / placa de sunet sau fisier WAV IQ (la fel ca meniul Sursa).
+- **Banda IQ**: 48, 96 sau 192 kHz. **Seria receptorului**, daca sunt mai multe.
+- **Receptorul dupa VFO**: receptorul se muta singur cand VFO-ul statiei iese din banda vazuta, cu VFO-ul la un sfert de banda sub centru (departe de linia de continuu din mijloc). Cat timp VFO-ul ramane in banda, lista nu se pierde.
+- **Spectru inversat**: daca statiile apar oglindite (I si Q inversate pe drum).
+- **Centru fara statie (kHz)**: centrul benzii IQ cand statia nu e conectata; la WAV frecventa la care a fost inregistrat, la cablu virtual LO-ul din programul SDR. Se poate scrie si direct in casuta **Centru kHz** de langa REC (Enter il aplica).
+- **LNA (40m)** si **Atenuare IF (40m, dB)**: se tin minte **pe banda**. Cand statia (sau receptorul) trece pe alta banda, SDRplay-ul ia imediat LNA-ul si IF-ul tinute minte pentru ea; ce schimbi se pastreaza pentru banda de acum. O banda noua porneste de la valorile de atunci.
+- **LNA automat**: la suprasarcini repetate LNA-ul urca singur o treapta si coboara dupa 5 minute de liniste.
+- **Suprasarcina**: starea in direct (rosu = suprasarcina acum) - reglezi LNA-ul urmarind randul acesta.
+- **AGC**: castig automat; oprit (implicit), atenuarea IF e fixa, mai bine pentru skimmer.
+- **Corectie (ppm)** a ceasului receptorului si **notch broadcast** (filtrele AM/FM/DAB ale RSP1A).
+
+Banda, seria si sursa se aplica la urmatoarea pornire; restul imediat. Programul **SDRplay API** (3.07 sau mai nou) trebuie instalat.
+
+## Spoturi pentru logger (telnet)
+
+In **Setari > Network...** bifeaza **Spoturi telnet**: skimmer-ul porneste un server DX cluster pe **Portul** ales (implicit 7300). In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe **127.0.0.1** si acel port; la conectare se cere indicativul. Spoturile arata asa:
+
+`DX de YO9VA-#:   14083.3  W1AW         RTTY 25 dB 45 BPS CQ           1349Z`
+
+- frecventa e Mark-ul (ca afisajul statiei in RTTY-L), semnatura e indicativul tau cu **-#** (cum se recunosc skimmere-le);
+- se spoteaza doar statiile decodate cu indicativ sigur, o data la 10 minute pe aceeasi frecventa. Indicativul e cel de langa CQ / TEST / QRZ ("CQ TEST DE W1AW W1AW", "TEST W1AW W1AW TEST", "TU W1AW QRZ?"); intr-un pile-up, indicativele celor care cheama ("DE DL1ABC DL1ABC K", "DL1ABC TU 599") conteaza putin, oricat s-ar repeta;
+- cand un run se termina si altcineva cheama CQ pe aceeasi frecventa, indicativul trece pe cel nou cand acesta isi da indicativul ca run ("CQ TEST DE X", "TU X QRZ?"), fara sa astepte ca indicativul vechi sa iasa din text; emisiile se despart dupa randurile noi (CR/LF) din macro-uri, ca un corespondent care cheama imediat dupa "TU X CQ" sa nu para run;
+- indicativele speciale cu mai multe cifre (DM800KM, OU25AEI, 4U30B) se recunosc doar daca sunt in MASTER.SCP sau LoTW;
+- si doar cu indicativul auzit de curand (in ultimele ~150 de caractere, in ultimele 30 s): o statie care a plecat nu mai e spotata cu indicativul vechi, chiar daca frecventa ei mai pare ocupata;
+- **Din retea**: si alte calculatoare (de ex. logger-ul pe alt PC); altfel doar acest calculator.
+
+Serverul porneste si se opreste odata cu skimmer-ul.
+
+## IQ din cablu virtual sau placa de sunet
+
+**Sursa > Cablu virtual / placa de sunet** arata intrarile audio; alege-o pe cea pe care vine IQ-ul (de exemplu **CABLE Output** de la VB-Cable sau **Line 1** de la VAC), trimis de alt program SDR (SDRuno, HDSDR, SDR Console...) pe iesirea lui IQ.
+
+- intrarea trebuie sa fie **stereo**: stanga = I, dreapta = Q (daca statiile apar oglindite, bifeaza **spectru inversat**);
+- banda e rata intrarii din Windows (Sunet > Inregistrare > Proprietati > Avansat): 48, 96 sau 192 kHz - pune acolo aceeasi rata ca in programul SDR;
+- **Setari > SDR > Centru**: frecventa centrala (LO) din programul SDR; se poate corecta si din mers, cand muti LO-ul acolo. Skimmer-ul nu poate muta el acel receptor, deci **dupa VFO** nu se aplica.
+
+## Fara receptor: WAV IQ
+
+**Sursa > Fisier WAV IQ** reda o inregistrare IQ stereo (I stanga, Q dreapta, 16 biti sau float) in timp real. Centrul se ia singur din fisier cand il are (inregistrarile skimmer-ului, HDSDR, SDRuno: chunk-ul "auxi" sau "_14080kHz" in nume); altfel scrie-l in **Setari > SDR**. Apoi **PORNESTE**.
+
+## Inregistrare IQ
+
+Butonul **● REC** (langa PORNESTE, sau **Sursa > Inregistreaza IQ**) salveaza IQ-ul receptorului, exact ce intra in skimmer, intr-un WAV stereo 16 biti. Pe buton apar durata si marimea; **■** opreste. OPRESTE skimmer-ul opreste si inregistrarea.
+
+- **Unde**: Documente\RttyDecoder\IQ (**Sursa > Deschide folderul inregistrarilor**; alt folder din **Sursa > Alege folderul inregistrarilor**).
+- **Numele**: IQ_20261214_101500Z_14080000Hz_96k.wav (ora UTC de start, centrul, banda). Centrul si ora sunt si in antet, ca la HDSDR / SDRuno, deci fisierul se deschide corect si in ele.
+- **Marimea**: 96 kHz = ~23 MB pe minut (1,4 GB pe ora); 48 kHz jumatate (banda se alege in Setari > SDR). Sub 1 GB liber inregistrarea nu porneste, iar sub 0,5 GB se opreste singura.
+- **Receptorul mutat dupa VFO**: incepe un fisier nou, cu centrul nou (un fisier are un singur centru).
+- Discul scrie pe un fir separat, deci receptorul nu asteapta. Antetul se rescrie la 2 s: dupa o oprire brusca (pana de curent) fisierul se poate deschide, lipsesc cel mult ultimele secunde.
+
+O inregistrare reala de pe RSP1A e cea mai buna proba pentru reglaje (pragul, marginea benzii, zgomotul): se reda de cate ori e nevoie, cu aceleasi statii.
+
+## Decodorul ascultand prin SDR
+
+In fereastra principala, la placa de sunet, alege **SDR: IQ din skimmer (urmeaza VFO-ul)**: decodorul primeste audio din IQ-ul RSP1A in loc de audio-ul statiei. E un al doilea receptor SSB pe frecventa si in modul statiei (RTTY-L / RTTY-U, LSB / USB, DATA), deci Mark-ul si Space-ul cad pe aceleasi tonuri ca de la statie; QSY, waterfall-ul si emisia merg ca pana acum.
+
+- trebuie pornit skimmer-ul (receptorul SDR) si conectata statia prin CAT (de acolo se stie frecventa); fara statie, decodorul primeste liniste;
+- banda audio e ~150-3050 Hz, cu un AGC lent (urca in ~2 s, coboara repede la un semnal puternic nou);
+- cu **Urmareste VFO-ul** din Setari > SDR receptorul se muta singur cand VFO-ul iese din banda IQ;
+- in timpul emisiei decodorul sta, ca la audio-ul statiei.
+
+## Jurnalul statiilor
+
+La fiecare PORNESTE skimmer-ul scrie un fisier text in *Documente\RttyDecoder\Jurnal* (Sursa > Deschide folderul jurnalelor; alt folder din Sursa > Alege folderul jurnalelor; se opreste din Sursa > Salveaza jurnalul statiilor). Numele: `Skimmer_<data>_<ora>Z.txt`.
+
+Fiecare rand: ora UTC, timpul IQ de la pornire (la un WAV, pozitia in fisier), evenimentul, numarul statiei, Mark-ul in kHz, semnalul in dB, indicativul si detaliile:
+
+- **GASITA** - o pereche Mark/Space noua; **CONFIRMATA** - verificarea a gasit RTTY; **RESPINSA** - altceva (FT8, CW, purtatoare);
+- **INDICATIV** - indicativul recunoscut (si cel de dinainte, daca s-a schimbat);
+- **PAUZA**, **REVINE**, **SCOASA** - cu motivul (tacuta 15 s, perechea luata de alta statie, banda laterala a unei vecine, in pauza peste 3 minute...) si ultimul text decodat;
+- **DECODOARE** - procesorul nu tine pasul si se decodeaza mai putine statii (sau din nou mai multe);
+- **START**, **STOP**, **CENTRU** (receptorul mutat), **RIG** (frecventa statiei, split, emisie), **QSY**, **IQ** (inregistrarea);
+- **STARE** - un rezumat in fiecare minut: statii, decodoare, procesorul, indicativele active;
+- **FINAL** - la oprire (OPRESTE sau sfarsitul fisierului WAV, cand skimmer-ul se opreste singur), toate statiile din lista, cu tot textul.
+
+Jurnalul ajuta la proba pe un WAV: arata ce statie a lipsit, cand a aparut, si de ce a iesit din lista.
+
+## Procesorul
+
+Fiecare statie decodata foloseste DeepRTTY (acelasi model ca decodorul, o singura copie in memorie). **Decodoare** limiteaza cate statii se decodeaza simultan (cele mai puternice); **Prag dB** cat de mult peste zgomot trebuie sa fie un semnal ca sa fie gasit (implicit 6; la 8 statiile slabe dintr-o banda plina se pierd). Textul unei statii apare la ~4 s dupa ce a fost transmis: DeepRTTY decodeaza toate statiile o data la 4 s, toate deodata, in paralel pe toate nucleele (si o statie aparuta mai tarziu e pusa pe acelasi ceas), ceea ce tine de doua ori mai multe statii decat la 2 s. Daca procesorul nu tine pasul (intarzierea nu scade sub 1,5 s nici intre doua decodari), skimmer-ul renunta singur la decodarea celor mai slabe statii, ca celelalte sa ramana corecte; bara de jos arata "max N: procesorul nu tine pasul". Cand procesorul isi revine, statiile se adauga inapoi treptat. IQ-ul se arunca doar daca intarzierea trece totusi de 5 s ("s IQ pierdut").
+
+In bara de jos, la dreapta, langa numarul de statii: **CPU** e procesorul folosit de tot programul (fereastra, waterfall, skimmer), din toate nucleele; **skimmer N% din timp real** e cat din fiecare secunda de IQ ia procesarea si decodarea statiilor (media pe ~8 s). Sub 100% skimmer-ul tine pasul; peste 80% textul devine portocaliu: esti aproape de limita, scade **Decodoare** sau inchide alte programe grele.

@@ -1,14 +1,15 @@
 namespace RttyDecoder.Core;
 
 /// <summary>
-/// DeepRTTY: pasul dintre ferestrele de 12 s (secunde). Un caracter se confirma dupa ~1,5-2 pasi:
-/// Rapid ~4 s, Normal ~7 s, Precis ~13 s. Masurat: Normal la fel de precis ca Precis (si pe QRN);
-/// Rapid pierde cateva caractere pe QRN puternic.
+/// DeepRTTY: pasul dintre ferestrele de 6 s (vezi <see cref="DeepRtty.DeepRttyConst.HopFor(DeepRttyLatency)"/>).
+/// Un caracter se confirma dupa ~1,5-2 pasi: Rapid (pas 2 s) ~3,5 s, Normal (pas 4 s) ~6,5 s. Cu modelul
+/// din decembrie 2026, masurat pe W6IWI si QRN: aceeasi precizie la ambele, deci implicit Rapid.
 /// </summary>
 public enum DeepRttyLatency
 {
     Rapid = 2,
     Normal = 4,
+    /// <summary>Doar pentru setarile salvate de versiunea cu modelul vechi (pas 8 s); se trateaza ca Normal.</summary>
     Precis = 8,
 }
 
@@ -102,7 +103,7 @@ public sealed class RttySettings
     public double SquelchLevel { get; set; } = 0.35;
 
     /// <summary>DeepRTTY: cat de repede se confirma textul (vezi <see cref="DeepRttyLatency"/>).</summary>
-    public DeepRttyLatency DeepLatency { get; set; } = DeepRttyLatency.Normal;
+    public DeepRttyLatency DeepLatency { get; set; } = DeepRttyLatency.Rapid;
 
     public RttySettings Clone() => (RttySettings)MemberwiseClone();
 }

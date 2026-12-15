@@ -320,10 +320,10 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
 
     public bool IsDeepRtty => Decoder == RttyDecoderType.DeepRtty;
 
-    public IReadOnlyList<DeepRttyLatency> DeepLatencies { get; } = Enum.GetValues<DeepRttyLatency>();
+    public IReadOnlyList<DeepRttyLatency> DeepLatencies { get; } = [DeepRttyLatency.Rapid, DeepRttyLatency.Normal];
 
-    private DeepRttyLatency _deepLatency = DeepRttyLatency.Normal;
-    /// <summary>DeepRTTY: Rapid (~4 s), Normal (~7 s) sau Precis (~13 s) pana la textul confirmat.</summary>
+    private DeepRttyLatency _deepLatency = DeepRttyLatency.Rapid;
+    /// <summary>DeepRTTY: Rapid (~3,5 s, implicit) sau Normal (~6,5 s) pana la textul confirmat.</summary>
     public DeepRttyLatency DeepLatency
     {
         get => _deepLatency;
@@ -446,6 +446,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
         {
             Message = "Nu pot lista placile de sunet: " + e.Message;
         }
+        Devices.Add(SdrAudioSource.Device);   // al doilea receptor din IQ-ul skimmer-ului (RSP1A)
         SelectedDevice = Devices.FirstOrDefault(d => d.Id == selectat)
                          ?? Devices.FirstOrDefault(d => d.IsDefault)
                          ?? Devices.FirstOrDefault();
@@ -462,14 +463,18 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         StopSource();
-        var src = new WasapiInputSource(SelectedDevice?.Id, Channel);
+        IAudioSource src = SelectedDevice?.Id == SdrAudioSource.DeviceId
+            ? new SdrAudioSource(SdrTuning)
+            : new WasapiInputSource(SelectedDevice?.Id, Channel);
         try
         {
             Attach(src, file: false);
             Receiver.Start();
             src.Start();
-            SourceName = src.Name + $" ({src.SampleRate} Hz)";
-            Message = "";
+            SourceName = src is SdrAudioSource ? src.Name : src.Name + $" ({src.SampleRate} Hz)";
+            Message = src is SdrAudioSource
+                ? "Audio din IQ-ul skimmer-ului, pe frecventa si modul statiei: porneste skimmer-ul (SDRplay) si conecteaza statia (CAT)."
+                : "";
         }
         catch (Exception e)
         {

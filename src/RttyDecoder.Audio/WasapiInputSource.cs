@@ -97,7 +97,7 @@ public sealed class WasapiInputSource : IAudioSource
 
     private static readonly Guid IeeeFloatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
 
-    private static Func<byte[], int, int, Span<float>, int> Converter(WaveFormat fmt)
+    internal static Func<byte[], int, int, Span<float>, int> Converter(WaveFormat fmt)
     {
         var enc = fmt.Encoding == WaveFormatEncoding.Extensible
             ? ((fmt as WaveFormatExtensible)?.SubFormat == IeeeFloatSubFormat

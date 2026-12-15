@@ -31,7 +31,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            string? cache = _smoke != null || _contestSmoke != null ? null : CallsignCache;
+            string? cache = IsSmoke ? null : CallsignCache;
             var data = await Task.Run(() => ReferenceData.Load(cache));
             _vm.UseReferenceData(data);
             if (cache != null) await ReferenceData.UpdateAsync(cache);
@@ -45,12 +45,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // versiunea in titlu: se vede dintr-o privire ce versiune ruleaza
+        Title = $"RTTY Decoder {ApplicationVersion(Assembly.GetExecutingAssembly())} - YO9VA";
         var args = Environment.GetCommandLineArgs();
         int contestSmoke = Array.IndexOf(args, "--contest-smoke");
         if (contestSmoke >= 0 && contestSmoke + 1 < args.Length) _contestSmoke = args[contestSmoke + 1];
+        int skimmerSmoke = Array.IndexOf(args, "--skimmer-smoke");
+        if (skimmerSmoke >= 0 && skimmerSmoke + 1 < args.Length) _skimmerSmoke = args[skimmerSmoke + 1];
         int i = Array.IndexOf(args, "--smoke");
         if (i >= 0 && i + 2 < args.Length) _smoke = args[(i + 1)..];
-        _settings = _smoke != null || _contestSmoke != null ? new AppSettings() : AppSettings.Load();
+        _settings = IsSmoke ? new AppSettings() : AppSettings.Load();
         _vm = new RttyDecoderViewModel();
         if (_settings.Rtty != null) _vm.ImportSettings(_settings.Rtty);
         _vm.SelectDevice(_settings.DeviceId);
@@ -77,8 +81,9 @@ public partial class MainWindow : Window
         _vm.SetOnlineCredentials(_settings.QrzUsername, _settings.GetQrzPassword(), _settings.HamQthUsername, _settings.GetHamQthPassword());
         Decoder.DataContext = _vm;
         InitializeContest();
+        InitializeSkimmer();
         _callsignData = LoadCallsignDataAsync();
-        if (_smoke == null && _contestSmoke == null) Loaded += async (_, _) => await ConnectRigAsync();
+        if (!IsSmoke) Loaded += async (_, _) => await ConnectRigAsync();
 
         if (_settings.Width > 0 && _settings.Height > 0)
         {
@@ -98,6 +103,7 @@ public partial class MainWindow : Window
         if (_settings.Maximized) WindowState = WindowState.Maximized;
         if (_smoke != null) Loaded += async (_, _) => await RunSmokeTest(_smoke);
         if (_contestSmoke != null) Loaded += async (_, _) => await RunContestSmoke(_contestSmoke);
+        if (_skimmerSmoke != null) Loaded += async (_, _) => await RunSkimmerSmoke(_skimmerSmoke);
     }
 
     /// <summary>
@@ -352,12 +358,14 @@ public partial class MainWindow : Window
             MessageBox.Show(this, _contestModel.Status, "Salvare concurs", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
-        if (_smoke != null || _contestSmoke != null)
+        if (IsSmoke)
         {
+            CloseSkimmer();
             _vm.Dispose();
             base.OnClosing(e);
             return;
         }
+        if (_skimmerWindow != null) _settings.SkimmerWindow = PlacementOf(_skimmerWindow) ?? _settings.SkimmerWindow;
         _settings.Rtty = _vm.ExportSettings();
         _settings.DeviceId = _vm.SelectedDevice?.Id;
         _settings.Channel = _vm.Channel;
@@ -379,7 +387,15 @@ public partial class MainWindow : Window
             _settings.Left = b.Left;
             _settings.Top = b.Top;
         }
+        // setarile se salveaza primele: oprirea receptorului/statiei poate dura (drivere), dar nu se mai pierde nimic
         _settings.Save();
+        // fereastra dispare imediat; oprirea continua in spate, cu termen limita
+        Hide();
+        if (_skimmerWindow != null) _skimmerWindow.Hide();
+        ExitGuard.Arm(TimeSpan.FromSeconds(6), 0);
+        // emisia oprita prima (PTT, FSK), apoi skimmer-ul (foloseste acelasi model DeepRTTY), statia si decodorul
+        if (_vm.IsTransmitting || _vm.Tx.IsTransmitting) _vm.StopTx();
+        CloseSkimmer();
         DisconnectRig();
         _vm.Dispose();
         base.OnClosing(e);
