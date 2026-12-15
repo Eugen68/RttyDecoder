@@ -634,12 +634,12 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             var j = SkimmerJournal.Create(JournalFolder, DateTime.UtcNow);
             var rig = _host.RigState;
             j.Header(
-                $"Sursa: {source.Name}, {source.SampleRate / 1000} kHz, centrul {source.CenterHz / 1000.0:F2} kHz" +
+                $"Sursa: {source.Name}, {source.SampleRate / 1000} kHz, centrul {Khz(source.CenterHz)} kHz" +
                 (source is WavIqSource && Settings.WavPath is { Length: > 0 } wavPath ? $"\nFisier: {wavPath}" : "") +
                 $"\nPrag {Settings.DetectDb:0} dB, {Settings.MaxDecoders} decodoare, " +
                 $"pauza dupa {skimmer.IdleAfterSeconds:0} s, scoasa din pauza dupa {skimmer.KeepIdleSeconds:0} s, " +
                 $"{(Settings.BandPlanOnly ? "doar segmentele RTTY" : "toata banda")}{(Settings.Mirror ? ", spectru inversat" : "")}" +
-                $"\nStatia: {(rig.Connected ? $"{rig.FrequencyHz / 1000.0:F2} kHz {rig.Mode}" : "neconectata")}" +
+                $"\nStatia: {(rig.Connected ? $"{Khz(rig.FrequencyHz)} kHz {rig.Mode}" : "neconectata")}" +
                 $"\nProcesor: {Environment.ProcessorCount} nuclee");
             j.Attach(skimmer);
             _journal = j;
@@ -648,7 +648,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             _journalTx = rig.Transmitting;
             _journalMinute = 0;
             _lastSeconds = 0;
-            j.Note(skimmer.Seconds, "START", $"{source.Name}, centrul {source.CenterHz / 1000.0:F2} kHz");
+            j.Note(skimmer.Seconds, "START", $"{source.Name}, centrul {Khz(source.CenterHz)} kHz");
             OnPropertyChanged(nameof(JournalPath));
         }
         catch (Exception e) { Message = "Jurnalul nu se poate scrie: " + e.Message; }
@@ -664,7 +664,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         foreach (var r in Rows)
         {
             var st = r.Station;
-            j.Note(_lastSeconds, "FINAL", $"#{r.Id,-5} {r.MarkHz / 1000.0,10:F2} {r.SnrDb,4:+0;-0} dB  {r.Call,-10} " +
+            j.Note(_lastSeconds, "FINAL", $"#{r.Id,-5} {Khz(r.MarkHz),10} {r.SnrDb,4:+0;-0} dB  {r.Call,-10} " +
                 $"{(r.Idle ? "in pauza" : st.Decoding ? "decodata" : "fara decodor")}, {st.CharCount} car. | {SkimmerJournal.OneLine(st.Text, 300)}");
         }
         j.Note(_lastSeconds, "STOP", $"{why}; {Rows.Count} statii in lista");
@@ -674,6 +674,9 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     }
 
     private double _lastSeconds;
+
+    /// <summary>kHz cu punct zecimal, ca restul jurnalului, oricare ar fi setarile regionale ale Windows.</summary>
+    private static string Khz(double hz) => (hz / 1000.0).ToString("F2", CultureInfo.InvariantCulture);
 
     private void Journal(string kind, string details) => _journal?.Note(_skimmer?.Seconds ?? _lastSeconds, kind, details);
 
@@ -692,14 +695,14 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         if (center != _journalCenter)
         {
             _journalCenter = center;
-            Journal("CENTRU", $"receptorul pe {center / 1000.0:F2} kHz");
+            Journal("CENTRU", $"receptorul pe {Khz(center)} kHz");
         }
         var rig = _host.RigState;
         long f = rig.Connected ? rig.FrequencyHz : 0;
         if (f != _journalRig)
         {
             _journalRig = f;
-            Journal("RIG", f > 0 ? $"{f / 1000.0:F2} kHz {rig.Mode}" + (rig.Split && rig.VfoBHz > 0 ? $", split TX {rig.VfoBHz / 1000.0:F2} kHz" : "") : "deconectata");
+            Journal("RIG", f > 0 ? $"{Khz(f)} kHz {rig.Mode}" + (rig.Split && rig.VfoBHz > 0 ? $", split TX {Khz(rig.VfoBHz)} kHz" : "") : "deconectata");
         }
         if (rig.Transmitting != _journalTx)
         {
@@ -1111,7 +1114,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         if (!_host.QsyTo(row.MarkHz, row.Call.Length > 0 ? row.Call : null)) return;
         // indicativul in clipboard, gata de lipit in log (fara indicativ, clipboard-ul ramane cum era)
         bool copied = row.Call.Length > 0 && CopyToClipboard(row.Call);
-        Journal("QSY", $"#{row.Id,-5} {row.MarkHz / 1000.0,10:F2} {row.SnrDb,4:+0;-0} dB  {row.Call}");
+        Journal("QSY", $"#{row.Id,-5} {Khz(row.MarkHz),10} {row.SnrDb,4:+0;-0} dB  {row.Call}");
         Message = $"QSY pe {(row.Call.Length > 0 ? row.Call : row.FrequencyText + " kHz")}{(copied ? " (indicativul copiat in clipboard)" : "")}.";
     }
 
