@@ -502,6 +502,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             };
             skimmer.SetCenter(source.CenterHz);
             skimmer.SpectrumRow += row => _spectrum = row;
+            OpenJournal(skimmer, source);
             var s = skimmer;
             var src = source;
             // receptorul acordat de program isi stie centrul; la WAV / cablu virtual il da utilizatorul (si il poate
@@ -535,6 +536,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         {
             try { source?.Dispose(); } catch { }
             skimmer?.Dispose();
+            CloseJournal("nu a pornit: " + e.Message);
             Message = "Skimmer: nu porneste - " + e.Message;
         }
         finally
@@ -550,6 +552,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         StopSpotServer();
         var source = _source;
         var skimmer = _skimmer;
+        if (skimmer != null) _lastSeconds = skimmer.Seconds;
         _source = null;
         _skimmer = null;
         try { source?.Stop(); } catch { }
@@ -557,6 +560,8 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         skimmer?.Dispose();
         if (IsRunning) Message = "Skimmer oprit (receptorul eliberat).";
         StopRecording();   // dupa sursa: tot IQ-ul primit ajunge in fisier; mesajul arata unde
+        string? journal = CloseJournal("oprit");
+        if (journal != null) Message += $" Jurnal: {journal}";
         IsRunning = false;
         Overload = false;
         RspStatusText = "SDRplay nu e pornit (porneste skimmer-ul)";
@@ -566,6 +571,136 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     public void Dispose() => Stop();
 
     private static void CommandManager_Refresh() => System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+
+    // ------------------------------------------------------------------
+    // Jurnalul statiilor: un fisier text la fiecare pornire (intrari, iesiri si de ce, frecvente, indicative)
+    // ------------------------------------------------------------------
+
+    private SkimmerJournal? _journal;
+    private long _journalCenter, _journalRig;
+    private bool _journalTx;
+    private int _journalMinute;
+
+    /// <summary>Fisierul jurnalului de acum (null: oprit sau jurnalul dezactivat).</summary>
+    public string? JournalPath => _journal?.Path;
+
+    /// <summary>Folderul jurnalelor (creat daca lipseste).</summary>
+    public string JournalFolder
+    {
+        get
+        {
+            string dir = Settings.JournalFolderOrDefault();
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
+    public bool SaveJournal
+    {
+        get => Settings.SaveJournal;
+        set
+        {
+            if (Settings.SaveJournal == value) return;
+            Settings.SaveJournal = value;
+            OnPropertyChanged();
+            if (value && _skimmer != null && _source != null && _journal == null) OpenJournal(_skimmer, _source);
+            else if (!value && _journal != null) Message = $"Jurnal oprit: {CloseJournal("jurnal dezactivat din meniu")}";
+        }
+    }
+
+    private void OpenJournal(RttySkimmer skimmer, IIqSource source)
+    {
+        if (!Settings.SaveJournal) return;
+        try
+        {
+            var j = SkimmerJournal.Create(JournalFolder, DateTime.UtcNow);
+            var rig = _host.RigState;
+            j.Header(
+                $"Sursa: {source.Name}, {source.SampleRate / 1000} kHz, centrul {source.CenterHz / 1000.0:F2} kHz" +
+                (source is WavIqSource && Settings.WavPath is { Length: > 0 } wavPath ? $"\nFisier: {wavPath}" : "") +
+                $"\nPrag {Settings.DetectDb:0} dB, {Settings.MaxDecoders} decodoare, " +
+                $"pauza dupa {skimmer.IdleAfterSeconds:0} s, scoasa din pauza dupa {skimmer.KeepIdleSeconds:0} s, " +
+                $"{(Settings.BandPlanOnly ? "doar segmentele RTTY" : "toata banda")}{(Settings.Mirror ? ", spectru inversat" : "")}" +
+                $"\nStatia: {(rig.Connected ? $"{rig.FrequencyHz / 1000.0:F2} kHz {rig.Mode}" : "neconectata")}" +
+                $"\nProcesor: {Environment.ProcessorCount} nuclee");
+            j.Attach(skimmer);
+            _journal = j;
+            _journalCenter = source.CenterHz;
+            _journalRig = rig.Connected ? rig.FrequencyHz : 0;
+            _journalTx = rig.Transmitting;
+            _journalMinute = 0;
+            _lastSeconds = 0;
+            j.Note(skimmer.Seconds, "START", $"{source.Name}, centrul {source.CenterHz / 1000.0:F2} kHz");
+            OnPropertyChanged(nameof(JournalPath));
+        }
+        catch (Exception e) { Message = "Jurnalul nu se poate scrie: " + e.Message; }
+    }
+
+    /// <summary>Inchide jurnalul (cu un rand STOP si starea de la final); intoarce fisierul.</summary>
+    private string? CloseJournal(string why)
+    {
+        var j = _journal;
+        if (j == null) return null;
+        _journal = null;
+        // lista de la final: ce s-a vazut pana la urma, cu tot textul (pentru comparat cu ce era pe banda)
+        foreach (var r in Rows)
+        {
+            var st = r.Station;
+            j.Note(_lastSeconds, "FINAL", $"#{r.Id,-5} {r.MarkHz / 1000.0,10:F2} {r.SnrDb,4:+0;-0} dB  {r.Call,-10} " +
+                $"{(r.Idle ? "in pauza" : st.Decoding ? "decodata" : "fara decodor")}, {st.CharCount} car. | {SkimmerJournal.OneLine(st.Text, 300)}");
+        }
+        j.Note(_lastSeconds, "STOP", $"{why}; {Rows.Count} statii in lista");
+        j.Dispose();
+        OnPropertyChanged(nameof(JournalPath));
+        return j.Path;
+    }
+
+    private double _lastSeconds;
+
+    private void Journal(string kind, string details) => _journal?.Note(_skimmer?.Seconds ?? _lastSeconds, kind, details);
+
+    private void JournalCall(SkimmerRow row)
+    {
+        if (_journal == null || row.Call.Length == 0 || _skimmer == null) return;
+        _journal.Call(_skimmer.Seconds, row.Id, row.MarkHz, row.SnrDb, row.Call);
+    }
+
+    /// <summary>Centrul mutat, statia mutata / pe emisie, rezumatul pe minut.</summary>
+    private void UpdateJournal()
+    {
+        if (_journal == null || _skimmer is not { } k || _source is not { } src) return;
+        _lastSeconds = k.Seconds;
+        long center = src is ITunableIqSource ? src.CenterHz : Interlocked.Read(ref _manualCenter);
+        if (center != _journalCenter)
+        {
+            _journalCenter = center;
+            Journal("CENTRU", $"receptorul pe {center / 1000.0:F2} kHz");
+        }
+        var rig = _host.RigState;
+        long f = rig.Connected ? rig.FrequencyHz : 0;
+        if (f != _journalRig)
+        {
+            _journalRig = f;
+            Journal("RIG", f > 0 ? $"{f / 1000.0:F2} kHz {rig.Mode}" + (rig.Split && rig.VfoBHz > 0 ? $", split TX {rig.VfoBHz / 1000.0:F2} kHz" : "") : "deconectata");
+        }
+        if (rig.Transmitting != _journalTx)
+        {
+            _journalTx = rig.Transmitting;
+            Journal("RIG", rig.Transmitting ? "emisie" : "receptie");
+        }
+        int minute = (int)(k.Seconds / 60);
+        if (minute > _journalMinute)
+        {
+            _journalMinute = minute;
+            var calls = Rows.Where(r => !r.Idle && r.Call.Length > 0).Select(r => r.Call);
+            double load = k.Load;
+            Journal("STARE", $"{Rows.Count} statii ({k.IdleCount} in pauza, {k.PendingCount} in verificare), " +
+                $"{k.DecoderCount} decodate din {k.DecoderLimit}" +
+                (double.IsNaN(load) ? "" : $", procesor {load * 100:0}% din timp real") +
+                (k.Overruns > 0 ? $", {k.Overruns} blocuri IQ pierdute" : "") +
+                $" | active: {string.Join(" ", calls)}");
+        }
+    }
 
     // ------------------------------------------------------------------
     // Inregistrarea IQ (ce intra in skimmer: pentru proba pe IQ real si pentru reluarea unei benzi)
@@ -614,6 +749,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             lock (_recLock) { _recorder = rec; _recordedPairs = 0; _recordedFiles = 1; }
             _recordInfo = "00:00 · 0 MB";
             IsRecording = true;
+            Journal("IQ", $"inregistrare pornita: {rec.Path}");
             Message = $"Inregistrez IQ ({src.SampleRate / 1000} kHz, {src.SampleRate * 4 * 60 / 1e6:0} MB/minut) in {rec.Path}";
         }
         catch (Exception e) { Message = "Inregistrarea IQ nu porneste: " + e.Message; }
@@ -668,6 +804,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         rec.Dispose();
         string more = files > 1 ? $" ({files} fisiere: receptorul s-a mutat dupa VFO)" : "";
         string lost = rec.Dropped > 0 ? $"; {rec.Dropped} blocuri pierdute (discul nu a tinut pasul)" : "";
+        Journal("IQ", rec.Error is { } err ? "inregistrare oprita: " + err.Message : $"inregistrare oprita: {rec.Path}{more}{lost}");
         Message = rec.Error is { } e
             ? $"Inregistrarea IQ oprita: {e.Message}"
             : $"Inregistrare IQ salvata: {rec.Path}{more}{lost}";
@@ -706,7 +843,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         _tick++;
         if (_spectrum is { } row) { _spectrum = null; SpectrumUpdated?.Invoke(row, _skimmer.CenterHz, _skimmer.SampleRate); }
         if (_tick % 2 == 0) { SyncRows(); SendSpots(); }
-        if (_tick % 4 == 0) { UpdateRecording(); Follow(); if (_source is RspIqSource) FollowGainBand(); UpdateAutoLna(); UpdateStatus(); CheckBandPlan(); }
+        if (_tick % 4 == 0) { UpdateJournal(); UpdateRecording(); Follow(); if (_source is RspIqSource) FollowGainBand(); UpdateAutoLna(); UpdateStatus(); CheckBandPlan(); }
     }
 
     /// <summary>Receptorul dupa VFO-ul statiei (cand VFO-ul iese din banda utila sau ajunge pe linia de continuu).</summary>
@@ -847,6 +984,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
                 _rows[s.Id] = row;
                 row.Refresh(_host.Recognize, rigMark);
                 Insert(row);
+                JournalCall(row);
                 row.ContestState = row.Call.Length > 0 ? _host.ContestStateOf(row.Call) : ContestCallState.None;
                 changed = true;
                 continue;
@@ -858,6 +996,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
                 Rows.Remove(row);
                 Insert(row);
             }
+            if (callChanged) JournalCall(row);
             if (callChanged || contest) row.ContestState = row.Call.Length > 0 ? _host.ContestStateOf(row.Call) : ContestCallState.None;
             changed |= callChanged || row.MarkHz != before;
         }
@@ -954,6 +1093,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
         if (!_host.QsyTo(row.MarkHz, row.Call.Length > 0 ? row.Call : null)) return;
         // indicativul in clipboard, gata de lipit in log (fara indicativ, clipboard-ul ramane cum era)
         bool copied = row.Call.Length > 0 && CopyToClipboard(row.Call);
+        Journal("QSY", $"#{row.Id,-5} {row.MarkHz / 1000.0,10:F2} {row.SnrDb,4:+0;-0} dB  {row.Call}");
         Message = $"QSY pe {(row.Call.Length > 0 ? row.Call : row.FrequencyText + " kHz")}{(copied ? " (indicativul copiat in clipboard)" : "")}.";
     }
 

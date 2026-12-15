@@ -263,6 +263,43 @@ public class SkimmerWindowTests
     }
 
     [Fact]
+    public async Task JurnalulScrieStatiileQsySiListaDeLaFinal()
+    {
+        const int rate = 48000;
+        string dir = Path.Combine(Path.GetTempPath(), "skimmer-jurnal-" + Guid.NewGuid().ToString("N"));
+        FakeSource? source = null;
+        var vm = new SkimmerViewModel(new FakeHost(), new SkimmerSettings { Source = SkimmerSourceKind.Wav, CenterHz = 14_080_000, JournalFolder = dir },
+            (s, c) => source = new FakeSource(rate, c));
+        await vm.StartAsync();
+        string? path;
+        try
+        {
+            path = vm.JournalPath;
+            Assert.NotNull(path);
+            var iq = TwoStations(rate, 8, 3000, 12000);
+            for (int i = 0; i < iq.Length; i += 2 * 960) source!.Push(iq[i..Math.Min(iq.Length, i + 2 * 960)]);
+            for (int wait = 0; wait < 300 && vm.Rows.Count < 2; wait++) { await Task.Delay(50); vm.SyncRows(); }
+            Assert.Equal(2, vm.Rows.Count);
+            vm.Qsy(vm.Rows[0]);
+        }
+        finally { vm.Stop(); }
+        Assert.Null(vm.JournalPath);
+        Assert.Contains(path!, vm.Message);
+
+        var lines = File.ReadAllLines(path!);
+        Assert.StartsWith("# Jurnal RttyDecoder Skimmer", lines[0]);
+        string[] Of(string kind) => lines.Where(l => !l.StartsWith('#') && l.Length > 20 && l[19..].StartsWith(kind + " ")).ToArray();
+        Assert.Single(Of("START"));
+        Assert.True(Of("GASITA").Length >= 2);
+        Assert.True(Of("CONFIRMATA").Length >= 2);
+        Assert.Single(Of("QSY"));
+        Assert.Equal(2, Of("FINAL").Length);
+        Assert.Single(Of("STOP"));
+        Assert.StartsWith("STOP", lines.Last(l => !l.StartsWith('#'))[19..]);
+        Directory.Delete(dir, true);
+    }
+
+    [Fact]
     public void LiniaRosieDoarLaSplit()
     {
         var host = new FakeHost();

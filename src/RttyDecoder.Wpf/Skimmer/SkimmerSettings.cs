@@ -131,6 +131,17 @@ public sealed class SkimmerSettings
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RttyDecoder", "IQ")
         : IqFolder;
 
+    /// <summary>Jurnalul statiilor (fisier text: intrari, iesiri, frecvente, indicative) la fiecare pornire.</summary>
+    public bool SaveJournal { get; set; } = true;
+
+    /// <summary>Unde se salveaza jurnalele (gol = Documente\RttyDecoder\Jurnal).</summary>
+    public string JournalFolder { get; set; } = "";
+
+    /// <summary>Folderul jurnalelor: cel ales sau cel implicit.</summary>
+    public string JournalFolderOrDefault() => string.IsNullOrWhiteSpace(JournalFolder)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RttyDecoder", "Jurnal")
+        : JournalFolder;
+
     public SkimmerSettings Clone()
     {
         var c = (SkimmerSettings)MemberwiseClone();
@@ -152,6 +163,7 @@ public sealed class SkimmerSettings
         MaxDecoders = Math.Clamp(MaxDecoders, 1, 80);
         Serial ??= "";
         IqFolder ??= "";
+        JournalFolder ??= "";
         BandGain ??= new();
         GainBand ??= "";
         if (SpotPort is < 1 or > 65535) SpotPort = 7300;

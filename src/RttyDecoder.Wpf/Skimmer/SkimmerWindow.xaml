@@ -30,6 +30,11 @@
                 <MenuItem Header="Deschide _folderul inregistrarilor" Click="OnOpenIqFolder" />
                 <MenuItem Header="Alege folderul inregistrarilor..." Click="OnChooseIqFolder" />
                 <Separator />
+                <MenuItem Header="Salveaza _jurnalul statiilor" IsCheckable="True" IsChecked="{Binding SaveJournal}"
+                          ToolTip="La fiecare pornire, un fisier text cu tot ce se intampla: statii gasite, confirmate, indicative, in pauza, revenite, scoase si de ce, cu frecventa si ora; QSY-uri, mutarile receptorului si un rezumat pe minut" />
+                <MenuItem Header="Deschide folderul j_urnalelor" Click="OnOpenJournalFolder" />
+                <MenuItem Header="Alege folderul jurnalelor..." Click="OnChooseJournalFolder" />
+                <Separator />
                 <MenuItem Header="_Goleste lista" Command="{Binding ClearCommand}" />
             </MenuItem>
             <MenuItem Header="S_etari">

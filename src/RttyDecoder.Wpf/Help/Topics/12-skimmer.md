@@ -94,6 +94,22 @@ Butonul **● REC** (langa PORNESTE, sau **Sursa > Inregistreaza IQ**) salveaza 
 
 O inregistrare reala de pe RSP1A e cea mai buna proba pentru reglaje (pragul, marginea benzii, zgomotul): se reda de cate ori e nevoie, cu aceleasi statii.
 
+## Jurnalul statiilor
+
+La fiecare PORNESTE skimmer-ul scrie un fisier text in *Documente\RttyDecoder\Jurnal* (Sursa > Deschide folderul jurnalelor; alt folder din Sursa > Alege folderul jurnalelor; se opreste din Sursa > Salveaza jurnalul statiilor). Numele: `Skimmer_<data>_<ora>Z.txt`.
+
+Fiecare rand: ora UTC, timpul IQ de la pornire (la un WAV, pozitia in fisier), evenimentul, numarul statiei, Mark-ul in kHz, semnalul in dB, indicativul si detaliile:
+
+- **GASITA** - o pereche Mark/Space noua; **CONFIRMATA** - verificarea a gasit RTTY; **RESPINSA** - altceva (FT8, CW, purtatoare);
+- **INDICATIV** - indicativul recunoscut (si cel de dinainte, daca s-a schimbat);
+- **PAUZA**, **REVINE**, **SCOASA** - cu motivul (tacuta 15 s, perechea luata de alta statie, banda laterala a unei vecine, in pauza peste 3 minute...) si ultimul text decodat;
+- **DECODOARE** - procesorul nu tine pasul si se decodeaza mai putine statii (sau din nou mai multe);
+- **START**, **STOP**, **CENTRU** (receptorul mutat), **RIG** (frecventa statiei, split, emisie), **QSY**, **IQ** (inregistrarea);
+- **STARE** - un rezumat in fiecare minut: statii, decodoare, procesorul, indicativele active;
+- **FINAL** - la oprire, toate statiile din lista, cu tot textul.
+
+Jurnalul ajuta la proba pe un WAV: arata ce statie a lipsit, cand a aparut, si de ce a iesit din lista.
+
 ## Procesorul
 
 Fiecare statie decodata foloseste DeepRTTY (acelasi model ca decodorul, o singura copie in memorie). **Decodoare** limiteaza cate statii se decodeaza simultan (cele mai puternice); **Prag dB** cat de mult peste zgomot trebuie sa fie un semnal ca sa fie gasit (implicit 6; la 8 statiile slabe dintr-o banda plina se pierd). Textul unei statii apare la ~4 s dupa ce a fost transmis: DeepRTTY decodeaza toate statiile o data la 4 s, toate deodata, in paralel pe toate nucleele (si o statie aparuta mai tarziu e pusa pe acelasi ceas), ceea ce tine de doua ori mai multe statii decat la 2 s. Daca procesorul nu tine pasul (intarzierea nu scade sub 1,5 s nici intre doua decodari), skimmer-ul renunta singur la decodarea celor mai slabe statii, ca celelalte sa ramana corecte; bara de jos arata "max N: procesorul nu tine pasul". Cand procesorul isi revine, statiile se adauga inapoi treptat. IQ-ul se arunca doar daca intarzierea trece totusi de 5 s ("s IQ pierdut").

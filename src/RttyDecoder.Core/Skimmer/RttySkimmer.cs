@@ -178,6 +178,9 @@ public sealed class RttySkimmer : IDisposable
     }
 
     public int SampleRate { get; }
+
+    /// <summary>Timpul IQ procesat de la pornire (secunde): la un WAV, pozitia in fisier.</summary>
+    public double Seconds => Interlocked.Read(ref _tick) * TickSeconds;
     public int FftSize => _fft.Size;
     public double BinHz => (double)SampleRate / FftSize;
 
@@ -228,6 +231,25 @@ public sealed class RttySkimmer : IDisposable
     public event Action<SkimmerStation, string>? Text;
     /// <summary>Un rand de spectru mediat (dB, de la -Fs/2 la +Fs/2), la fiecare 200 ms, pentru banda din interfata.</summary>
     public event Action<float[]>? SpectrumRow;
+    /// <summary>
+    /// Ce se intampla cu statiile (gasite, confirmate, in pauza, scoase si de ce), pentru jurnal; pe firul
+    /// skimmer-ului (sau al apelantului lui <see cref="Clear"/> / <see cref="SetCenter"/>).
+    /// </summary>
+    public event Action<SkimmerEvent>? Event;
+
+    private SkimmerEvent Ev(SkimmerEventKind kind, SkimmerStation s, string reason, bool text = false)
+    {
+        string t;
+        lock (s.Buffer) t = s.Buffer.ToString();
+        return new SkimmerEvent(kind, Interlocked.Read(ref _tick) * TickSeconds, s.Id, s.MarkHz, s.SnrDb, s.Verified,
+            s.CharCount, MainCall(t), reason, text ? t.Trim() : null);
+    }
+
+    private void Raise(List<SkimmerEvent>? events)
+    {
+        if (events == null) return;
+        foreach (var e in events) try { Event?.Invoke(e); } catch { }
+    }
 
     /// <summary>Copie a statiilor confirmate ca RTTY, in ordinea frecventei.</summary>
     public List<SkimmerStation> Stations
@@ -276,22 +298,27 @@ public sealed class RttySkimmer : IDisposable
     {
         if (hz == CenterHz) return;
         CenterHz = hz;
-        Clear();
+        Clear($"centrul IQ mutat pe {hz / 1000.0:F2} kHz");
         _historyFill = 0;   // IQ-ul vechi e din alta parte a benzii
     }
 
-    public void Clear()
+    public void Clear() => Clear("lista golita");
+
+    private void Clear(string reason)
     {
         SkimmerStation[] removed;
+        List<SkimmerEvent>? events = null;
         lock (_lock)
         {
             removed = _stations.ToArray();
+            if (Event != null) events = removed.Select(s => Ev(SkimmerEventKind.Removed, s, reason, text: true)).ToList();
             _stations.Clear();
             _candidates.Clear();
             _rejected.Clear();
             _decoding = Array.Empty<SkimmerStation>();
             Array.Clear(_avg);
         }
+        Raise(events);
         foreach (var s in removed) if (s.Verified) try { StationRemoved?.Invoke(s); } catch { }
     }
 
@@ -818,6 +845,7 @@ public sealed class RttySkimmer : IDisposable
 
         var added = new List<SkimmerStation>();
         var removed = new List<SkimmerStation>();
+        var events = Event != null ? new List<SkimmerEvent>() : null;
         lock (_lock)
         {
             foreach (var p in pairs)
@@ -830,6 +858,7 @@ public sealed class RttySkimmer : IDisposable
                     if (st.Idle)
                     {
                         // a revenit: decodorul nou (cu istoricul) continua textul de dinainte
+                        events?.Add(Ev(SkimmerEventKind.Back, st, $"reaparuta dupa {(tick - st.SeenTick) * TickSeconds:F0} s"));
                         st.Idle = false;
                         st.TextTick = tick;
                         lock (st.Buffer) if (st.Buffer.Length > 0 && st.Buffer[^1] != ' ') st.Buffer.Append(' ');
@@ -858,6 +887,7 @@ public sealed class RttySkimmer : IDisposable
                     st.Codec.UsTty = UsTty;
                     Place(st);
                     _stations.Add(st);
+                    events?.Add(Ev(SkimmerEventKind.Found, st, "pereche Mark/Space vazuta de 3 ori la rand"));
                 }
             }
             _candidates.RemoveAll(c => c.Tick != tick);
@@ -872,12 +902,14 @@ public sealed class RttySkimmer : IDisposable
                 {
                     s.Verified = true;
                     added.Add(s);
+                    events?.Add(Ev(SkimmerEventKind.Verified, s, "verificarea pe canal: RTTY"));
                 }
                 else if (s.Verifier.Verdict == RttyVerdict.NotRtty)
                 {
                     _stations.RemoveAt(i);
                     removed.Add(s);
                     _rejected.Add((s.OffsetHz, tick + (long)(RejectSeconds / TickSeconds), s.Level));
+                    events?.Add(Ev(SkimmerEventKind.Rejected, s, $"verificarea pe canal: nu e RTTY, frecventa ignorata {RejectSeconds:F0} s"));
                 }
             }
 
@@ -898,9 +930,17 @@ public sealed class RttySkimmer : IDisposable
                 var loser = other.Idle != s.Idle ? (s.Idle ? s : other)
                     : other.Verified != s.Verified ? (s.Verified ? other : s)
                     : other.CharCount > s.CharCount || (other.CharCount == s.CharCount && other.Id < s.Id) ? s : other;
-                if (!loser.Idle && tick - loser.SeenTick > 10 && OwnStation(loser)) { GoIdle(loser); continue; }
+                var winner = loser == s ? other : s;
+                if (!loser.Idle && tick - loser.SeenTick > 10 && OwnStation(loser))
+                {
+                    events?.Add(Ev(SkimmerEventKind.Idle, loser, $"perechea luata de #{winner.Id}", text: true));
+                    GoIdle(loser);
+                    continue;
+                }
                 _stations.Remove(loser);
                 removed.Add(loser);
+                events?.Add(Ev(SkimmerEventKind.Removed, loser,
+                    $"pereche comuna cu #{winner.Id} ({(loser.Idle ? "era in pauza" : !loser.Verified && winner.Verified ? "neconfirmata" : $"{loser.CharCount} fata de {winner.CharCount} car.")})", text: true));
                 i = Math.Min(i, _stations.Count);
             }
 
@@ -912,14 +952,17 @@ public sealed class RttySkimmer : IDisposable
                 if (tick - s.SeenTick <= 30) continue;
                 var me = (s.OffsetHz, s.SnrDb, s.Level);
                 // inca neconfirmata si nevazuta de 3 s: nu mai e nimic de verificat acolo
-                if (!s.Verified || _stations.Any(o => o != s && tick - o.SeenTick <= 10 &&
-                        (TonesClash(o.OffsetHz - s.OffsetHz) || InSkirt((o.OffsetHz, o.SnrDb, o.Level), me))))
+                var near = _stations.FirstOrDefault(o => o != s && tick - o.SeenTick <= 10 &&
+                    (TonesClash(o.OffsetHz - s.OffsetHz) || InSkirt((o.OffsetHz, o.SnrDb, o.Level), me)));
+                if (!s.Verified || near != null)
                 {
                     // o statie adevarata care doar a tacut langa o vecina care emite: are indicativul ei, nu al vecinei
                     if (s.Idle) continue;
-                    if (OwnStation(s)) { GoIdle(s); continue; }
+                    string why = near == null ? "neconfirmata, nevazuta 3 s" : $"nevazuta 3 s langa #{near.Id}, care emite";
+                    if (OwnStation(s)) { events?.Add(Ev(SkimmerEventKind.Idle, s, why, text: true)); GoIdle(s); continue; }
                     _stations.RemoveAt(i);
                     removed.Add(s);
+                    events?.Add(Ev(SkimmerEventKind.Removed, s, why + (s.Verified ? " (indicativul din text e al unei vecine sau lipseste)" : ""), text: true));
                 }
             }
 
@@ -932,6 +975,7 @@ public sealed class RttySkimmer : IDisposable
                 if (s.Deep == null || s.CharCount > 0 || tick - s.DecoderTick <= silent) continue;
                 _stations.RemoveAt(i);
                 removed.Add(s);
+                events?.Add(Ev(SkimmerEventKind.Removed, s, $"DeepRTTY fara niciun caracter in {SilentSeconds:F0} s, frecventa ignorata {RejectSeconds:F0} s"));
                 _rejected.Add((s.OffsetHz, tick + (long)(RejectSeconds / TickSeconds), s.Level));
             }
 
@@ -944,17 +988,31 @@ public sealed class RttySkimmer : IDisposable
                 var s = _stations[i];
                 if (s.Idle)
                 {
-                    if (tick - s.SeenTick > keep) { _stations.RemoveAt(i); removed.Add(s); }
+                    if (tick - s.SeenTick > keep)
+                    {
+                        _stations.RemoveAt(i); removed.Add(s);
+                        events?.Add(Ev(SkimmerEventKind.Removed, s, $"in pauza peste {KeepIdleSeconds:F0} s", text: true));
+                    }
                 }
                 else if (s.Verified && s.CharCount > 0)
                 {
-                    if (tick - s.SeenTick > idle && tick - s.TextTick > idle) GoIdle(s);
+                    if (tick - s.SeenTick > idle && tick - s.TextTick > idle)
+                    {
+                        events?.Add(Ev(SkimmerEventKind.Idle, s, $"nevazuta si fara text {IdleAfterSeconds:F0} s", text: true));
+                        GoIdle(s);
+                    }
                 }
-                else if (tick - s.SeenTick > drop && tick - s.TextTick > drop) { _stations.RemoveAt(i); removed.Add(s); }
+                else if (tick - s.SeenTick > drop && tick - s.TextTick > drop)
+                {
+                    _stations.RemoveAt(i); removed.Add(s);
+                    events?.Add(Ev(SkimmerEventKind.Removed, s,
+                        $"nevazuta si fara text {DropAfterSeconds:F0} s ({(s.Verified ? "niciun caracter" : "neconfirmata")})", text: true));
+                }
             }
 
             AssignDecoders();
         }
+        Raise(events);
         foreach (var s in removed) { s.Deep = null; s.Mixer = null; s.Probe = null; if (s.Verified) try { StationRemoved?.Invoke(s); } catch { } }
         foreach (var s in added) try { StationAdded?.Invoke(s); } catch { }
     }
@@ -1087,6 +1145,13 @@ public sealed class RttySkimmer : IDisposable
     private long _lagWindowStart;
     private double _lagWindowMin, _lagTrough;
 
+    private void LimitEvent(string reason)
+    {
+        if (Event == null) return;
+        try { Event(new SkimmerEvent(SkimmerEventKind.DecoderLimit, Interlocked.Read(ref _tick) * TickSeconds, 0, 0, 0, false, 0, null, reason, null)); }
+        catch { }
+    }
+
     private void AdaptLoad()
     {
         long now = Environment.TickCount64;
@@ -1118,6 +1183,7 @@ public sealed class RttySkimmer : IDisposable
                 foreach (var s in _decoding) if (!keep.Contains(s)) { s.Mixer = null; s.Deep = null; s.Probe = null; }
                 _decoding = _stations.Where(s => s.Mixer != null).ToArray();
             }
+            LimitEvent($"procesorul nu tine pasul (intarziere {lag:F1} s): {_loadLimit} decodoare din {MaxDecoders}");
         }
         else if (_loadLimit < MaxDecoders && lag < 0.3)
         {
@@ -1127,6 +1193,7 @@ public sealed class RttySkimmer : IDisposable
                 // a tinut pasul 20 s: inca doua statii
                 _calmSince = now;
                 lock (_lock) { _loadLimit = _decoding.Length + 2 >= MaxDecoders ? int.MaxValue : _decoding.Length + 2; AssignDecoders(); }
+                LimitEvent($"a tinut pasul 20 s: {DecoderLimit} decodoare din {MaxDecoders}");
             }
         }
     }

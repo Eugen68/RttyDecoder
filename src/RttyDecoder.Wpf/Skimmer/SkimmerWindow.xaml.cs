@@ -203,6 +203,20 @@ public partial class SkimmerWindow : Window
         _vm.Message = "Inregistrarile IQ se salveaza in " + dialog.FolderName;
     }
 
+    private void OnOpenJournalFolder(object sender, RoutedEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = _vm.JournalFolder, UseShellExecute = true }); }
+        catch (Exception ex) { _vm.Message = "Folderul jurnalelor nu se deschide: " + ex.Message; }
+    }
+
+    private void OnChooseJournalFolder(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Folderul jurnalelor skimmer-ului", InitialDirectory = _vm.Settings.JournalFolderOrDefault() };
+        if (dialog.ShowDialog(this) != true) return;
+        _vm.Settings.JournalFolder = dialog.FolderName;
+        _vm.Message = "Jurnalele se salveaza in " + dialog.FolderName + " (de la urmatoarea pornire)";
+    }
+
     private void UpdateSourceItems()
     {
         SourceRspItem.IsChecked = _vm.Source == SkimmerSourceKind.Rsp;
