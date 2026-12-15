@@ -118,4 +118,42 @@ public class SdrAudioSourceTests
         SkimmerIqTap.Publish(iq, block, rate, center, false);
         Assert.Empty(got);
     }
+
+    [Fact]
+    public void CaderileLantuluiSeNumaraPauzeleNu()
+    {
+        // ton + zgomot; 3-5 s pauza intre emisii (ramane zgomotul): nu e cadere; 6-6,2 s IQ-ul vine zero si
+        // 8-8,2 s frecventa iese din IQ: doua caderi, fiecare cu cauza ei
+        const int rate = 6400;
+        const long center = 14_085_000;
+        const double markRf = 14_084_500;
+        bool outside = false;
+        using var src = new SdrAudioSource(() => outside ? (center + 9000, -1) : (markRf + 2125, -1));
+        var drops = new List<string>();
+        src.Dropout += (cause, ms) => drops.Add(cause);
+        src.Start();
+        const int block = 128;
+        var iq = new float[2 * block];
+        var rnd = new Random(1);
+        long k0 = 0;
+        for (int b = 0; b < 500; b++)
+        {
+            double t = b * 0.02;
+            bool tone = !(t >= 3 && t < 5), zero = t >= 6 && t < 6.2;
+            outside = t >= 8 && t < 8.2;
+            for (int k = 0; k < block; k++, k0++)
+            {
+                double ph = 2 * Math.PI * (markRf - center) * k0 / rate;
+                float i = (float)((rnd.NextDouble() - .5) * 0.004), q = (float)((rnd.NextDouble() - .5) * 0.004);
+                if (tone) { i += (float)(0.01 * Math.Cos(ph)); q += (float)(0.01 * Math.Sin(ph)); }
+                if (zero) { i = 0; q = 0; }
+                iq[2 * k] = i; iq[2 * k + 1] = q;
+            }
+            SkimmerIqTap.Publish(iq, block, rate, center, false);
+        }
+        src.Stop();
+        Assert.Equal(2, drops.Count);
+        Assert.Contains("IQ", drops[0]);
+        Assert.Contains("afara", drops[1]);
+    }
 }

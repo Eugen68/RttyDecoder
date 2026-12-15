@@ -112,6 +112,7 @@ In fereastra principala, la **Intrare**, alege **SDR: receptor din skimmer**: de
   - *Oprit*: castig fix, dupa zgomotul de fond din ultimele ~10 s; statiile se aud cu nivelurile lor din banda, cele tari trec printr-un limitator;
 - pauzele dintre emisii (CQ, raspuns, schimb) sunt liniste si in receptor, si la decodor: intr-un program SDR care asculta toata banda le acopera celelalte statii, in receptorul de 3 kHz nu;
 - tooltip-ul butonului Monitor numara golurile de redare, momentele fara frecventa si iesirile frecventei din banda IQ;
+- o **cadere a audio-ului SDR** (iesirea scade cu peste 12 dB, desi semnalul din banda nu a scazut la fel - deci nu e o pauza intre emisii) apare pe linia de stare, cu ora, durata si cauza: receptorul fara frecventa, frecventa in afara IQ-ului, IQ-ul de la skimmer a cazut, sau AGC-ul;
 - cu **Urmareste VFO-ul** din Setari > SDR receptorul se muta singur cand VFO-ul iese din banda IQ;
 - in timpul emisiei decodorul sta, ca la audio-ul statiei.
 

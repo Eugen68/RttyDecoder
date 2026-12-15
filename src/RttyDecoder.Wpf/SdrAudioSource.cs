@@ -65,6 +65,24 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
     /// <summary>Receptorul a ramas fara frecventa si da liniste (pe firul IQ-ului).</summary>
     public event Action? WentSilent;
 
+    /// <summary>
+    /// Audio-ul iesit a cazut cu peste <see cref="DropoutDb"/> fata de ultimele 2 s, desi semnalul din banda nu a
+    /// cazut la fel (deci nu e o pauza intre emisii): cauza si durata (ms), pe firul IQ-ului, la sfarsitul caderii.
+    /// </summary>
+    public event Action<string, int>? Dropout;
+
+    /// <summary>Cat trebuie sa scada audio-ul (dB) ca sa fie cadere.</summary>
+    public const double DropoutDb = 12;
+
+    private readonly double[] _winPost = new double[40], _winPre = new double[40], _winIq = new double[40];
+    private int _winAt, _winSeen, _winN;
+    private double _sumPost, _sumPre, _sumIq;
+    private long _iqPairs;
+    private string? _dipCause;
+    private int _dipWindows;
+    private long _prevIqAt;
+    private int _maxIqDelayMs;
+
     /// <summary>Banda audio a iesit din IQ si receptorul da liniste (pe firul IQ-ului).</summary>
     public event Action? WentOutside;
 
@@ -95,7 +113,10 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
     private void OnIq(float[] iq, int pairs, int rate, long centerHz, bool mirror)
     {
         if (!_running || rate < 6400) return;
-        _lastIq = Environment.TickCount64;
+        long arrived = Environment.TickCount64;
+        if (_prevIqAt > 0) _maxIqDelayMs = (int)Math.Max(_maxIqDelayMs, arrived - _prevIqAt);
+        _prevIqAt = arrived;
+        _lastIq = arrived;
         if (_out == null || _out.IqRate != rate) _out = new IqAudioOut(rate);   // alta rata: alt filtru
         _out.Agc = Agc;
         long now = Environment.TickCount64;
@@ -127,6 +148,68 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
             try { WentOutside?.Invoke(); } catch { }
         }
         _outside = outside;
+        Watch(iq.AsSpan(0, 2 * pairs), pairs, n);
         if (n > 0) SamplesAvailable?.Invoke(_audio, n, _out.AudioRate);
     }
+
+    /// <summary>Ferestre de 50 ms: iesirea, banda inainte de AGC si tot IQ-ul; o cadere doar a iesirii e a lantului.</summary>
+    private void Watch(ReadOnlySpan<float> iq, int pairs, int n)
+    {
+        if (_out == null) return;
+        double post = 0;
+        for (int k = 0; k < n; k++) post += (double)_audio[k] * _audio[k];
+        double piq = 0;
+        for (int k = 0; k < 2 * pairs; k++) piq += (double)iq[k] * iq[k];
+        _sumPost += post; _sumPre += _out.LastPreSum; _sumIq += piq; _winN += n; _iqPairs += pairs;
+        if (_winN < _out.AudioRate / 20) return;
+        double wPost = _sumPost / _winN, wPre = _sumPre / _winN, wIq = _sumIq / Math.Max(1, _iqPairs);
+        _sumPost = _sumPre = _sumIq = 0; _winN = 0; _iqPairs = 0;
+        string? cause = null;
+        if (_winSeen >= 20)
+        {
+            double mPost = Median(_winPost), mPre = Median(_winPre), mIq = Median(_winIq);
+            double dPost = Db(wPost, mPost);
+            if (dPost < -DropoutDb)
+            {
+                if (!_out.IsTuned) cause = "receptorul fara frecventa";
+                else if (!_out.LastInside) cause = "frecventa in afara benzii IQ";
+                else if (Db(wIq, mIq) < -20) cause = "IQ-ul venit de la skimmer a cazut";   // in pauze ramane zgomotul benzii
+                else if (Db(wPre, mPre) > dPost + 8)
+                    cause = $"AGC (castig {20 * Math.Log10(Math.Max(_out.LastGain, 1e-9)):0} dB)";
+                // altfel a scazut si semnalul din banda: pauza intre emisii, nu e cadere
+            }
+        }
+        if (cause != null)
+        {
+            _dipCause ??= cause;
+            _dipWindows++;
+        }
+        else
+        {
+            if (_dipCause != null)
+            {
+                string c = _dipCause;
+                int ms = _dipWindows * 50, delay = _maxIqDelayMs;
+                if (delay > 300) c += $"; IQ intarziat pana la {delay} ms";
+                try { Dropout?.Invoke(c, ms); } catch { }
+            }
+            _dipCause = null; _dipWindows = 0;
+            _maxIqDelayMs = 0;
+            // fereastra de referinta: doar cele fara cadere
+            _winPost[_winAt] = wPost; _winPre[_winAt] = wPre; _winIq[_winAt] = wIq;
+            _winAt = (_winAt + 1) % _winPost.Length;
+            _winSeen++;
+        }
+    }
+
+    private double Median(double[] w)
+    {
+        int seen = Math.Min(_winSeen, w.Length);
+        var copy = new double[seen];
+        Array.Copy(w, copy, seen);
+        Array.Sort(copy);
+        return copy[seen / 2];
+    }
+
+    private static double Db(double a, double b) => 10 * Math.Log10(Math.Max(a, 1e-30) / Math.Max(b, 1e-30));
 }

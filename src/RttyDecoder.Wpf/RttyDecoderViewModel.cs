@@ -181,6 +181,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
                 _monitorGaps = 0;
                 _sdrSilences = 0;
                 _sdrOutside = 0;
+                _sdrDropouts = 0;
                 UpdateMonitorToolTip();
                 Monitor.Start();
                 if (_file is { RealTime: false }) Message = "Monitorizare: se aude doar cu \"Timp real\" bifat.";
@@ -221,7 +222,8 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<AudioDevice> MonitorDevices() =>
         OperatingSystem.IsWindows() ? WasapiAfskSink.ListDevices() : Array.Empty<AudioDevice>();
 
-    private int _monitorGaps, _sdrSilences, _sdrOutside;
+    private int _monitorGaps, _sdrSilences, _sdrOutside, _sdrDropouts;
+    private string _sdrLastDropout = "";
 
     /// <summary>Modurile AGC ale receptorului SDR (pentru lista din fereastra).</summary>
     public IReadOnlyList<RttyDecoder.Core.Skimmer.SdrAgcMode> SdrAgcModes { get; } = Enum.GetValues<RttyDecoder.Core.Skimmer.SdrAgcMode>();
@@ -251,6 +253,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
         if (_monitorGaps > 0) info += $"\nGoluri de la pornire: {_monitorGaps} (sursa a intarziat); rezerva acum {Monitor.CurrentTargetMs:0} ms.";
         if (_sdrSilences > 0) info += $"\nReceptorul SDR a ramas fara frecventa de {_sdrSilences} ori (statia nu a raspuns la CAT peste {SdrAudioSource.HoldTuningMs / 1000} s): atunci e liniste.";
         if (_sdrOutside > 0) info += $"\nFrecventa receptorului SDR a iesit din banda IQ de {_sdrOutside} ori (prea aproape de marginea IQ-ului): atunci e liniste.";
+        if (_sdrDropouts > 0) info += $"\nCaderi ale audio-ului SDR (nu pauze intre emisii): {_sdrDropouts}; ultima {_sdrLastDropout}.";
         MonitorToolTip = info.Length == 0 ? MonitorHelp : MonitorHelp + "\n" + info;
     }
 
@@ -542,6 +545,13 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
         {
             sdr2.WentSilent += () => _dispatcher.BeginInvoke(() => { _sdrSilences++; UpdateMonitorToolTip(); });
             sdr2.WentOutside += () => _dispatcher.BeginInvoke(() => { _sdrOutside++; UpdateMonitorToolTip(); });
+            sdr2.Dropout += (cause, ms) => _dispatcher.BeginInvoke(() =>
+            {
+                _sdrDropouts++;
+                _sdrLastDropout = $"{DateTime.Now:HH:mm:ss}, {ms} ms: {cause}";
+                Message = "Cadere audio SDR " + _sdrLastDropout;
+                UpdateMonitorToolTip();
+            });
         }
         try
         {

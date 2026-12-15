@@ -98,6 +98,12 @@ public sealed class IqAudioOut
     /// <summary>Ultimul bloc: banda audio era in IQ (altfel, liniste: frecventa e prea aproape de marginea IQ-ului).</summary>
     public bool LastInside { get; private set; }
 
+    /// <summary>Ultimul bloc: puterea audio inainte de AGC (suma a^2) si cate esantioane (diagnostic).</summary>
+    public double LastPreSum { get; private set; }
+
+    /// <summary>Castigul AGC-ului la sfarsitul ultimului bloc (diagnostic).</summary>
+    public float LastGain { get; private set; }
+
     /// <summary>AGC: viteza de coborare a castigului (1/s, pe putere; impulsul e limitat la 4x nivelul).</summary>
     public const double AgcAttack = 10;
 
@@ -125,6 +131,8 @@ public sealed class IqAudioOut
         LastInside = inside;
         double step = -2 * Math.PI * mid / IqRate;
         double outStep = 2 * Math.PI * CenterAudioHz / AudioRate;
+        double preSum = 0;
+        float lastG = LastGain;
         for (int k = 0; k < pairs; k++)
         {
             float i0 = iq[2 * k], q0 = iq[2 * k + 1];
@@ -163,6 +171,7 @@ public sealed class IqAudioOut
             // urca inapoi in ~1,5 s la 20 dB. Inainte coboara in 20 ms si urca in 2 s: dupa fiecare pocnitura
             // receptorul tacea 10-15 s.
             double p0 = (double)a * a;
+            preSum += p0;
             float g;
             var mode = Agc;
             if (mode == SdrAgcMode.Oprit)
@@ -190,8 +199,11 @@ public sealed class IqAudioOut
                 _ms += (p - _ms) * (p > _ms ? attack : release) / AudioRate;
                 g = (float)Math.Min(TargetRms / Math.Sqrt(_ms + 1e-12), 1e5);
             }
+            lastG = g;
             audio[count++] = LimitLevel * MathF.Tanh(a * g / LimitLevel);
         }
+        LastPreSum = preSum;
+        LastGain = lastG;
         return count;
     }
 }
