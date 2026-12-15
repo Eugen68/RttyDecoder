@@ -5,24 +5,25 @@ using RttyDecoder.Wpf.Skimmer;
 namespace RttyDecoder.Wpf;
 
 /// <summary>
-/// Audio pentru decodor din IQ-ul skimmer-ului (RSP1A pe iesirea RF a statiei): un al doilea receptor SSB pe
-/// frecventa VFO-ului, in modul statiei, deci Mark-ul si Space-ul cad pe aceleasi tonuri ca in audio-ul statiei.
+/// Audio pentru decodor din IQ-ul skimmer-ului (RSP1A pe iesirea RF a statiei): un al doilea receptor SSB, ca
+/// audio-ul unei statii. Cu statia conectata urmeaza VFO-ul, in modul statiei (Mark-ul si Space-ul cad pe aceleasi
+/// tonuri ca in audio-ul statiei); fara statie urmeaza statia aleasa in skimmer (QSY), in LSB.
 /// </summary>
 /// <remarks>
 /// <paramref name="tuning"/> da, la fiecare bloc, dreapta RF = A + sign * audio (din frecventa si modul statiei);
-/// null (statie neconectata): liniste, ceasul audio merge mai departe. Fara skimmer pornit nu vine nimic.
+/// null (nici statie, nici QSY din skimmer): liniste, ceasul audio merge mai departe. Fara skimmer pornit nu vine nimic.
 /// </remarks>
 public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tuning) : IAudioSource
 {
     public const string DeviceId = "skimmer-iq";
 
-    public static AudioDevice Device { get; } = new(DeviceId, "SDR: IQ din skimmer (urmeaza VFO-ul)", false);
+    public static AudioDevice Device { get; } = new(DeviceId, "SDR: receptor din skimmer (urmeaza VFO-ul / statia aleasa)", false);
 
     private IqAudioOut? _out;
     private float[] _audio = Array.Empty<float>();
     private bool _running;
 
-    public string Name => "SDR (IQ din skimmer)";
+    public string Name => "SDR (receptor din skimmer)";
 
     public int SampleRate => _out?.AudioRate ?? 8000;
 

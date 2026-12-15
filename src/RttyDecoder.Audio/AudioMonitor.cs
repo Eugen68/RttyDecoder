@@ -16,7 +16,7 @@ public sealed class AudioMonitor : IDisposable
     /// <summary>Peste atata audio in asteptare, bufferul se goleste.</summary>
     public const int MaxBufferMs = 400;
 
-    private readonly Func<IWavePlayer> _playerFactory;
+    private Func<IWavePlayer> _playerFactory;
     private readonly object _lock = new();
     private IWavePlayer? _player;
     private BufferedWaveProvider? _buffer;
@@ -36,6 +36,19 @@ public sealed class AudioMonitor : IDisposable
 
     private static IWavePlayer DefaultPlayer() =>
         OperatingSystem.IsWindows() ? CreateWaveOut() : throw new PlatformNotSupportedException("Monitorizarea audio merge doar pe Windows.");
+
+    /// <summary>
+    /// Alta iesire audio (alta placa / alt cablu); null = placa implicita. Redarea porneste pe noua iesire la
+    /// urmatorul bloc, daca monitorizarea e pornita.
+    /// </summary>
+    public void SetPlayer(Func<IWavePlayer>? playerFactory)
+    {
+        lock (_lock)
+        {
+            _playerFactory = playerFactory ?? DefaultPlayer;
+            ClosePlayer();
+        }
+    }
 
     /// <summary>Redarea s-a oprit din cauza unei erori (placa de iesire lipsa / deconectata). Pe firul sursei sau al redarii.</summary>
     public event Action<Exception>? Failed;

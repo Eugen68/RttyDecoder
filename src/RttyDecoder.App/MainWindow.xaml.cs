@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         _vm.Channel = _settings.Channel;
         _vm.RealTime = _settings.RealTime;
         _vm.MonitorVolume = _settings.MonitorVolume;
+        _vm.MonitorDeviceId = _settings.MonitorDeviceId ?? "";
         _vm.MyCall = _settings.MyCall ?? "";
         _vm.ShowStations = _settings.ShowStations;
         // polaritatea FSK s-a mutat din Setari transmisie in Conexiune statie (tine de statie)
@@ -371,6 +372,7 @@ public partial class MainWindow : Window
         _settings.Channel = _vm.Channel;
         _settings.RealTime = _vm.RealTime;
         _settings.MonitorVolume = _vm.MonitorVolume;
+        _settings.MonitorDeviceId = _vm.MonitorDeviceId;
         _settings.MyCall = _vm.MyCall;
         _settings.Tx = _vm.TxSettings.Clone();
         _settings.Tx.InvertFsk = false;   // tine de statie (Rig.InvertFsk)

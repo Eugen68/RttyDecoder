@@ -45,10 +45,6 @@
                     Style="{StaticResource Rtty.PrimaryButton}" ToolTip="Porneste / opreste receptia de la placa de sunet" />
             <CheckBox DockPanel.Dock="Left" Margin="12,0,0,0" VerticalAlignment="Center" Content="Timp real" IsChecked="{Binding RealTime}"
                       ToolTip="Bifat: fisierul se reda in ritmul real. Debifat: decodare cat de repede se poate." />
-            <ToggleButton DockPanel.Dock="Left" Margin="12,2,2,2" Content="&#x1F50A; MONITOR" IsChecked="{Binding MonitorOn}"
-                          ToolTip="Semnalul primit se aude in difuzoare (placa de iesire implicita). Atentie: daca intrarea e chiar iesirea placii (Stereo Mix, cablu virtual), apare reactie." />
-            <Slider DockPanel.Dock="Left" Width="80" Minimum="0" Maximum="100" Value="{Binding MonitorVolume}" VerticalAlignment="Center"
-                    ToolTip="Volumul monitorizarii" />
             <TextBlock DockPanel.Dock="Left" Text="UTC" Margin="20,0,6,0" VerticalAlignment="Center" Foreground="{StaticResource Rtty.Muted}" />
             <TextBlock x:Name="UtcClock" DockPanel.Dock="Left" VerticalAlignment="Center" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
                        Foreground="{StaticResource Rtty.Accent}" ToolTip="Ora UTC" />
@@ -185,6 +181,15 @@
             <Button Width="80" Content="Salveaza..." Click="OnSaveText" ToolTip="Salveaza textul receptionat intr-un fisier .txt" />
             <ToggleButton Margin="12,2,2,2" Content="Statii" IsChecked="{Binding ShowStations}" ToolTip="Lista statiilor auzite (indicativele din text)" />
             <ToggleButton x:Name="AdvancedToggle" Margin="12,2,2,2" Content="Reglaje" ToolTip="Arata pragurile si latimile filtrelor" />
+            <ToggleButton x:Name="MonitorToggle" Margin="12,2,2,2" Content="&#x1F50A; Monitor" IsChecked="{Binding MonitorOn}"
+                          ContextMenuOpening="OnMonitorMenuOpening"
+                          ToolTip="Clic: se aude receptia (ce intra in decodor, si de la receptorul SDR). Clic dreapta: alegi unde se aude (difuzoare, casti, cablu virtual). Atentie: daca intrarea e chiar iesirea aleasa (Stereo Mix, acelasi cablu), apare reactie.">
+                <ToggleButton.ContextMenu>
+                    <ContextMenu />
+                </ToggleButton.ContextMenu>
+            </ToggleButton>
+            <Slider Width="80" Minimum="0" Maximum="100" Value="{Binding MonitorVolume}" VerticalAlignment="Center"
+                    ToolTip="Volumul monitorizarii" />
         </WrapPanel>
 
         <!-- REGLAJE -->

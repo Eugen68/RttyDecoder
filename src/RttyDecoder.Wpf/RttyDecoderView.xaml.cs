@@ -139,6 +139,28 @@ public partial class RttyDecoderView : UserControl
         }
     }
 
+    /// <summary>Clic dreapta pe Monitor: placile de redare, bifata cea pe care se aude acum.</summary>
+    private void OnMonitorMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (_vm == null || MonitorToggle.ContextMenu is not { } menu) { e.Handled = true; return; }
+        menu.Items.Clear();
+        string current = _vm.MonitorDeviceId;
+        void Add(string id, string name)
+        {
+            var item = new MenuItem { Header = name, IsCheckable = true, IsChecked = id == current };
+            item.Click += (_, _) => _vm.MonitorDeviceId = id;
+            menu.Items.Add(item);
+        }
+        Add("", "Iesirea implicita a Windows");
+        IReadOnlyList<RttyDecoder.Audio.AudioDevice> devices;
+        try { devices = RttyDecoderViewModel.MonitorDevices(); }
+        catch (Exception ex) { devices = Array.Empty<RttyDecoder.Audio.AudioDevice>(); _vm.Message = "Placile de redare nu se pot citi: " + ex.Message; }
+        if (devices.Count > 0) menu.Items.Add(new Separator());
+        foreach (var d in devices) Add(d.Id, d.ToString());
+        // placa aleasa inainte, dar lipsa acum (cablu dezinstalat, casti scoase)
+        if (current.Length > 0 && devices.All(d => d.Id != current)) Add(current, "(placa aleasa nu mai e conectata)");
+    }
+
     private void OnWaterfallFull(object sender, RoutedEventArgs e) => Waterfall.FullView();
     private void OnWaterfallCenter(object sender, RoutedEventArgs e) { Waterfall.FollowSignal = true; Waterfall.CenterOnSignal(); }
     private void OnWaterfallZoomIn(object sender, RoutedEventArgs e) => Waterfall.Zoom(.5, Waterfall.ActualWidth / 2);

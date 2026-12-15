@@ -1,4 +1,6 @@
+using System.Windows.Threading;
 using HamRig;
+using RttyDecoder.Core;
 using RttyDecoder.Wpf;
 using RttyDecoder.Wpf.Skimmer;
 using Xunit;
@@ -7,6 +9,59 @@ namespace RttyDecoder.Wpf.Tests;
 
 public class SdrAudioSourceTests
 {
+    private static readonly Lazy<Dispatcher> Ui = new(() =>
+    {
+        var ready = new TaskCompletionSource<Dispatcher>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            ready.SetResult(dispatcher);
+            Dispatcher.Run();
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        return ready.Task.GetAwaiter().GetResult();
+    });
+    private static Task Sta(Action action) => Ui.Value.InvokeAsync(action).Task.WaitAsync(TimeSpan.FromSeconds(40));
+
+    [Fact]
+    public Task FaraStatieReceptorulSdrUrmeazaQsyDinSkimmer() => Sta(() =>
+    {
+        using var rx = new RttyReceiver(() => null!);
+        using var vm = new RttyDecoderViewModel(rx);
+        // fara receptorul SDR in decodor: QSY-ul din skimmer nu are pe ce sa se faca
+        Assert.False(vm.QsyToMarkRf(14_085_131, "UI5A"));
+        Assert.Null(vm.SdrTuning());
+
+        vm.SelectedDevice = SdrAudioSource.Device;
+        vm.StartLive();
+        try
+        {
+            Assert.Null(vm.SdrTuning());   // inca nicio statie aleasa: liniste
+            Assert.True(vm.QsyToMarkRf(14_085_131, "UI5A"));
+            // LSB (ca RTTY-L): Mark-ul statiei pe 2125 Hz in audio, Space-ul (170 Hz mai jos pe RF) pe 2295 Hz
+            var t = vm.SdrTuning()!.Value;
+            Assert.Equal(-1, t.Sign);
+            Assert.Equal(2125, t.RfAtZeroAudio - 14_085_131, 6);
+            Assert.Equal(2295, t.RfAtZeroAudio - (14_085_131 - 170), 6);
+            Assert.Contains("receptorul SDR", vm.Message);
+        }
+        finally { vm.StopSource(); }
+    });
+
+    [Fact]
+    public Task MonitorulSeAudePePlacaAleasa() => Sta(() =>
+    {
+        using var rx = new RttyReceiver(() => null!);
+        using var vm = new RttyDecoderViewModel(rx);
+        var asked = new List<string>();
+        vm.MonitorPlayerFactory = id => { asked.Add(id); return null; };
+        vm.MonitorDeviceId = "{0.0.0.00000000}.{cablu-c}";
+        vm.MonitorDeviceId = "{0.0.0.00000000}.{cablu-c}";   // aceeasi: nimic nou
+        vm.MonitorDeviceId = "";
+        Assert.Equal(new[] { "{0.0.0.00000000}.{cablu-c}", "" }, asked);
+    });
+
     [Fact]
     public void AudioDinIqPeFrecventaStatiei()
     {

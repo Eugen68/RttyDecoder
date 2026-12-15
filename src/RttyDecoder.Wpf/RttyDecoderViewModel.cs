@@ -164,7 +164,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
     public AudioMonitor Monitor { get; }
 
     private bool _monitorOn;
-    /// <summary>MONITOR: semnalul primit se aude in difuzoare (placa de iesire implicita).</summary>
+    /// <summary>MONITOR: semnalul primit se aude in difuzoare (placa aleasa in <see cref="MonitorDeviceId"/>).</summary>
     public bool MonitorOn
     {
         get => _monitorOn;
@@ -182,6 +182,35 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
             }
         }
     }
+
+    private string _monitorDeviceId = "";
+    /// <summary>Unde se aude MONITOR: id-ul WASAPI al placii de redare (difuzoare, casti, cablu virtual); gol = implicita.</summary>
+    public string MonitorDeviceId
+    {
+        get => _monitorDeviceId;
+        set
+        {
+            value ??= "";
+            if (!Set(ref _monitorDeviceId, value)) return;
+            Monitor.SetPlayer(MonitorPlayerFactory(value));
+        }
+    }
+
+    /// <summary>Iesirea MONITOR pentru un id (testele o inlocuiesc); null = placa implicita.</summary>
+    internal Func<string, Func<NAudio.Wave.IWavePlayer>?> MonitorPlayerFactory { get; set; } = id =>
+        string.IsNullOrEmpty(id) || !OperatingSystem.IsWindows() ? null : () => OpenMonitorOutput(id);
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static NAudio.Wave.IWavePlayer OpenMonitorOutput(string id)
+    {
+        using var en = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+        var device = en.GetDevice(id);   // lipsa (deconectata): eroarea ajunge in Monitor.Failed
+        return new NAudio.Wave.WasapiOut(device, NAudio.CoreAudioApi.AudioClientShareMode.Shared, true, 120);
+    }
+
+    /// <summary>Placile de redare pentru meniul MONITOR (gol pe alt sistem decat Windows).</summary>
+    public static IReadOnlyList<AudioDevice> MonitorDevices() =>
+        OperatingSystem.IsWindows() ? WasapiAfskSink.ListDevices() : Array.Empty<AudioDevice>();
 
     private double _monitorVolume = 50;
     /// <summary>Volumul monitorizarii, 0-100.</summary>
@@ -473,7 +502,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
             src.Start();
             SourceName = src is SdrAudioSource ? src.Name : src.Name + $" ({src.SampleRate} Hz)";
             Message = src is SdrAudioSource
-                ? "Audio din IQ-ul skimmer-ului, pe frecventa si modul statiei: porneste skimmer-ul (SDRplay) si conecteaza statia (CAT)."
+                ? "Receptorul SDR din skimmer: porneste skimmer-ul. Cu statia conectata (CAT) urmeaza VFO-ul; fara statie, dublu clic pe o statie in skimmer."
                 : "";
         }
         catch (Exception e)
