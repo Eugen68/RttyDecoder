@@ -82,6 +82,12 @@ public sealed class IqAudioOut
 
     public bool IsTuned => _tuning != null;
 
+    /// <summary>AGC: viteza de coborare a castigului (1/s, pe putere; impulsul e limitat la 4x nivelul).</summary>
+    public const double AgcAttack = 10;
+
+    /// <summary>AGC: viteza de urcare a castigului (1/s, pe putere): 20 dB in ~1,5 s.</summary>
+    public const double AgcRelease = 3;
+
     /// <summary>Nivelul RMS al audio-ului iesit (AGC-ul il tine pe aici).</summary>
     public const float TargetRms = 0.1f;
 
@@ -132,9 +138,12 @@ public sealed class IqAudioOut
             _out += outStep;
             if (_out > Math.PI) _out -= 2 * Math.PI;
             float a = (float)(yi * oc - yq * os);
-            // AGC: urca incet (~2 s), coboara repede (~20 ms), ca un semnal puternic nou sa nu sature decodorul
-            double p = (double)a * a;
-            _ms += (p - _ms) * (p > _ms ? 50.0 : 0.5) / AudioRate;
+            // AGC imun la impulsuri: un esantion conteaza cel mult de 4 ori nivelul de acum, coboara in ~100 ms (un
+            // semnal puternic nou ajunge la nivel in ~0,2 s; o pocnitura de cativa ms schimba castigul sub 1 dB) si
+            // urca inapoi in ~1,5 s la 20 dB. Inainte coboara in 20 ms si urca in 2 s: dupa fiecare pocnitura
+            // receptorul tacea 10-15 s.
+            double p = Math.Min((double)a * a, Math.Max(4 * _ms, 1e-10));
+            _ms += (p - _ms) * (p > _ms ? AgcAttack : AgcRelease) / AudioRate;
             float g = (float)Math.Min(TargetRms / Math.Sqrt(_ms + 1e-12), 1e5);
             audio[count++] = Math.Clamp(a * g, -1f, 1f);
         }
