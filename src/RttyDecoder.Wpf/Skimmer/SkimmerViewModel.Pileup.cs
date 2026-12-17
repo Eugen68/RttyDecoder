@@ -1,3 +1,4 @@
+using HamCallsign;
 using RttyDecoder.Core.Skimmer;
 
 namespace RttyDecoder.Wpf.Skimmer;
@@ -155,9 +156,28 @@ public sealed partial class SkimmerViewModel
     /// </summary>
     internal string ReportCall(string recent, string dxCall)
     {
-        var words = SkimmerCalls.Words(recent).Where(w => w != dxCall && w != MyCall).ToList();
-        if (words.Count == 0) return "";
-        return SkimmerCalls.Best(string.Join(' ', words), _host.Recognize) is { } pick ? pick.Match.Callsign.Full : "";
+        // apelantul isi repeta indicativul ("M0NIE M0NIE"); coada emisiei de dinainte ("021 F5JVP") il are o data.
+        // Cel mai repetat, la egalitate cel mai recent; un indicativ cunoscut nu bate unul repetat.
+        string best = "";
+        int bestCount = 0, bestLast = -1;
+        var seen = new Dictionary<string, (int Count, int Last)>(StringComparer.Ordinal);
+        var words = SkimmerCalls.Words(recent);
+        for (int i = 0; i < words.Length; i++)
+        {
+            string w = words[i];
+            if (w.Length < 3 || w == dxCall || w == MyCall || PileupTracker.IsReport(w)) continue;
+            CallsignMatch? m;
+            try { m = _host.Recognize(w); }
+            catch (Exception) { continue; }
+            if (m == null || m.Status == CallsignStatus.Own || m.Length < w.Length - 2) continue;
+            string call = m.Callsign.Full;
+            if (call == dxCall) continue;
+            var (count, _) = seen.GetValueOrDefault(call);
+            seen[call] = (count + 1, i);
+        }
+        foreach (var (call, (count, last)) in seen)
+            if (count > bestCount || count == bestCount && last > bestLast) { best = call; bestCount = count; bestLast = last; }
+        return best;
     }
 
     /// <summary>Mesajul de jos: unde asculta DX-ul, tiparul, urmatoarea frecventa, fereastra.</summary>
