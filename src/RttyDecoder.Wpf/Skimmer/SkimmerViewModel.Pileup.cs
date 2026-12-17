@@ -122,6 +122,8 @@ public sealed partial class SkimmerViewModel
         if (_pileup is not { } p) return false;
         foreach (var r in Rows)
         {
+            // textul de dinainte de pauza e al altei emisii (alt apelant, poate, revenit pe acelasi rand)
+            if (r.Station.Idle) _pileupText[r.Id] = r.Station.Text;
             if (r.LastReportUtc == default || IsPileupDx(r)) continue;
             if (_pileupSeen.TryGetValue(r.Id, out var seen) && seen == r.LastReportUtc) continue;
             _pileupSeen[r.Id] = r.LastReportUtc;

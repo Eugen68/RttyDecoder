@@ -295,6 +295,12 @@ public sealed class RttySkimmer : IDisposable
 
     private bool InFocus(SkimmerStation s) => Focus is { } f && f(s.MarkHz);
 
+    /// <summary>Cat sta un apelant nou din fereastra Pile Up langa o statie cu care are un ton comun.</summary>
+    public const double FocusGraceSeconds = 10;
+
+    private bool FocusNewcomer(SkimmerStation s, long tick) =>
+        tick - s.CreatedTick < FocusGraceSeconds / TickSeconds && InFocus(s);
+
     /// <summary>Cat se ignora o frecventa pe care s-a gasit altceva decat RTTY (FT8, CW...).</summary>
     public double RejectSeconds { get; set; } = 90;
 
@@ -952,6 +958,10 @@ public sealed class RttySkimmer : IDisposable
                 // doua statii adevarate cu un ton comun (mijloacele la ~170 Hz), fiecare cu indicativul ei: raman amandoua
                 if (s.Verified && other.Verified && Math.Abs(s.OffsetHz - other.OffsetHz) >= MinCenterHz &&
                     OwnStation(s) && OwnStation(other)) continue;
+                // Pile Up: un apelant nou al carui Mark cade pe Space-ul altuia (la 170 Hz) n-are inca text cu care sa
+                // castige; are cateva secunde sa-si decodeze indicativul (altfel e scos la fiecare emisie)
+                if (Math.Abs(s.OffsetHz - other.OffsetHz) >= MinCenterHz &&
+                    (FocusNewcomer(s, tick) || FocusNewcomer(other, tick))) continue;
                 var loser = other.Idle != s.Idle ? (s.Idle ? s : other)
                     : other.Verified != s.Verified ? (s.Verified ? other : s)
                     : other.CharCount > s.CharCount || (other.CharCount == s.CharCount && other.Id < s.Id) ? s : other;
