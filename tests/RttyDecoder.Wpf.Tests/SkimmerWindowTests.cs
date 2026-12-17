@@ -374,6 +374,66 @@ public class SkimmerWindowTests
         Assert.Null(vm.VfoBHz);
     }
 
+    /// <summary>
+    /// Pile Up: DX-ul e statia aleasa; 599-urile unui apelant de deasupra lui intra in urmaritor, iar dupa trei
+    /// fereastra se strange. Oprit, skimmer-ul cauta iar peste tot.
+    /// </summary>
+    [Fact]
+    public async Task PileUpUrmaresteRapoarteleDeasupraDxului()
+    {
+        const int rate = 48000;
+        const long center = 14_080_000;
+        var host = new FakeHost();
+        FakeSource? source = null;
+        var vm = new SkimmerViewModel(host, new SkimmerSettings { Source = SkimmerSourceKind.Wav, CenterHz = center },
+            (s, c) => source = new FakeSource(rate, c));
+        Assert.False(vm.StartPileup(null));                 // skimmer-ul oprit
+        await vm.StartAsync();
+        try
+        {
+            Assert.False(vm.StartPileup(null));             // nicio statie aleasa / acordata
+            Assert.Contains("alege DX-ul", vm.Message);
+            var iq = TwoStations(rate, 8, 3000, 6000);      // DX pe 14.083, un apelant cu 3 kHz mai sus
+            for (int i = 0; i < iq.Length; i += 2 * 960) source!.Push(iq[i..Math.Min(iq.Length, i + 2 * 960)]);
+            for (int wait = 0; wait < 300 && vm.Rows.Count < 2; wait++) { await Task.Delay(50); vm.SyncRows(); }
+            Assert.Equal(2, vm.Rows.Count);
+            var dx = vm.Rows[0];
+            var caller = vm.Rows[1];
+
+            var now = new DateTime(2026, 2, 14, 12, 0, 0, DateTimeKind.Utc);
+            vm.Clock = () => now;
+            Assert.True(vm.StartPileup(dx));
+            Assert.True(vm.PileupOn);
+            Assert.StartsWith("■ PILE UP", vm.PileupButtonText);
+            var st = vm.Pileup!;
+            Assert.Equal(dx.MarkHz, st.DxMarkHz);
+            Assert.Equal((dx.MarkHz - 200, dx.MarkHz + 5000), (st.LowHz, st.HighHz));
+            Assert.Contains("caut 599", vm.Message);
+
+            for (int k = 0; k < 3; k++)
+            {
+                now = now.AddSeconds(25);
+                caller.LastReportUtc = now;
+                dx.LastReportUtc = now.AddSeconds(-3);      // DX-ul da si el 599: nu e apelant
+                Assert.True(vm.UpdatePileup());
+            }
+            st = vm.Pileup!;
+            Assert.Equal(3, st.Reports.Count);
+            Assert.All(st.Reports, r => Assert.Equal(caller.MarkHz, r.MarkHz));
+            Assert.True(st.Narrow);
+            Assert.Equal(RttyDecoder.Core.Skimmer.PileupPattern.Fixed, st.Pattern);
+            Assert.Contains("asculta ~", vm.Message);
+            Assert.Contains("fereastra", vm.Message);
+            Assert.False(vm.UpdatePileup());                // nimic nou
+
+            vm.StopPileup();
+            Assert.False(vm.PileupOn);
+            Assert.Null(vm.Pileup);
+            Assert.Equal("PILE UP", vm.PileupButtonText);
+        }
+        finally { vm.Stop(); }
+    }
+
     internal sealed class FakeHost : ISkimmerHost
     {
         public RigState RigState { get; set; } = RigState.Disconnected("test");

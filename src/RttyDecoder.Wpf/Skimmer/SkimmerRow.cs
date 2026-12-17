@@ -191,9 +191,8 @@ public sealed class SkimmerRow : ObservableObject
         return false;
     }
 
-    /// <summary>Raport RTTY: 5NN sau 5x9 (599, 579, 589...).</summary>
-    public static bool IsReport(string w) =>
-        w == "5NN" || w.Length == 3 && w[0] == '5' && w[2] == '9' && w[1] is >= '1' and <= '9';
+    /// <summary>Raport RTTY: 5NN sau 5x9 (599, 579, 589...), plus TOO (FIGS pierdut) si 5995 - vezi <see cref="RttyDecoder.Core.Skimmer.PileupTracker.IsReport"/>.</summary>
+    public static bool IsReport(string w) => RttyDecoder.Core.Skimmer.PileupTracker.IsReport(w);
 
     public static SkimmerTuning TuningFor(double? decoderMarkRfHz, long markHz)
     {

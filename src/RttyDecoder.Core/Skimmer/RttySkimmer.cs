@@ -287,6 +287,14 @@ public sealed class RttySkimmer : IDisposable
     /// </summary>
     public Func<long, bool>? Allowed { get; set; }
 
+    /// <summary>
+    /// Zona prioritara (modul Pile Up): statiile cu Mark-ul aici se decodeaza imediat, fara verificarea pe canal,
+    /// si primesc decodoare inaintea celorlalte. null = nicio zona prioritara.
+    /// </summary>
+    public Func<long, bool>? Focus { get; set; }
+
+    private bool InFocus(SkimmerStation s) => Focus is { } f && f(s.MarkHz);
+
     /// <summary>Cat se ignora o frecventa pe care s-a gasit altceva decat RTTY (FT8, CW...).</summary>
     public double RejectSeconds { get; set; } = 90;
 
@@ -897,6 +905,7 @@ public sealed class RttySkimmer : IDisposable
                     Place(st);
                     _stations.Add(st);
                     events?.Add(Ev(SkimmerEventKind.Found, st, "pereche Mark/Space vazuta de 3 ori la rand"));
+
                 }
             }
             _candidates.RemoveAll(c => c.Tick != tick);
@@ -912,6 +921,13 @@ public sealed class RttySkimmer : IDisposable
                     s.Verified = true;
                     added.Add(s);
                     events?.Add(Ev(SkimmerEventKind.Verified, s, "verificarea pe canal: RTTY"));
+                }
+                else if (InFocus(s))
+                {
+                    // Pile Up: fiecare emisie conteaza (un 599 tine 2-3 s), deci fara asteptarea verificarii
+                    s.Verified = true;
+                    added.Add(s);
+                    events?.Add(Ev(SkimmerEventKind.Verified, s, "in fereastra Pile Up: decodata fara verificare"));
                 }
                 else if (s.Verifier.Verdict == RttyVerdict.NotRtty)
                 {
@@ -1091,7 +1107,7 @@ public sealed class RttySkimmer : IDisposable
         int have = _stations.Count(s => s.Mixer != null);
         if (have < max)
         {
-            foreach (var s in _stations.Where(s => s.Mixer == null && !s.Idle).OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level))
+            foreach (var s in _stations.Where(s => s.Mixer == null && !s.Idle).OrderByDescending(InFocus).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level))
             {
                 if (have >= max) break;
                 s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz) { Invert = s.Inverted };
@@ -1188,7 +1204,7 @@ public sealed class RttySkimmer : IDisposable
                 if (active <= 2) return;
                 _loadLimit = Math.Max(2, active * 3 / 4);
                 // pastreaza statiile confirmate si cele mai puternice
-                var keep = _decoding.OrderByDescending(s => s.Verified).ThenByDescending(s => s.Level).Take(_loadLimit).ToHashSet();
+                var keep = _decoding.OrderByDescending(InFocus).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level).Take(_loadLimit).ToHashSet();
                 foreach (var s in _decoding) if (!keep.Contains(s)) { s.Mixer = null; s.Deep = null; s.Probe = null; }
                 _decoding = _stations.Where(s => s.Mixer != null).ToArray();
             }

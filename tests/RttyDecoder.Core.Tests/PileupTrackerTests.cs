@@ -1,0 +1,199 @@
+using RttyDecoder.Core.Skimmer;
+
+namespace RttyDecoder.Core.Tests;
+
+/// <summary>Modul Pile Up: 599-urile apelantilor arata unde asculta DX-ul in split.</summary>
+public class PileupTrackerTests
+{
+    private const long Dx = 14_083_085;
+    private static readonly DateTime T0 = new(2026, 2, 14, 0, 0, 0, DateTimeKind.Utc);
+
+    private static DateTime At(double seconds) => T0.AddSeconds(seconds);
+
+    /// <summary>Un 599 la fiecare 25 s, la frecventele date (Hz deasupra DX-ului).</summary>
+    private static PileupTracker Feed(params double[] upHz)
+    {
+        var t = new PileupTracker(Dx, "3Y0K", T0);
+        for (int i = 0; i < upHz.Length; i++) Assert.True(t.Report(Dx + (long)upHz[i], At(10 + 25 * i), $"C{i}"));
+        return t;
+    }
+
+    private static DateTime After(int reports) => At(10 + 25 * (reports - 1) + 1);
+
+    [Theory]
+    [InlineData("599", true)]
+    [InlineData("579", true)]
+    [InlineData("5NN", true)]
+    [InlineData("TOO", true)]     // FIGS pierdut: 5 = T, 9 = O
+    [InlineData("5995", true)]
+    [InlineData("509", false)]
+    [InlineData("599599", false)]
+    [InlineData("TOP", false)]
+    public void FormeleRaportului(string word, bool report) => Assert.Equal(report, PileupTracker.IsReport(word));
+
+    [Fact]
+    public void IntaiCautaPeToataZona()
+    {
+        var t = new PileupTracker(Dx, "3Y0K", T0);
+        var (lo, hi) = t.Window(At(5));
+        Assert.Equal(Dx - 200, lo);
+        Assert.Equal(Dx + 5000, hi);
+        Assert.True(t.Contains(Dx, At(5)));
+        Assert.True(t.Contains(Dx + 4900, At(5)));
+        Assert.False(t.Contains(Dx + 5200, At(5)));
+        Assert.False(t.Contains(Dx - 400, At(5)));
+        Assert.False(t.State(At(5)).Narrow);
+    }
+
+    [Fact]
+    public void DxulSiCeiDinAfaraZoneiNuSuntApelanti()
+    {
+        var t = new PileupTracker(Dx, "3Y0K", T0);
+        Assert.False(t.Report(Dx + 50, At(1)));       // DX-ul da el 599
+        Assert.False(t.Report(Dx - 1000, At(2)));     // sub DX
+        Assert.False(t.Report(Dx + 7000, At(3)));     // prea sus
+        Assert.True(t.Report(Dx + 2000, At(4)));
+        Assert.False(t.Report(Dx + 2030, At(6)));     // acelasi 599 inca o data
+        Assert.True(t.Report(Dx + 2030, At(30)));     // alt QSO pe aceeasi frecventa
+        Assert.Equal(2, t.State(At(31)).Reports.Count);
+    }
+
+    [Fact]
+    public void DupaTreiApelantiFereastraSeStrange()
+    {
+        var t = Feed(2000, 2050);
+        Assert.False(t.State(After(2)).Narrow);
+        t.Report(Dx + 1980, At(60));
+        var s = t.State(At(61));
+        Assert.True(s.Narrow);
+        Assert.Equal(PileupPattern.Fixed, s.Pattern);
+        Assert.True(s.HighHz - s.LowHz >= PileupTracker.MinWidthHz);
+        Assert.True(s.HighHz - s.LowHz < 1500);
+        Assert.True(t.Contains(Dx + 2000, At(61)));
+        Assert.False(t.Contains(Dx + 4000, At(61)));
+        Assert.True(t.Contains(Dx, At(61)));          // DX-ul mereu
+        Assert.Equal(Dx + 1980, s.NextHz);
+    }
+
+    [Fact]
+    public void Fara599TimpDe60sCautaDinNouPeToataZona()
+    {
+        var t = Feed(2000, 2050, 1980);
+        Assert.True(t.State(At(61)).Narrow);
+        Assert.True(t.State(At(60 + 59)).Narrow);
+        var s = t.State(At(60 + 61));
+        Assert.False(s.Narrow);
+        Assert.Equal((Dx - 200, Dx + 5000), (s.LowHz, s.HighHz));
+        // apelantii se numara de la capat
+        t.Report(Dx + 3000, At(130));
+        t.Report(Dx + 3010, At(155));
+        Assert.False(t.State(At(156)).Narrow);
+        t.Report(Dx + 2990, At(180));
+        Assert.True(t.State(At(181)).Narrow);
+    }
+
+    [Fact]
+    public void UrcaCuUnPas()
+    {
+        var t = Feed(1500, 1800, 2100, 2400);
+        var s = t.State(After(4));
+        Assert.Equal(PileupPattern.StepUp, s.Pattern);
+        Assert.Equal(300, s.StepHz);
+        Assert.Equal(Dx + 2700, s.NextHz);
+        Assert.True(s.HighHz >= Dx + 2700 + 300);     // loc in directia in care merge
+        Assert.True(t.Contains(Dx + 2700, After(4)));
+    }
+
+    [Fact]
+    public void UrcaSiSareInapoiJosRamaneUrca()
+    {
+        var t = Feed(3300, 3600, 3900, 1100, 1400);
+        var s = t.State(After(5));
+        Assert.Equal(PileupPattern.StepUp, s.Pattern);
+        Assert.Equal(Dx + 1700, s.NextHz);
+    }
+
+    [Fact]
+    public void DupaOIntoarcereVazutaFereastraPrindeSiCapatulDeJos()
+    {
+        // a urcat pana la 3900, a sarit la 1100, urca din nou: aproape de 3900 fereastra cuprinde si 1100
+        var t = Feed(3300, 3600, 3900, 1100, 1400, 1700, 2000, 2300, 2600, 2900, 3200, 3500, 3800);
+        var s = t.State(After(13));
+        Assert.Equal(PileupPattern.StepUp, s.Pattern);
+        Assert.True(t.Contains(Dx + 4100, After(13)));
+        Assert.True(t.Contains(Dx + 1100, After(13)));
+        // la mijlocul urcarii, nu
+        var mid = Feed(3300, 3600, 3900, 1100, 1400, 1700, 2000);
+        Assert.False(mid.Contains(Dx + 3900, After(7)));   // 1100...2000, urmatorul 2300: fereastra ~600...3100
+        Assert.False(mid.Contains(Dx + 400, After(7)));
+    }
+
+    [Fact]
+    public void CoboaraCuUnPas()
+    {
+        var t = Feed(3600, 3300, 3000);
+        var s = t.State(After(3));
+        Assert.Equal(PileupPattern.StepDown, s.Pattern);
+        Assert.Equal(Dx + 2700, s.NextHz);
+        Assert.True(s.LowHz <= Dx + 2700 - 300);
+    }
+
+    [Fact]
+    public void ZigZagSeIntoarceLaCapete()
+    {
+        var t = Feed(1000, 1300, 1600, 1900, 1600, 1300);
+        var s = t.State(After(6));
+        Assert.Equal(PileupPattern.ZigZag, s.Pattern);
+        Assert.Equal(Dx + 1000, s.NextHz);
+        // la capatul de jos vazut: se intoarce
+        t.Report(Dx + 1000, After(6).AddSeconds(24));
+        Assert.Equal(Dx + 1300, t.State(After(7)).NextHz);
+    }
+
+    [Fact]
+    public void AleatorFaraPredictie()
+    {
+        var t = Feed(1200, 3500, 1900, 3900, 1100);
+        var s = t.State(After(5));
+        Assert.Equal(PileupPattern.Random, s.Pattern);
+        Assert.Null(s.NextHz);
+        Assert.True(s.Narrow);
+        Assert.True(t.Contains(Dx + 3000, After(5)));  // fereastra acopera zona vazuta
+    }
+
+    [Fact]
+    public void ResetPornesteDeLaCapat()
+    {
+        var t = Feed(2000, 2050, 1980);
+        t.Reset(At(70));
+        var s = t.State(At(71));
+        Assert.False(s.Narrow);
+        Assert.Empty(s.Reports);
+        Assert.Equal(PileupPattern.Unknown, s.Pattern);
+    }
+
+    /// <summary>
+    /// Ca in generatorul de concurs (scenariul DX in split): DX-ul urca 300 Hz pe QSO in UP 1-4, mai asculta uneori
+    /// de doua ori pe aceeasi frecventa; dupa primele trei QSO-uri fereastra stransa contine aproape mereu
+    /// frecventa urmatorului QSO.
+    /// </summary>
+    [Fact]
+    public void UrmaresteUnDxCareUrca()
+    {
+        var rnd = new Random(3);
+        var t = new PileupTracker(Dx, "3Y0K", T0);
+        double pos = 1200, time = 5;
+        int inside = 0, total = 0;
+        for (int q = 0; q < 40; q++)
+        {
+            long caller = Dx + (long)(pos + rnd.Next(-40, 41));
+            if (q >= 3) { total++; if (t.Contains(caller, At(time))) inside++; }
+            Assert.True(t.Report(caller, At(time)));
+            time += 20 + rnd.Next(0, 8);
+            if (rnd.NextDouble() < 0.3) continue;          // aceeasi frecventa inca o data
+            pos += 300;
+            if (pos > 4000) pos = 1000 + rnd.Next(0, 300);  // inapoi jos
+        }
+        Assert.True(inside >= 0.8 * total, $"{inside}/{total}");
+    }
+}
