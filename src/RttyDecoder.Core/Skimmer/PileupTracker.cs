@@ -108,6 +108,7 @@ public sealed class PileupTracker
     {
         double up = markHz - DxMarkHz;
         if (up < MinCallerHz || up > SearchUpHz) return false;
+        if (DxCall.Length > 0 && string.Equals(call, DxCall, StringComparison.OrdinalIgnoreCase)) return false;   // DX-ul, oriunde ar fi decodat
         lock (_lock)
         {
             Expire(utc);

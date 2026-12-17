@@ -22,6 +22,10 @@ public sealed partial class SkimmerViewModel
     /// <summary>Ce stie urmaritorul acum (pentru banda); null cu modul oprit.</summary>
     public PileupState? Pileup => _pileupState;
 
+    /// <summary>Randul e DX-ul modului Pile Up (pe frecventa lui sau cu indicativul lui).</summary>
+    internal bool IsPileupDx(SkimmerRow r) => _pileup is { } p &&
+        (Math.Abs(r.MarkHz - p.DxMarkHz) <= PileupTracker.DxGuardHz || p.DxCall.Length > 0 && r.Call == p.DxCall);
+
     public string PileupButtonText => _pileup is { } p ? "■ PILE UP " + DxName(p) : "PILE UP";
 
     private static string DxName(PileupTracker p) => p.DxCall.Length > 0 ? p.DxCall : (p.DxMarkHz / 1000.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
@@ -110,7 +114,7 @@ public sealed partial class SkimmerViewModel
         if (_pileup is not { } p) return false;
         foreach (var r in Rows)
         {
-            if (r.LastReportUtc == default) continue;
+            if (r.LastReportUtc == default || IsPileupDx(r)) continue;
             if (_pileupSeen.TryGetValue(r.Id, out var seen) && seen == r.LastReportUtc) continue;
             _pileupSeen[r.Id] = r.LastReportUtc;
             if (p.Report(r.MarkHz, r.LastReportUtc, r.Call))

@@ -1094,7 +1094,8 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     /// </summary>
     internal bool UpdateReportMarks(DateTime nowUtc)
     {
-        var recent = Rows.Where(r => r.LastReportUtc != default && nowUtc - r.LastReportUtc <= ReportMarkTime)
+        // cu Pile Up, raportul DX-ului ("{C} 599 NR") nu e al unui apelant: fara sageata
+        var recent = Rows.Where(r => r.LastReportUtc != default && nowUtc - r.LastReportUtc <= ReportMarkTime && !IsPileupDx(r))
             .OrderByDescending(r => r.LastReportUtc).Take(2).ToList();
         bool changed = false;
         foreach (var r in Rows)

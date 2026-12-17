@@ -52,6 +52,7 @@ public class PileupTrackerTests
         Assert.False(t.Report(Dx + 50, At(1)));       // DX-ul da el 599
         Assert.False(t.Report(Dx - 1000, At(2)));     // sub DX
         Assert.False(t.Report(Dx + 7000, At(3)));     // prea sus
+        Assert.False(t.Report(Dx + 2500, At(3), "3Y0K"));   // indicativul DX-ului, chiar decodat mai sus
         Assert.True(t.Report(Dx + 2000, At(4)));
         Assert.False(t.Report(Dx + 2030, At(6)));     // acelasi 599 inca o data
         Assert.True(t.Report(Dx + 2030, At(30)));     // alt QSO pe aceeasi frecventa

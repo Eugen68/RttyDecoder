@@ -425,6 +425,12 @@ public class SkimmerWindowTests
             Assert.Contains("asculta ~", vm.Message);
             Assert.Contains("fereastra", vm.Message);
             Assert.False(vm.UpdatePileup());                // nimic nou
+            // sagetile 5NN: DX-ul nu primeste sageata, doar apelantul
+            dx.LastReportUtc = now;
+            caller.LastReportUtc = now.AddSeconds(-2);
+            vm.UpdateReportMarks(now);
+            Assert.Equal(0, dx.ReportMark);
+            Assert.Equal(1, caller.ReportMark);
 
             vm.StopPileup();
             Assert.False(vm.PileupOn);
