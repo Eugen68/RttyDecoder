@@ -80,6 +80,11 @@ public class IqRecorderTests
     [Theory]
     [InlineData("IQ_20261214_101500Z_14080000Hz_96k.wav", 14_080_000L)]
     [InlineData("HDSDR_20261214_101500Z_14080kHz_RF.wav", 14_080_000L)]
+    [InlineData("HDSDR_20261214_101500Z_7025kHz_RF.wav", 7_025_000L)]
+    [InlineData("HDSDR_20261214_101500Z_3580kHz_RF.wav", 3_580_000L)]
+    [InlineData("HDSDR_20261214_101500Z_1838kHz_RF.wav", 1_838_000L)]
+    [InlineData("IQ_20261214_101500Z_7025000Hz_96k.wav", 7_025_000L)]
+    [InlineData("ton_440Hz.wav", null)]
     [InlineData("fisier.wav", null)]
     public void CentrulDinNumeCandNuAreAuxi(string name, long? hz)
     {

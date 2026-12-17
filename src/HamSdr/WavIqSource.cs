@@ -105,8 +105,8 @@ public sealed class WavIqReader : IDisposable
     }
 
     /// <summary>
-    /// Frecventa centrala a unei inregistrari: din chunk-ul "auxi", altfel din nume ("_14080000Hz", HDSDR "_14080kHz"),
-    /// sau null (atunci o da utilizatorul).
+    /// Frecventa centrala a unei inregistrari: din chunk-ul "auxi", altfel din nume ("_14080000Hz", HDSDR "_14080kHz",
+    /// si pe benzile joase "_7025kHz", "_1838kHz"), sau null (atunci o da utilizatorul).
     /// </summary>
     public static long? CenterOf(string path)
     {
@@ -116,10 +116,23 @@ public sealed class WavIqReader : IDisposable
             if (r.CenterHz is > 0) return r.CenterHz;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { }
-        var m = System.Text.RegularExpressions.Regex.Match(System.IO.Path.GetFileNameWithoutExtension(path), @"_(\d{5,10})(k?)Hz(?:_|$)",
+        return CenterFromName(path);
+    }
+
+    /// <summary>Cea mai joasa frecventa centrala luata din nume (Hz): sub ea "_440Hz" e un ton, nu o frecventa RF.</summary>
+    public const long MinNameCenterHz = 10_000;
+
+    /// <summary>
+    /// Frecventa centrala din numele fisierului: "_14080000Hz" sau "_14080kHz" / "_7025kHz" (HDSDR). Cifrele nu au un
+    /// minim (pe 160 m kHz-ii au 4 cifre); rezultatul trebuie sa fie cel putin <see cref="MinNameCenterHz"/>.
+    /// </summary>
+    public static long? CenterFromName(string path)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(System.IO.Path.GetFileNameWithoutExtension(path), @"_(\d{1,10})(k?)Hz(?:_|$)",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (!m.Success || !long.TryParse(m.Groups[1].Value, out long hz)) return null;
-        return m.Groups[2].Length > 0 ? hz * 1000 : hz;
+        if (m.Groups[2].Length > 0) hz *= 1000;
+        return hz >= MinNameCenterHz ? hz : null;
     }
 
     public static WavIqReader Open(string path)
