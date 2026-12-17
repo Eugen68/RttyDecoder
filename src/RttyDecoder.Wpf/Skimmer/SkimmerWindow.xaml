@@ -83,7 +83,7 @@
                     <TextBlock Text="{Binding GainText}" Style="{StaticResource Lbl}" Margin="0,0,10,0" />
                 </StackPanel>
                 <Button x:Name="PileupButton" Content="{Binding PileupButtonText}" Click="OnPileup" MinWidth="70" Margin="0,0,10,0"
-                        ToolTip="Pile Up: DX-ul lucreaza split. DX-ul e statia selectata in lista (sau cea pe care esti acordat). Skimmer-ul decodeaza doar de la 0,2 kHz sub DX pana la 5 kHz deasupra, imediat, fara verificare; dupa 3 apelanti cu 599 strange fereastra in jurul lor si arata unde asculta DX-ul si unde va asculta probabil (urm?). Fara 599 timp de 60 s cauta din nou pe toti cei 5 kHz. Apasat din nou: oprit.">
+                        ToolTip="Pile Up: DX-ul lucreaza split. DX-ul e statia selectata in lista (sau cea pe care esti acordat). Skimmer-ul decodeaza doar de la 0,2 kHz sub DX pana la 5 kHz deasupra, imediat, fara verificare; dupa 3 apelanti cu 599 strange fereastra in jurul lor si arata unde asculta DX-ul si unde va asculta probabil (urm?). Daca trec 2 QSO-uri ale DX-ului fara 599 (cel mult 60 s), cauta din nou pe toti cei 5 kHz. Apasat din nou: oprit.">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource Rtty.ButtonBase}">
                             <Setter Property="Foreground" Value="#FFB74D" />

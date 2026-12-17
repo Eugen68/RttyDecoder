@@ -79,18 +79,36 @@ public class PileupTrackerTests
     [Fact]
     public void Fara599TimpDe60sCautaDinNouPeToataZona()
     {
-        var t = Feed(2000, 2050, 1980);
-        Assert.True(t.State(At(61)).Narrow);
-        Assert.True(t.State(At(60 + 59)).Narrow);
-        var s = t.State(At(60 + 61));
+        // DX lent (un QSO la 40 s): 2 QSO-uri ratate ar fi 90 s, dar se revine cel tarziu dupa 60 s
+        var t = new PileupTracker(Dx, "3Y0K", T0);
+        foreach (var (sec, up) in new[] { (10.0, 2000), (50.0, 2050), (90.0, 1980) }) t.Report(Dx + up, At(sec));
+        Assert.True(t.State(At(91)).Narrow);
+        Assert.True(t.State(At(90 + 59)).Narrow);
+        var s = t.State(At(90 + 61));
         Assert.False(s.Narrow);
         Assert.Equal((Dx - 200, Dx + 5000), (s.LowHz, s.HighHz));
         // apelantii se numara de la capat
-        t.Report(Dx + 3000, At(130));
-        t.Report(Dx + 3010, At(155));
-        Assert.False(t.State(At(156)).Narrow);
-        t.Report(Dx + 2990, At(180));
-        Assert.True(t.State(At(181)).Narrow);
+        t.Report(Dx + 3000, At(160));
+        t.Report(Dx + 3010, At(185));
+        Assert.False(t.State(At(186)).Narrow);
+        t.Report(Dx + 2990, At(210));
+        Assert.True(t.State(At(211)).Narrow);
+    }
+
+    [Fact]
+    public void DupaDouaQsoUriRatateCautaDinNouPeToataZona()
+    {
+        // un 599 la fiecare 20 s: dupa 2 QSO-uri fara 599 (2,25 x 20 = 45 s) inapoi la zona toata
+        var t = new PileupTracker(Dx, "3Y0K", T0);
+        foreach (var (s, up) in new[] { (10.0, 2000), (30.0, 2300), (50.0, 2600) }) t.Report(Dx + up, At(s));
+        Assert.True(t.State(At(50 + 44)).Narrow);
+        Assert.False(t.State(At(50 + 46)).Narrow);
+        // ritm rar (QSO la 40 s): tot dupa cel mult 60 s
+        Assert.Equal(PileupTracker.ResetSeconds, PileupTracker.ResetAfter(new[]
+            { new PileupReport(Dx + 2000, At(0), ""), new PileupReport(Dx + 2000, At(40), ""), new PileupReport(Dx + 2000, At(80), "") }));
+        // ritm foarte des: cel putin 30 s
+        Assert.Equal(PileupTracker.MinResetSeconds, PileupTracker.ResetAfter(new[]
+            { new PileupReport(Dx + 2000, At(0), ""), new PileupReport(Dx + 2000, At(8), ""), new PileupReport(Dx + 2000, At(16), "") }));
     }
 
     [Fact]

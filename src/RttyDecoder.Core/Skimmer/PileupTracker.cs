@@ -40,7 +40,8 @@ public sealed record PileupState(
 /// <item>Intai se cauta pe toata zona: de la <see cref="BelowHz"/> sub DX pana la <see cref="SearchUpHz"/> deasupra.</item>
 /// <item>Dupa <see cref="NarrowAfter"/> apelanti cu 599, fereastra se strange in jurul lor (cel putin
 /// <see cref="MinWidthHz"/>), cu mai mult loc in directia in care se muta DX-ul.</item>
-/// <item>Dupa <see cref="ResetSeconds"/> fara niciun 599 se cauta din nou pe toata zona.</item>
+/// <item>Fara 599 cat ar tine <see cref="MissedQsos"/> QSO-uri ale DX-ului (cel mult <see cref="ResetSeconds"/>) se
+/// cauta din nou pe toata zona.</item>
 /// <item>DX-ul insusi (±<see cref="DxGuardHz"/>) e mereu in fereastra.</item>
 /// </list>
 /// Frecventele sunt Mark-ul pe RF, in Hz, ca la statiile skimmer-ului. Sigur pentru mai multe fire.
@@ -184,8 +185,28 @@ public sealed class PileupTracker
     private void Expire(DateTime utc)
     {
         var lastUtc = _reports.Count > 0 ? _reports[^1].Utc : _since;
-        if ((utc - lastUtc).TotalSeconds <= ResetSeconds || (utc - _since).TotalSeconds <= ResetSeconds) return;
+        double limit = ResetAfter(_reports.Where(r => r.Utc >= _since).ToList());
+        if ((utc - lastUtc).TotalSeconds <= limit || (utc - _since).TotalSeconds <= limit) return;
         _since = utc;
+    }
+
+    /// <summary>Cate QSO-uri la rand fara 599 (DX-ul a sarit in alta parte) aduc inapoi cautarea pe toata zona.</summary>
+    public const int MissedQsos = 2;
+
+    /// <summary>Cel mai repede se revine la zona toata dupa atatea secunde fara 599.</summary>
+    public const double MinResetSeconds = 30;
+
+    /// <summary>
+    /// Dupa cate secunde fara 599 se cauta iar pe toata zona: dupa <see cref="MissedQsos"/> QSO-uri ratate la ritmul
+    /// DX-ului (intervalul tipic dintre 599), intre <see cref="MinResetSeconds"/> si <see cref="ResetSeconds"/>.
+    /// </summary>
+    internal static double ResetAfter(IReadOnlyList<PileupReport> recent)
+    {
+        if (recent.Count < NarrowAfter) return ResetSeconds;
+        var gaps = new List<double>();
+        for (int i = 1; i < recent.Count; i++) gaps.Add((recent[i].Utc - recent[i - 1].Utc).TotalSeconds);
+        // al doilea QSO ratat: 599-ul lui ar fi venit la ~2 intervale dupa ultimul; un sfert de interval rezerva
+        return Math.Clamp((MissedQsos + 0.25) * Median(gaps), MinResetSeconds, ResetSeconds);
     }
 
     /// <summary>

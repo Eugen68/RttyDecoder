@@ -432,6 +432,10 @@ public class SkimmerWindowTests
             Assert.Equal(0, dx.ReportMark);
             Assert.Equal(1, caller.ReportMark);
 
+            // cine a dat 599: din textul nou al statiei, nu indicativul ramas pe rand de la apelantul de dinainte
+            Assert.Equal("M0NIE", vm.ReportCall("021 F5JVP\r\nM0NIE M0NIE\r\nTU 599 033 033", "3Y0K"));
+            Assert.Equal("", vm.ReportCall("3Y0K 599 012\r\nTU 599 033 033", "3Y0K"));
+
             vm.StopPileup();
             Assert.False(vm.PileupOn);
             Assert.Null(vm.Pileup);

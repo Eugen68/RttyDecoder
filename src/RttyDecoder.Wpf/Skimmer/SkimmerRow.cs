@@ -177,6 +177,17 @@ public sealed class SkimmerRow : ObservableObject
     internal static bool HasNewReport(string before, string now)
     {
         if (now.Length == 0 || now == before) return false;
+        foreach (var w in SkimmerCalls.Words(NewPart(before, now))) if (IsReport(w)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Textul venit dupa <paramref name="before"/> (bufferul se scurteaza la inceput), cu cateva caractere dinainte
+    /// ca sa prinda un cuvant rupt intre doua bucati.
+    /// </summary>
+    internal static string NewPart(string before, string now)
+    {
+        if (now.Length == 0 || now == before) return "";
         int start;
         if (before.Length == 0) start = 0;
         else if (now.StartsWith(before, StringComparison.Ordinal)) start = before.Length;
@@ -187,8 +198,7 @@ public sealed class SkimmerRow : ObservableObject
             start = at >= 0 ? at + tail.Length : Math.Max(0, now.Length - 40);
         }
         start = Math.Max(0, start - 4);
-        foreach (var w in SkimmerCalls.Words(now[start..])) if (IsReport(w)) return true;
-        return false;
+        return now[start..];
     }
 
     /// <summary>Raport RTTY: 5NN sau 5x9 (599, 579, 589...), plus TOO (FIGS pierdut) si 5995 - vezi <see cref="RttyDecoder.Core.Skimmer.PileupTracker.IsReport"/>.</summary>

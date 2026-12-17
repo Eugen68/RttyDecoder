@@ -11,6 +11,7 @@ public sealed partial class SkimmerViewModel
     private PileupTracker? _pileup;
     private PileupState? _pileupState;
     private readonly Dictionary<int, DateTime> _pileupSeen = new();
+    private readonly Dictionary<int, string> _pileupText = new();   // textul statiei la raportul ei de dinainte
     private string _pileupKey = "";
 
     /// <summary>Ceasul (testele il inlocuiesc).</summary>
@@ -50,7 +51,12 @@ public sealed partial class SkimmerViewModel
         var now = Clock();
         _pileup = new PileupTracker(mark, call, now);
         _pileupSeen.Clear();
-        foreach (var r in Rows) _pileupSeen[r.Id] = r.LastReportUtc;   // rapoartele de dinainte nu conteaza
+        _pileupText.Clear();
+        foreach (var r in Rows)   // rapoartele de dinainte nu conteaza
+        {
+            _pileupSeen[r.Id] = r.LastReportUtc;
+            _pileupText[r.Id] = r.Station.Text;
+        }
         _pileupState = null;
         _pileupKey = "";
         ApplyFilterZones();
@@ -71,6 +77,7 @@ public sealed partial class SkimmerViewModel
         _pileup = null;
         _pileupState = null;
         _pileupSeen.Clear();
+        _pileupText.Clear();
         ApplyFilterZones();
         Message = $"Pile Up {why}: skimmer-ul cauta din nou pe toata banda.";
         OnPropertyChanged(nameof(PileupOn));
@@ -117,8 +124,11 @@ public sealed partial class SkimmerViewModel
             if (r.LastReportUtc == default || IsPileupDx(r)) continue;
             if (_pileupSeen.TryGetValue(r.Id, out var seen) && seen == r.LastReportUtc) continue;
             _pileupSeen[r.Id] = r.LastReportUtc;
-            if (p.Report(r.MarkHz, r.LastReportUtc, r.Call))
-                Journal("PILEUP", $"599 de la {(r.Call.Length > 0 ? r.Call : "?")} pe {Khz(r.MarkHz)} (DX +{(r.MarkHz - p.DxMarkHz) / 1000.0:0.00} kHz)");
+            string text = r.Station.Text;
+            string call = ReportCall(SkimmerRow.NewPart(_pileupText.GetValueOrDefault(r.Id) ?? "", text), p.DxCall);
+            _pileupText[r.Id] = text;
+            if (p.Report(r.MarkHz, r.LastReportUtc, call))
+                Journal("PILEUP", $"599 de la {(call.Length > 0 ? call : "?")} pe {Khz(r.MarkHz)} (DX +{(r.MarkHz - p.DxMarkHz) / 1000.0:0.00} kHz)");
         }
         var s = p.State(Clock());
         string key = $"{s.Narrow}|{s.Pattern}|{s.LowHz}|{s.HighHz}|{s.NextHz}|{s.LastHz}|{s.Reports.Count}";
@@ -129,13 +139,25 @@ public sealed partial class SkimmerViewModel
         if (old != null && old.Narrow != s.Narrow)
             Journal("PILEUP", s.Narrow
                 ? $"fereastra stransa la {Khz(s.LowHz)} - {Khz(s.HighHz)} dupa {PileupTracker.NarrowAfter} apelanti cu 599"
-                : $"fara 599 de {PileupTracker.ResetSeconds:0} s: caut din nou intre {Khz(s.LowHz)} si {Khz(s.HighHz)}");
+                : $"fara 599 de {PileupTracker.MissedQsos} QSO-uri: caut din nou intre {Khz(s.LowHz)} si {Khz(s.HighHz)}");
         if (old != null && old.Pattern != s.Pattern && s.Pattern != PileupPattern.Unknown)
             Journal("PILEUP", $"tipar {PileupTracker.Name(s.Pattern)}" + (s.StepHz > 0 ? $", pas {s.StepHz:0} Hz" : "") +
                               (s.NextHz is { } n ? $", urmatorul ~{Khz(n)}" : ""));
         Message = PileupSummary(s);
         OnPropertyChanged(nameof(Pileup));
         return true;
+    }
+
+    /// <summary>
+    /// Cine a dat 599: indicativul din textul venit de la raportul de dinainte al aceleiasi statii ("M0NIE M0NIE" ...
+    /// "TU 599 012 012"), nu indicativul randului - la DX-ul care asculta pe loc, toti apelantii lucrati vin pe
+    /// aceeasi frecventa, deci pe acelasi rand. "" daca nu se vede (nici DX-ul, nici indicativul propriu).
+    /// </summary>
+    internal string ReportCall(string recent, string dxCall)
+    {
+        var words = SkimmerCalls.Words(recent).Where(w => w != dxCall && w != MyCall).ToList();
+        if (words.Count == 0) return "";
+        return SkimmerCalls.Best(string.Join(' ', words), _host.Recognize) is { } pick ? pick.Match.Callsign.Full : "";
     }
 
     /// <summary>Mesajul de jos: unde asculta DX-ul, tiparul, urmatoarea frecventa, fereastra.</summary>
