@@ -64,6 +64,11 @@ public partial class MainWindow : Window
         _vm.MonitorDeviceId = _settings.MonitorDeviceId ?? "";
         if (Enum.TryParse<RttyDecoder.Core.Skimmer.SdrAgcMode>(_settings.SdrAgc, out var agc)) _vm.SdrAgc = agc;
         _vm.MyCall = _settings.MyCall ?? "";
+        _settings.Station ??= new();
+        _settings.Logger ??= new();
+        _settings.Logger.Normalize();
+        _vm.Station = _settings.Station;
+        _vm.Logger.Settings = _settings.Logger;
         _vm.ShowStations = _settings.ShowStations;
         // polaritatea FSK s-a mutat din Setari transmisie in Conexiune statie (tine de statie)
         if (_settings.Tx.InvertFsk)
@@ -223,6 +228,53 @@ public partial class MainWindow : Window
         _settings.Tx = dlg.Result;
         _vm.TxSettings = dlg.Result;
         _settings.Save();
+    }
+
+    private void OnStationSettings(object sender, RoutedEventArgs e) => OpenStationSettings();
+
+    /// <summary>
+    /// Setari > Statia mea si loggere (si Network... din skimmer): indicativul si datele statiei, programul de log,
+    /// spoturile skimmer-ului. Salveaza = aplicat imediat (serverul de spoturi reporneste daca s-a schimbat).
+    /// </summary>
+    private void OpenStationSettings()
+    {
+        var model = NewStationSettingsModel();
+        var dlg = new RttyDecoder.Wpf.Settings.StationSettingsWindow(model) { Owner = (Window?)_skimmerWindow is { IsActive: true } s ? s : this };
+        if (dlg.ShowDialog() != true) return;
+        _vm.MyCall = model.ResultMyCall;
+        _settings.MyCall = _vm.MyCall;
+        _settings.Station = model.Station;
+        _vm.Station = _settings.Station;
+        _settings.Logger = model.Logger;
+        _vm.Logger.Settings = _settings.Logger;
+        _settings.Skimmer ??= new();
+        if (_skimmerModel != null)
+        {
+            _skimmerModel.SpotServer = model.SpotServer;
+            _skimmerModel.SpotPort = model.SpotPort;
+            _skimmerModel.SpotFromNetwork = model.SpotFromNetwork;
+        }
+        else
+        {
+            _settings.Skimmer.SpotServer = model.SpotServer;
+            _settings.Skimmer.SpotPort = model.SpotPort;
+            _settings.Skimmer.SpotFromNetwork = model.SpotFromNetwork;
+        }
+        if (!IsSmoke) _settings.Save();
+        _vm.Message = _settings.Logger.Kind switch
+        {
+            RttyDecoder.Core.Logging.LoggerKind.Log4Om => $"Log4OM pe {_settings.Logger.Log4OmHost}: " +
+                (_settings.Logger.Log4OmQsoOn ? $"QSO-urile pe portul {_settings.Logger.Log4OmQsoPort}" : "fara QSO-uri") +
+                (_settings.Logger.Log4OmCallOn ? $", indicativul pe {_settings.Logger.Log4OmCallPort}." : "."),
+            RttyDecoder.Core.Logging.LoggerKind.N1mm => "N1MM Logger+: legatura (RttyDecoder ca motor RTTY) vine in versiunea urmatoare.",
+            _ => "Setarile statiei salvate.",
+        };
+    }
+
+    private RttyDecoder.Wpf.Settings.StationSettingsModel NewStationSettingsModel()
+    {
+        var skimmer = _settings.Skimmer ?? new();
+        return new(_vm.MyCall, _settings.Station ?? new(), _settings.Logger ?? new(), skimmer.SpotServer, skimmer.SpotPort, skimmer.SpotFromNetwork);
     }
 
     private void OnLookupSettings(object sender, RoutedEventArgs e)

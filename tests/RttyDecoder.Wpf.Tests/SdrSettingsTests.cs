@@ -74,9 +74,10 @@ public class SdrSettingsTests
                 var vm = new SkimmerViewModel(new SkimmerWindowTests.FakeHost(), new SkimmerSettings(), (_, _) => throw new InvalidOperationException());
                 var w = new SdrSettingsWindow(vm);
                 Assert.Same(vm, w.DataContext);
-                var n = new NetworkSettingsWindow(vm);
-                Assert.Same(vm, n.DataContext);
                 Assert.Equal("YO9VA-#", vm.SpotterCall);
+                var model = new RttyDecoder.Wpf.Settings.StationSettingsModel("YO9VA", new(), new(), true, 7300, false);
+                var n = new RttyDecoder.Wpf.Settings.StationSettingsWindow(model);
+                Assert.Same(model, n.DataContext);
             }
             catch (Exception e) { error = e; }
         });

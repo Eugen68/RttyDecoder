@@ -43,6 +43,12 @@ public sealed class AppSettings
     /// <summary>Indicativul propriu (evidentiat altfel, neinclus in lista statiilor).</summary>
     public string? MyCall { get; set; }
 
+    /// <summary>Datele statiei proprii: locator, QTH, nume, zonele CQ / ITU, judetul.</summary>
+    public RttyDecoder.Core.Logging.MyStation Station { get; set; } = new();
+
+    /// <summary>Programul de log (Log4OM; N1MM Logger+ in pregatire).</summary>
+    public RttyDecoder.Core.Logging.LoggerSettings Logger { get; set; } = new();
+
     public bool ShowStations { get; set; } = true;
 
     /// <summary>Reglajele waterfall-ului (podea auto/manuala, interval, gama).</summary>

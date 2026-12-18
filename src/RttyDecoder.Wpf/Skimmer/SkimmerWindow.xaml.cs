@@ -302,18 +302,10 @@ public partial class SkimmerWindow : Window
         return _sdrSettings;
     }
 
-    private NetworkSettingsWindow? _networkSettings;
+    /// <summary>Setari > Network: spoturile sunt acum in Setari > Statia mea si loggere (fereastra principala o deschide).</summary>
+    public event Action? StationSettingsRequested;
 
-    private void OnNetworkSettings(object sender, RoutedEventArgs e) => OpenNetworkSettings();
-
-    public NetworkSettingsWindow OpenNetworkSettings()
-    {
-        if (_networkSettings != null) { _networkSettings.Activate(); return _networkSettings; }
-        _networkSettings = new NetworkSettingsWindow(_vm) { Owner = this };
-        _networkSettings.Closed += (_, _) => _networkSettings = null;
-        _networkSettings.Show();
-        return _networkSettings;
-    }
+    private void OnNetworkSettings(object sender, RoutedEventArgs e) => StationSettingsRequested?.Invoke();
 
     private void OnHelp(object sender, RoutedEventArgs e) => HelpRequested?.Invoke("12-skimmer");
 

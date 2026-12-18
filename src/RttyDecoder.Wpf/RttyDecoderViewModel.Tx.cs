@@ -208,8 +208,25 @@ public sealed partial class RttyDecoderViewModel
     public string LastCallsign
     {
         get => _lastCallsign;
-        set { if (Set(ref _lastCallsign, (value ?? "").Trim().ToUpperInvariant())) RefreshMacroPreviews(); }
+        set
+        {
+            if (!Set(ref _lastCallsign, (value ?? "").Trim().ToUpperInvariant())) return;
+            RefreshMacroPreviews();
+            Logger.CallsignChanged(_lastCallsign);   // Log4OM: indicativul si in fereastra lui
+        }
     }
+
+    private RttyDecoder.Core.Logging.MyStation _station = new();
+
+    /// <summary>Datele statiei proprii (Setari > Statia mea si loggere): {GRID} {QTH} {NAME} {CQZ} {ITUZ} {JUD}.</summary>
+    public RttyDecoder.Core.Logging.MyStation Station
+    {
+        get => _station;
+        set { _station = value ?? new(); OnPropertyChanged(); RefreshMacroPreviews(); }
+    }
+
+    /// <summary>Legatura cu programul de log (Log4OM; N1MM in pregatire).</summary>
+    public RttyDecoder.Core.Logging.LoggerLink Logger { get; } = new();
 
     /// <summary>Tooltip-urile macro-urilor: textul exact care pleaca acum.</summary>
     internal void RefreshMacroPreviews()
@@ -225,7 +242,8 @@ public sealed partial class RttyDecoderViewModel
             lipsa.Add("{MYCALL}: completeaza \"Indicativul meu\" (in lista statiilor)");
         if (text.Contains("{CALL}", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(LastCallsign))
             lipsa.Add("{CALL}: da click pe indicativul corespondentului");
-        string t = text.Replace("{RST}", "599", StringComparison.OrdinalIgnoreCase);
+        string t = Station.Expand(text, out var station).Replace("{RST}", "599", StringComparison.OrdinalIgnoreCase);
+        foreach (var m in station) lipsa.Add(m + " (Setari > Statia mea si loggere)");
         if (!string.IsNullOrEmpty(MyCall)) t = t.Replace("{MYCALL}", MyCall, StringComparison.OrdinalIgnoreCase);
         if (!string.IsNullOrEmpty(LastCallsign)) t = t.Replace("{CALL}", LastCallsign, StringComparison.OrdinalIgnoreCase);
         return lipsa.Count == 0 ? t : t + "\n\nLipseste:\n" + string.Join("\n", lipsa);
@@ -404,6 +422,12 @@ public sealed partial class RttyDecoderViewModel
         if (text.Contains("{CALL}", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(LastCallsign))
         {
             Message = "Da click pe indicativul corespondentului (terminal sau lista) pentru {CALL}.";
+            return null;
+        }
+        text = Station.Expand(text, out var missing);
+        if (missing.Count > 0)
+        {
+            Message = "Completeaza in Setari > Statia mea si loggere: " + string.Join(", ", missing) + ".";
             return null;
         }
         return text.Replace("{MYCALL}", MyCall, StringComparison.OrdinalIgnoreCase)

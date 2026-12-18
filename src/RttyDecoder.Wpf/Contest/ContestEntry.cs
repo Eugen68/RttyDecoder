@@ -57,4 +57,10 @@ public interface IContestHost
     /// </param>
     bool TryTransmit(string text, bool allowAutoQsy);
     void Stop();
+
+    /// <summary>Datele statiei proprii (campurile MY_* din ADIF); null = fara.</summary>
+    RttyDecoder.Core.Logging.MyStation? Station => null;
+
+    /// <summary>Un QSO nou logat (ADIF: antet + inregistrarea lui), pentru programul de log.</summary>
+    void QsoLogged(string adif) { }
 }

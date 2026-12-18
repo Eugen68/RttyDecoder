@@ -37,7 +37,7 @@
             </MenuItem>
             <MenuItem Header="S_etari">
                 <MenuItem Header="_SDR..." Click="OnSdrSettings" ToolTip="Receptorul SDR: sursa IQ, centrul, LNA si atenuarea pe banda, AGC, corectia ppm, notch" />
-                <MenuItem Header="_Network..." Click="OnNetworkSettings" ToolTip="Spoturile pentru logger: serverul telnet, portul, accesul din retea" />
+                <MenuItem Header="_Network..." Click="OnNetworkSettings" ToolTip="Spoturile pentru logger (serverul telnet, portul, accesul din retea): in Setari > Statia mea si loggere" />
                 <Separator />
                 <MenuItem Header="_Clear" Command="{Binding ClearCommand}"
                           ToolTip="Sterge acum toate statiile din lista si de pe banda; skimmer-ul le cauta din nou pe cele care emit" />

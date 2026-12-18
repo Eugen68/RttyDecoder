@@ -268,15 +268,23 @@ public sealed partial class ContestViewModel : ObservableObject
     {
         EnsureIdle(); EnsureSession(); SyncFrequency();
         var candidate = Clone();
+        Guid? added = null;
         if (_editing is { } id) candidate.Replace(BuildQso(id));
         else
         {
             var qso = BuildQso(Guid.NewGuid()); // validate received data before spending a new serial
             if (candidate.Rules.UsesSerialNumbers && candidate.PendingSerial == null) candidate.ReserveSerial();
             candidate.Log(qso, candidate.PendingSerial);
+            added = qso.Id;
         }
         var empty = new ContestDraft(FrequencyKhz: Entry.FrequencyKhz, UseCat: Entry.UseCat);
         SaveCandidate(candidate, null, empty); Status = "QSO salvat.";
+        // programul de log primeste doar QSO-urile noi (o corectura ar aparea acolo ca un QSO in plus)
+        if (added is { } newId)
+        {
+            try { if (ContestAdif.ExportOne(_session!, newId, _host.Station) is { } adif) _host.QsoLogged(adif); }
+            catch (Exception error) { Status = "QSO salvat; nu s-a putut trimite programului de log: " + error.Message; }
+        }
     }
 
     public void CancelContact()
@@ -411,6 +419,8 @@ public sealed partial class ContestViewModel : ObservableObject
             "CALL" => Required(call, "Completati indicativul corespondentului."),
             "RST" => _pending?.Report ?? SentReport,
             "EXCHANGE" => exchange,
+            _ when (_host.Station ?? new()).Value(key) is { } station =>
+                Required(station, "Completati {" + key + "} in Setari > Statia mea si loggere."),
             _ => throw new InvalidOperationException("Variabila de macro necunoscuta.")
         });
     }
@@ -714,5 +724,5 @@ public sealed partial class ContestViewModel : ObservableObject
         headers["CATEGORY-MODE"] = "RTTY";
         return CabrilloExporter.Export(_session!, headers);
     }
-    public string ExportAdif() { EnsureSession(); if (!Flush()) throw new IOException("Salvarea sesiunii a esuat."); return ContestAdif.Export(_session!); }
+    public string ExportAdif() { EnsureSession(); if (!Flush()) throw new IOException("Salvarea sesiunii a esuat."); return ContestAdif.Export(_session!, _host.Station); }
 }
