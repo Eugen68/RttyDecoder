@@ -4,6 +4,8 @@ using RttyDecoder.Wpf.Skimmer;
 namespace RttyDecoder.Wpf.Tests;
 
 /// <summary>Setari > SDR: LNA si atenuarea IF tinute minte pe banda.</summary>
+// SkimmerIqTap e static: testele care publica sau asculta IQ nu ruleaza in paralel
+[Collection("SkimmerIqTap")]
 public class SdrSettingsTests
 {
     [Fact]

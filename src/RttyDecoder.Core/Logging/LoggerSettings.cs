@@ -44,6 +44,16 @@ public sealed class LoggerSettings
     /// <summary>N1MM: portul XML-RPC pe care RttyDecoder raspunde ca fldigi (urmatorul pas).</summary>
     public int N1mmPort { get; set; } = N1mmDefaultPort;
 
+    /// <summary>
+    /// Emulatorul CAT: pe <see cref="CatEmulatorPort"/> RttyDecoder se prezinta ca un FTDX10, iar N1MM (setat cu
+    /// FTDX10 pe celalalt capat al perechii virtuale com0com) comanda statia prin RttyDecoder, care ramane singurul
+    /// legat la statia reala. Oprit implicit: cere perechea de porturi virtuale.
+    /// </summary>
+    public bool CatEmulatorOn { get; set; }
+
+    /// <summary>Capatul nostru al perechii virtuale (de ex. COM21; N1MM pe COM20).</summary>
+    public string CatEmulatorPort { get; set; } = "";
+
     /// <summary>Porturi in afara 1-65535 si adresa goala inapoi la implicit.</summary>
     public void Normalize()
     {
@@ -52,6 +62,7 @@ public sealed class LoggerSettings
         if (Log4OmQsoPort is < 1 or > 65535) Log4OmQsoPort = Log4OmQsoDefaultPort;
         if (Log4OmCallPort is < 1 or > 65535) Log4OmCallPort = Log4OmRemoteDefaultPort;
         if (N1mmPort is < 1 or > 65535) N1mmPort = N1mmDefaultPort;
+        CatEmulatorPort = (CatEmulatorPort ?? "").Trim().ToUpperInvariant();
     }
 
     public LoggerSettings Clone() => (LoggerSettings)MemberwiseClone();

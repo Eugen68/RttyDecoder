@@ -194,12 +194,15 @@ public partial class MainWindow : Window
         {
             _vm.Message = "Statia: " + ex.Message + " (Setari > Reconecteaza statia)";
         }
+        // emulatorul porneste si cu statia neconectata: tace pana raspunde statia (ca o statie oprita)
+        if (ReferenceEquals(_rig, rig)) _vm.Message += StartCatEmulator();
     }
 
     private void DisconnectRig()
     {
         // emisia se opreste inainte ca statia sa fie deconectata (PTT si FSK pe 0)
         if (_vm.IsTransmitting || _vm.Tx.IsTransmitting) _vm.StopTx();
+        StopCatEmulator();
         var r = _rig;
         _rig = null;
         _vm.AttachRig(null);
@@ -245,6 +248,7 @@ public partial class MainWindow : Window
         _settings.MyCall = _vm.MyCall;
         _settings.Station = model.Station;
         _vm.Station = _settings.Station;
+        var loggerBefore = _settings.Logger;
         _settings.Logger = model.Logger;
         _vm.Logger.Settings = _settings.Logger;
         _settings.Skimmer ??= new();
@@ -266,14 +270,19 @@ public partial class MainWindow : Window
         if (l.Log4OmOn)
             parts.Add($"Log4OM pe {l.Log4OmHost}" + (l.Log4OmQsoOn ? $" (QSO-uri {l.Log4OmQsoPort}" : " (fara QSO-uri") +
                       (l.Log4OmCallOn ? $", indicativ {l.Log4OmCallPort})" : ")"));
-        if (l.N1mmOn) parts.Add("N1MM Logger+ (in pregatire)");
+        if (l.N1mmOn) parts.Add(l.CatEmulatorOn ? $"N1MM Logger+ (emulator CAT pe {l.CatEmulatorPort})" : "N1MM Logger+ (in pregatire)");
         _vm.Message = parts.Count == 0 ? "Setarile statiei salvate; niciun program de log." : "Setarile statiei salvate; loggere: " + string.Join(", ", parts) + ".";
+        if (!IsSmoke) RestartCatEmulatorIfChanged(loggerBefore);
     }
 
     private RttyDecoder.Wpf.Settings.StationSettingsModel NewStationSettingsModel()
     {
         var skimmer = _settings.Skimmer ?? new();
-        return new(_vm.MyCall, _settings.Station ?? new(), _settings.Logger ?? new(), skimmer.SpotServer, skimmer.SpotPort, skimmer.SpotFromNetwork);
+        return new(_vm.MyCall, _settings.Station ?? new(), _settings.Logger ?? new(), skimmer.SpotServer, skimmer.SpotPort, skimmer.SpotFromNetwork)
+        {
+            AvailablePorts = ComPorts(),
+            RigPorts = RigPorts(),
+        };
     }
 
     private void OnLookupSettings(object sender, RoutedEventArgs e)

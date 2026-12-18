@@ -7,6 +7,8 @@ using Xunit;
 
 namespace RttyDecoder.Wpf.Tests;
 
+// SkimmerIqTap e static: testele care publica sau asculta IQ nu ruleaza in paralel
+[Collection("SkimmerIqTap")]
 public class SdrAudioSourceTests
 {
     private static readonly Lazy<Dispatcher> Ui = new(() =>

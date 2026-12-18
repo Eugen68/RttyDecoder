@@ -46,44 +46,59 @@
         <TextBlock Style="{StaticResource Note}" Text="Amandoua pornite: rulezi Log4OM sau N1MM Logger+ si RttyDecoder lucreaza cu cel pornit, fara sa vii aici. Debifeaza doar daca vrei sa opresti unul." />
 
         <Border BorderBrush="#3A3A3A" BorderThickness="1" Padding="10,4" Margin="0,6,0,0">
-            <StackPanel>
-                <CheckBox Content="Log4OM" FontWeight="SemiBold" IsChecked="{Binding Log4OmOn}" />
-                <Grid IsEnabled="{Binding Log4OmOn}">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
-                    <TextBlock Text="Adresa" Style="{StaticResource Lbl}" />
-                    <TextBox Grid.Column="1" Width="150" Text="{Binding Log4OmHost, UpdateSourceTrigger=PropertyChanged}" ToolTip="Calculatorul cu Log4OM: 127.0.0.1 pentru acesta" />
-                    <CheckBox Grid.Row="1" Content="QSO-urile logate" IsChecked="{Binding Log4OmQsoOn}" />
-                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
-                        <TextBlock Text="portul" Style="{StaticResource Lbl}" />
-                        <TextBox Width="60" Text="{Binding Log4OmQsoPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul UDP al conexiunii din Log4OM (implicit 2237)" />
-                        <TextBlock Text="formatul" Style="{StaticResource Lbl}" Margin="14,4,8,4" />
-                        <ComboBox Width="200" SelectedIndex="{Binding Log4OmFormatIndex}"
-                                  ToolTip="WSJT-X: in Log4OM o conexiune UDP JT_MESSAGE (ca de la JTDX). ADIF: o conexiune ADIF_MESSAGE.">
-                            <ComboBoxItem Content="WSJT-X (JT_MESSAGE)" />
-                            <ComboBoxItem Content="ADIF (ADIF_MESSAGE)" />
-                        </ComboBox>
-                    </StackPanel>
-                    <CheckBox Grid.Row="2" Content="Indicativul in Log4OM" IsChecked="{Binding Log4OmCallOn}"
-                              ToolTip="Click pe un indicativ in RttyDecoder: apare si in fereastra de intrare a Log4OM, cu nume, QTH si lucrat inainte" />
-                    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
-                        <TextBlock Text="portul" Style="{StaticResource Lbl}" />
-                        <TextBox Width="60" Text="{Binding Log4OmCallPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul Remote Control din Log4OM (implicit 2241)" />
-                    </StackPanel>
-                </Grid>
-                <TextBlock Style="{StaticResource Note}" Text="In Log4OM: Settings > Program Configuration > Software Integration > Connections: o conexiune UDP inbound pe portul pentru QSO-uri (JT_MESSAGE sau ADIF_MESSAGE) si Remote Control activ. QSO-urile pleaca din fereastra de concurs, la logare." />
-            </StackPanel>
+            <Expander Foreground="#E6E6E6" IsExpanded="False" x:Name="Log4OmSection">
+                <Expander.Header>
+                    <CheckBox Content="Log4OM" FontWeight="SemiBold" IsChecked="{Binding Log4OmOn}" Margin="0,2" />
+                </Expander.Header>
+                <StackPanel Margin="0,2,0,0">
+                    <Grid IsEnabled="{Binding Log4OmOn}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="185" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                        <TextBlock Text="Adresa" Style="{StaticResource Lbl}" />
+                        <TextBox Grid.Column="1" Width="150" Text="{Binding Log4OmHost, UpdateSourceTrigger=PropertyChanged}" ToolTip="Calculatorul cu Log4OM: 127.0.0.1 pentru acesta" />
+                        <CheckBox Grid.Row="1" Content="QSO-urile logate" IsChecked="{Binding Log4OmQsoOn}" />
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                            <TextBlock Text="portul" Style="{StaticResource Lbl}" />
+                            <TextBox Width="60" Text="{Binding Log4OmQsoPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul UDP al conexiunii din Log4OM (implicit 2237)" />
+                            <TextBlock Text="formatul" Style="{StaticResource Lbl}" Margin="14,4,8,4" />
+                            <ComboBox Width="200" SelectedIndex="{Binding Log4OmFormatIndex}"
+                                      ToolTip="WSJT-X: in Log4OM o conexiune UDP JT_MESSAGE (ca de la JTDX). ADIF: o conexiune ADIF_MESSAGE.">
+                                <ComboBoxItem Content="WSJT-X (JT_MESSAGE)" />
+                                <ComboBoxItem Content="ADIF (ADIF_MESSAGE)" />
+                            </ComboBox>
+                        </StackPanel>
+                        <CheckBox Grid.Row="2" Content="Indicativul in Log4OM" IsChecked="{Binding Log4OmCallOn}"
+                                  ToolTip="Click pe un indicativ in RttyDecoder: apare si in fereastra de intrare a Log4OM, cu nume, QTH si lucrat inainte" />
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                            <TextBlock Text="portul" Style="{StaticResource Lbl}" />
+                            <TextBox Width="60" Text="{Binding Log4OmCallPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul Remote Control din Log4OM (implicit 2241)" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Style="{StaticResource Note}" Text="In Log4OM: Settings > Program Configuration > Software Integration > Connections: o conexiune UDP inbound pe portul pentru QSO-uri (JT_MESSAGE sau ADIF_MESSAGE) si Remote Control activ. QSO-urile pleaca din fereastra de concurs, la logare." />
+                </StackPanel>
+            </Expander>
         </Border>
 
         <Border BorderBrush="#3A3A3A" BorderThickness="1" Padding="10,4" Margin="0,6,0,0">
-            <StackPanel>
-                <CheckBox Content="N1MM Logger+" FontWeight="SemiBold" IsChecked="{Binding N1mmOn}" />
-                <StackPanel Orientation="Horizontal" IsEnabled="{Binding N1mmOn}">
-                    <TextBlock Text="Portul (ca fldigi)" Style="{StaticResource Lbl}" Width="140" />
-                    <TextBox Width="60" Text="{Binding N1mmPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul XML-RPC al fldigi (implicit 7362)" />
+            <Expander Foreground="#E6E6E6" IsExpanded="False" x:Name="N1mmSection">
+                <Expander.Header>
+                    <CheckBox Content="N1MM Logger+" FontWeight="SemiBold" IsChecked="{Binding N1mmOn}" Margin="0,2" />
+                </Expander.Header>
+                <StackPanel Margin="0,2,0,0">
+                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding N1mmOn}">
+                        <TextBlock Text="Portul (ca fldigi)" Style="{StaticResource Lbl}" Width="173" />
+                        <TextBox Width="60" Text="{Binding N1mmPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul XML-RPC al fldigi (implicit 7362)" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Note}" Text="In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra Digital Interface a N1MM (in locul fldigi). Deocamdata nu se trimite nimic pe acest port." />
+                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding N1mmOn}" Margin="0,4,0,0">
+                        <CheckBox Content="Emulator CAT FTDX10 pe portul" IsChecked="{Binding CatEmulatorOn}" Width="200" VerticalAlignment="Center"
+                                  ToolTip="N1MM comanda statia prin RttyDecoder: RttyDecoder ramane legat la statia reala si ii arata lui N1MM un FTDX10 pe un port virtual" />
+                        <ComboBox Width="90" IsEditable="True" ItemsSource="{Binding AvailablePorts}" Text="{Binding CatEmulatorPort, UpdateSourceTrigger=PropertyChanged}"
+                                  IsEnabled="{Binding CatEmulatorOn}" ToolTip="Capatul nostru al perechii com0com (de exemplu COM21)" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Note}" Text="Cere o pereche de porturi virtuale (com0com, de exemplu COM20 &lt;-&gt; COM21). In N1MM, Configurer &gt; Hardware: celalalt capat (COM20), Radio FTDX10, 38400 baud. RttyDecoder ramane singurul legat la statia reala (oricare ar fi ea); fiecare comanda a lui N1MM se scrie in Jurnal\Cat_*.txt." />
                 </StackPanel>
-                <TextBlock Style="{StaticResource Note}" Text="In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra Digital Interface a N1MM (in locul fldigi), iar cat e conectat N1MM va comanda statia; cand il inchizi, RttyDecoder reia statia. Deocamdata nu se trimite nimic." />
-            </StackPanel>
+            </Expander>
         </Border>
 
         <!-- spoturile skimmer-ului -->
