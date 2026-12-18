@@ -82,6 +82,20 @@
                     </Border>
                     <TextBlock Text="{Binding GainText}" Style="{StaticResource Lbl}" Margin="0,0,10,0" />
                 </StackPanel>
+                <Button x:Name="PileupButton" Content="{Binding PileupButtonText}" Click="OnPileup" MinWidth="70" Margin="0,0,10,0"
+                        ToolTip="Pile Up: DX-ul lucreaza split. DX-ul e statia selectata in lista (sau cea pe care esti acordat). Skimmer-ul decodeaza doar de la 0,2 kHz sub DX pana la 5 kHz deasupra, imediat, fara verificare; dupa 3 apelanti cu 599 strange fereastra in jurul lor si arata unde asculta DX-ul si unde va asculta probabil (urm?). Daca trec 2 QSO-uri ale DX-ului fara 599 (cel mult 60 s), cauta din nou pe toti cei 5 kHz. Apasat din nou: oprit.">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Rtty.ButtonBase}">
+                            <Setter Property="Foreground" Value="#FFB74D" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding PileupOn}" Value="True">
+                                    <Setter Property="Background" Value="#5A3A12" />
+                                    <Setter Property="Foreground" Value="#FFFFFF" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <CheckBox Content="doar segmente RTTY" IsChecked="{Binding BandPlanOnly}"
                           ToolTip="Cauta statii doar in segmentele RTTY: 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul)" />
                 <CheckBox Content="doar CQ" IsChecked="{Binding OnlyCq}"
@@ -134,6 +148,9 @@
                     <ContextMenu Opened="OnMenuOpened">
                         <MenuItem x:Name="QsyItem" Header="_QSY pe frecventa lui (copiaza indicativul)" Click="OnQsy" />
                         <MenuItem x:Name="QrzItem" Header="_Look-up QRZ.com" Click="OnQrz" />
+                        <Separator />
+                        <MenuItem x:Name="PileupItem" Header="_Pile Up: DX = statia aceasta" Click="OnPileupHere"
+                                  ToolTip="Porneste modul Pile Up cu aceasta statie ca DX (lucreaza split, asculta deasupra)" />
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.RowStyle>

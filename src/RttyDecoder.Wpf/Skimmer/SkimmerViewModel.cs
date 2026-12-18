@@ -35,7 +35,7 @@ public interface ISkimmerHost
 }
 
 /// <summary>Skimmer-ul RTTY: receptorul IQ, statiile gasite si decodate, urmarirea VFO-ului.</summary>
-public sealed class SkimmerViewModel : ObservableObject, IDisposable
+public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
 {
     /// <summary>Pasul ferestrei (spectrul); lista se reface la doi pasi, urmarirea VFO-ului la patru.</summary>
     public const int TickMs = 250;
@@ -397,9 +397,9 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             if (Settings.BandPlanOnly == value) return;
             Settings.BandPlanOnly = value;
             OnPropertyChanged();
-            if (_skimmer != null)
+            if (_skimmer != null && !PileupOn)   // cu Pile Up se cauta oricum doar fereastra DX-ului
             {
-                _skimmer.Allowed = value ? RttyBandPlan.Contains : null;
+                ApplyFilterZones();
                 _skimmer.Clear();
             }
             CheckBandPlan();
@@ -574,6 +574,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
 
     private void Stop(string why)
     {
+        StopPileup("oprit odata cu skimmer-ul");
         _timer.Stop();
         StopSpotServer();
         var source = _source;
@@ -1034,6 +1035,7 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
             changed |= callChanged || row.MarkHz != before;
         }
         changed |= UpdateReportMarks(DateTime.UtcNow);
+        changed |= UpdatePileup();
         changed |= ApplyFilters();
         if (changed) RowsChanged?.Invoke();
     }
@@ -1092,7 +1094,8 @@ public sealed class SkimmerViewModel : ObservableObject, IDisposable
     /// </summary>
     internal bool UpdateReportMarks(DateTime nowUtc)
     {
-        var recent = Rows.Where(r => r.LastReportUtc != default && nowUtc - r.LastReportUtc <= ReportMarkTime)
+        // cu Pile Up, raportul DX-ului ("{C} 599 NR") nu e al unui apelant: fara sageata
+        var recent = Rows.Where(r => r.LastReportUtc != default && nowUtc - r.LastReportUtc <= ReportMarkTime && !IsPileupDx(r))
             .OrderByDescending(r => r.LastReportUtc).Take(2).ToList();
         bool changed = false;
         foreach (var r in Rows)

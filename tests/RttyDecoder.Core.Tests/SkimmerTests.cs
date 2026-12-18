@@ -147,6 +147,32 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         Assert.Empty(sk.Stations);
     }
 
+    /// <summary>
+    /// Pile Up: in zona prioritara statia apare in lista imediat ce e gasita, fara verificarea pe canal, chiar daca
+    /// doua statii mai puternice din afara zonei au luat deja canalele.
+    /// </summary>
+    [Fact]
+    public void ZonaPileUpFaraVerificareSiCuDecodorIntai()
+    {
+        var stations = new[] { new Station(2_000, Cq, 0.01), new Station(-15_000, Cq, 0.05), new Station(20_000, Cq, 0.05) };
+        var iq = Generate(2.4, stations, 0.005, 9);
+        long weak = Center + 2_000 + 85;
+
+        var plain = new RttySkimmer(Rate, null) { MaxDecoders = 2 };
+        plain.SetCenter(Center);
+        Run(plain, iq);
+        Assert.DoesNotContain(plain.Stations, f => Math.Abs(f.MarkHz - weak) <= 5);   // inca in verificare / fara canal
+
+        var events = new List<SkimmerEvent>();
+        var sk = new RttySkimmer(Rate, null) { MaxDecoders = 2, Focus = m => Math.Abs(m - weak) <= 300 };
+        sk.Event += events.Add;
+        sk.SetCenter(Center);
+        Run(sk, iq);
+        var st = Assert.Single(sk.Stations, f => Math.Abs(f.MarkHz - weak) <= 5);
+        Assert.True(st.Verified);
+        Assert.Contains(events, e => e.Kind == SkimmerEventKind.Verified && e.Reason.Contains("Pile Up"));
+    }
+
     private static readonly string[] Texts =
     {
         "CQ TEST DE YO9VA YO9VA YO9VA K\nCQ TEST DE YO9VA YO9VA K\n",

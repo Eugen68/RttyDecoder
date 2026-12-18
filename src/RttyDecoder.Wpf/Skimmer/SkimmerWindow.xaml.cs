@@ -70,7 +70,8 @@ public partial class SkimmerWindow : Window
     {
         Band.SetPending(_vm.PendingMarks);
         Band.AddSpectrum(row, center, rate);
-        Band.SetSegments(_vm.BandPlanOnly ? _vm.VisibleSegments : null);
+        Band.SetSegments(_vm.BandPlanOnly && !_vm.PileupOn ? _vm.VisibleSegments : null);
+        Band.SetPileup(_vm.Pileup);
         Band.SetVfoA(_vm.VfoAHz);
         Band.SetVfoB(_vm.VfoBHz);
     }
@@ -165,6 +166,25 @@ public partial class SkimmerWindow : Window
         var row = _menuRow ?? Selected;
         QsyItem.IsEnabled = row != null;
         QrzItem.IsEnabled = row?.Callsign != null;
+        PileupItem.IsEnabled = row != null && _vm.IsRunning;
+        PileupItem.Header = _vm.PileupOn ? "_Pile Up: DX nou = statia aceasta" : "_Pile Up: DX = statia aceasta";
+    }
+
+    /// <summary>PILE UP: DX-ul e statia selectata (sau cea pe care e acordat decodorul); apasat din nou, oprit.</summary>
+    private void OnPileup(object sender, RoutedEventArgs e)
+    {
+        _vm.TogglePileup(Selected);
+        Band.SetPileup(_vm.Pileup);
+        if (_vm.Pileup is { } p) Band.ScrollTo(p.DxMarkHz + 2500);
+    }
+
+    private void OnPileupHere(object sender, RoutedEventArgs e)
+    {
+        if ((_menuRow ?? Selected) is not { } row) return;
+        if (_vm.PileupOn) _vm.StopPileup();
+        _vm.StartPileup(row);
+        Band.SetPileup(_vm.Pileup);
+        Band.ScrollTo(row.MarkHz + 2500);
     }
 
     private void OnQsy(object sender, RoutedEventArgs e) => Qsy(_menuRow ?? Selected);

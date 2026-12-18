@@ -250,6 +250,16 @@ public sealed class SkimmerBandControl : FrameworkElement
         InvalidateVisual();
     }
 
+    private RttyDecoder.Core.Skimmer.PileupState? _pileup;
+
+    /// <summary>Modul Pile Up (null = oprit): fereastra decodata, DX-ul, 599-urile apelantilor, urmatoarea frecventa.</summary>
+    public void SetPileup(RttyDecoder.Core.Skimmer.PileupState? state)
+    {
+        if (ReferenceEquals(_pileup, state)) return;
+        _pileup = state;
+        InvalidateVisual();
+    }
+
     private double? _vfoBHz;
 
     /// <summary>Frecventa de emisie la split (VFO-B, linia rosie punctata); null = fara split.</summary>
@@ -468,6 +478,8 @@ public sealed class SkimmerBandControl : FrameworkElement
                 dc.Pop();
             }
         }
+
+        if (_pileup is { } pile) DrawPileup(dc, pile, top, sr, w, half, dpi);
 
         // VFO-A: linie galbena punctata
         if (_vfoAHz is { } vfo)
@@ -731,6 +743,69 @@ public sealed class SkimmerBandControl : FrameworkElement
     }
 
     /// <summary>Triunghi cu varful in jos (varful la <paramref name="top"/> + <paramref name="height"/>).</summary>
+    /// <summary>
+    /// Pile Up: in afara ferestrei decodate umbrit; DX-ul linie cyan; fiecare 599 un punct sus pe spectru (cele vechi
+    /// mai sterse, ultimul mai mare); unde va asculta probabil DX-ul linie verde punctata "urm?".
+    /// </summary>
+    private void DrawPileup(DrawingContext dc, RttyDecoder.Core.Skimmer.PileupState p, double top, Rect sr, double w, double half, double dpi)
+    {
+        double X(double mark) => HzToX(mark - half);
+        // ce se decodeaza: DX-ul (±200 Hz) si fereastra
+        var inside = new List<(double A, double B)>
+        {
+            (X(p.DxMarkHz - RttyDecoder.Core.Skimmer.PileupTracker.DxGuardHz), X(p.DxMarkHz + RttyDecoder.Core.Skimmer.PileupTracker.DxGuardHz)),
+            (X(p.LowHz), X(p.HighHz)),
+        };
+        double from = 0;
+        foreach (var (a, b) in inside.OrderBy(i => i.A))
+        {
+            double x0 = Math.Clamp(a, 0, w), x1 = Math.Clamp(b, 0, w);
+            if (x0 > from) dc.DrawRectangle(OutsideShade, null, new Rect(from, top, x0 - from, sr.Bottom - top));
+            from = Math.Max(from, x1);
+        }
+        if (from < w) dc.DrawRectangle(OutsideShade, null, new Rect(from, top, w - from, sr.Bottom - top));
+        // marginile ferestrei, pe scara
+        double lo = X(p.LowHz), hi = X(p.HighHz);
+        if (hi > 0 && lo < w)
+            dc.DrawRectangle(p.Narrow ? PileupWindowNarrow : PileupWindowWide, null,
+                new Rect(Math.Max(0, lo), ActualHeight - PointerLane - ScaleHeight - 3, Math.Min(w, hi) - Math.Max(0, lo), 3));
+
+        double xd = X(p.DxMarkHz);
+        if (xd >= 0 && xd <= w)
+        {
+            dc.DrawLine(PileupDxPen, new Point(xd, top), new Point(xd, sr.Bottom));
+            var t = new FormattedText("DX" + (p.DxCall.Length > 0 ? " " + p.DxCall : ""), CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, LabelFace, 10, PileupDxBrush, dpi);
+            double lx = xd + 3 + t.Width > w ? xd - 3 - t.Width : xd + 3;
+            dc.DrawText(t, new Point(lx, sr.Top + 14));
+        }
+
+        // 599-urile: de la cel mai vechi la cel mai nou, tot mai aprinse
+        int n = p.Reports.Count;
+        for (int i = 0; i < n; i++)
+        {
+            double x = X(p.Reports[i].MarkHz);
+            if (x < 0 || x > w) continue;
+            bool last = i == n - 1;
+            byte alpha = (byte)(80 + 175 * (i + 1) / n);
+            var brush = new SolidColorBrush(Color.FromArgb(alpha, 0xFF, 0x3B, 0x3B));
+            brush.Freeze();
+            dc.DrawEllipse(brush, null, new Point(x, sr.Top + 20), last ? 4 : 2.5, last ? 4 : 2.5);
+        }
+
+        if (p.NextHz is { } next)
+        {
+            double xn = X(next);
+            if (xn >= 0 && xn <= w)
+            {
+                dc.DrawLine(PileupNextPen, new Point(xn, top), new Point(xn, sr.Bottom));
+                var t = new FormattedText("urm?", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 10, PileupNextBrush, dpi);
+                double lx = xn + 3 + t.Width > w ? xn - 3 - t.Width : xn + 3;
+                dc.DrawText(t, new Point(lx, sr.Top + 28));
+            }
+        }
+    }
+
     private static StreamGeometry DownTriangle(double x, double top, double half, double height)
     {
         var tri = new StreamGeometry();
@@ -844,6 +919,12 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Brush OutsideShade = Frozen(0x00, 0x00, 0x00, 0x90);
     private static readonly Brush SegmentBrush = Frozen(0x69, 0xF0, 0xAE);
     private static readonly Pen VfoAPen = FrozenDashPen(Frozen(0xFF, 0xE0, 0x40), 1.2);
+    private static readonly Brush PileupDxBrush = Frozen(0x00, 0xE5, 0xFF);
+    private static readonly Pen PileupDxPen = FrozenPen(Frozen(0x00, 0xE5, 0xFF, 0xC0), 1.4);
+    private static readonly Brush PileupNextBrush = Frozen(0x69, 0xF0, 0xAE);
+    private static readonly Pen PileupNextPen = FrozenDashPen(Frozen(0x69, 0xF0, 0xAE, 0xD0), 1.4);
+    private static readonly Brush PileupWindowWide = Frozen(0xFF, 0xB7, 0x4D, 0x90);
+    private static readonly Brush PileupWindowNarrow = Frozen(0xFF, 0xB7, 0x4D);
     private static readonly Brush VfoBBrush = Frozen(0xFF, 0x50, 0x50);
     private static readonly Pen VfoBPen = FrozenDashPen(VfoBBrush, 1.4);
     private static readonly Brush SpectrumBack = Frozen(0x0B, 0x10, 0x16);
