@@ -17,6 +17,7 @@ public sealed class CatJournal : IDisposable
     private readonly Dictionary<string, (string Line, DateTime At)> _last = new();
     private readonly SortedDictionary<string, (int Count, bool Known)> _counts = new(StringComparer.Ordinal);
     private bool _disposed;
+    private DateTime? _lastAny;
 
     public CatJournal(TextWriter writer, Func<DateTime>? utcNow = null)
     {
@@ -29,6 +30,9 @@ public sealed class CatJournal : IDisposable
 
     /// <summary>Cat timp nu se rescrie o comanda repetata cu acelasi raspuns.</summary>
     public TimeSpan RepeatEvery { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>De la cat timp fara comenzi se noteaza pauza.</summary>
+    public TimeSpan Gap { get; init; } = TimeSpan.FromSeconds(1.5);
 
     /// <summary>Jurnal nou in <paramref name="folder"/>: Cat_yyyyMMdd_HHmmssZ.txt (UTF-8).</summary>
     public static CatJournal Create(string folder, DateTime utc)
@@ -75,18 +79,22 @@ public sealed class CatJournal : IDisposable
             if (_disposed) return;
             string key = Key(command);
             _counts[key] = (_counts.TryGetValue(key, out var c) ? c.Count + 1 : 1, known);
+            // o pauza lunga intre comenzi: programul a asteptat ceva (de obicei un raspuns pe care nu l-a primit sau acceptat)
+            if (_lastAny is { } prev && utc - prev >= Gap)
+                _w.WriteLine($"{utc:HH:mm:ss.fff}  # pauza {(utc - prev).TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s fara comenzi");
+            _lastAny = utc;
             string line = $"{(known ? " " : "!")} {command};  ->  {reply ?? "-"}" + (note != null ? "  | " + note : "");
-            // comenzile de setare (cu parametri) se scriu mereu; citirile doar la schimbare sau o data pe minut
-            bool always = !known || command.Length > key.Length;
-            if (!always && _last.TryGetValue(key, out var last) && last.Line == line && utc - last.At < RepeatEvery) return;
-            _last[key] = (line, utc);
+            // setarile (fara raspuns) si necunoscutele se scriu mereu; citirile doar la schimbare sau o data pe minut
+            bool always = !known || reply == null;
+            if (!always && _last.TryGetValue(command, out var last) && last.Line == line && utc - last.At < RepeatEvery) return;
+            _last[command] = (line, utc);
             _w.WriteLine($"{utc:HH:mm:ss.fff} {line}");
         }
     }
 
     /// <summary>"FA" pentru "FA" si "FA014080000"; "MD0" pentru "MD0" si "MD0C" (comanda fara parametri).</summary>
     internal static string Key(string command) =>
-        command.Length > 2 && command[..2] == "MD" ? command[..Math.Min(3, command.Length)] : command[..Math.Min(2, command.Length)];
+        command.Length > 2 && command[..2] is "MD" or "AG" ? command[..Math.Min(3, command.Length)] : command[..Math.Min(2, command.Length)];
 
     /// <summary>Rezumatul: de cate ori a venit fiecare comanda.</summary>
     public string Summary()
