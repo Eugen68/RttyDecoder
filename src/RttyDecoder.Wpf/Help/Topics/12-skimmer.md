@@ -77,7 +77,7 @@ Banda, seria si sursa se aplica la urmatoarea pornire; restul imediat. Programul
 
 ## Spoturi pentru logger (telnet)
 
-In **Setari > Network...** bifeaza **Spoturi telnet**: skimmer-ul porneste un server DX cluster pe **Portul** ales (implicit 7300). In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe **127.0.0.1** si acel port; la conectare se cere indicativul. Spoturile arata asa:
+In **Setari > Statia mea si loggere** (din skimmer: **Setari > Network...** deschide aceeasi fereastra) bifeaza **Spoturi telnet**: skimmer-ul porneste un server DX cluster pe **Portul** ales (implicit 7300). In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe **127.0.0.1** si acel port; la conectare se cere indicativul. Spoturile arata asa:
 
 `DX de YO9VA-#:   14083.3  W1AW         RTTY 25 dB 45 BPS CQ           1349Z`
 

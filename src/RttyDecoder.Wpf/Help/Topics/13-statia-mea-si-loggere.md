@@ -1,0 +1,39 @@
+# Statia mea si loggere
+
+**Setari > Statia mea si loggere...** (din skimmer, **Setari > Network...** deschide aceeasi fereastra). **Salveaza** aplica imediat; **Anuleaza** nu schimba nimic.
+
+## Statia mea
+
+| Camp | In macro-uri | In QSO-urile trimise logger-ului (ADIF) |
+|---|---|---|
+| Indicativ | `{MYCALL}` | STATION_CALLSIGN |
+| Grid (locator: KN35 sau KN35DQ) | `{GRID}` | MY_GRIDSQUARE |
+| Nume operator | `{NAME}` | MY_NAME |
+| QTH | `{QTH}` | MY_CITY |
+| Zona CQ (1-40, Romania 20) | `{CQZ}` | MY_CQ_ZONE |
+| Zona ITU (1-90, Romania 28) | `{ITUZ}` | MY_ITU_ZONE |
+| Judet (BC, IS, B...) | `{JUD}` | MY_CNTY |
+
+- Indicativul e acelasi cu cel din casuta **Indicativul meu** din lista statiilor: schimbat intr-un loc, se schimba si in celalalt.
+- Variabilele merg in macro-urile F1-F8 ale decodorului si in cele ale ferestrei de concurs (de exemplu `{CALL} 599 {CQZ}` la CQ WW RTTY, `{CALL} 599 {JUD}` la concursurile YO). Daca un camp folosit nu e completat, macro-ul nu pleaca si mesajul spune ce lipseste.
+- In ADIF diacriticele se scriu fara semne (Bacău → Bacau): ADI accepta doar ASCII.
+
+## Programul de log
+
+Unul singur deodata: **Niciunul**, **Log4OM** sau **N1MM Logger+**.
+
+### Log4OM
+
+- **QSO-urile logate**: fiecare QSO nou logat in fereastra de concurs pleaca prin UDP la Log4OM (corecturile nu, ca sa nu apara de doua ori). Formatul:
+  - **WSJT-X (JT_MESSAGE)**: mesajul "Logged ADIF" al protocolului WSJT-X, ca de la JTDX. In Log4OM: *Settings > Program Configuration > Software Integration > Connections*, o conexiune **UDP inbound** de tip **JT_MESSAGE** pe portul ales (implicit **2237**).
+  - **ADIF (ADIF_MESSAGE)**: textul ADIF; in Log4OM o conexiune de tip **ADIF_MESSAGE** pe portul ales.
+- **Indicativul in Log4OM**: click pe un indicativ in RttyDecoder (terminal sau lista) si el apare in fereastra de intrare a Log4OM, cu nume, QTH si "lucrat inainte". Log4OM: **Remote Control** activ (implicit portul **2241**). Daca ai scris tu un indicativ acolo, Log4OM il pastreaza.
+- **Adresa**: 127.0.0.1 cand Log4OM e pe acelasi calculator, altfel IP-ul calculatorului cu Log4OM.
+
+### N1MM Logger+
+
+In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra **Digital Interface** a N1MM (ca fldigi, prin XML-RPC pe portul **7362**), iar N1MM va comanda statia. Deocamdata, cu N1MM ales, nu se trimite nimic.
+
+## Spoturi din skimmer pentru logger
+
+Serverul telnet (format DX cluster) al skimmer-ului: **Spoturi telnet** (porneste si se opreste odata cu skimmer-ul), **Portul** (implicit 7300), **Din retea** (si loggerele de pe alte calculatoare). Semnatura spoturilor e indicativul tau cu **-#**. In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe 127.0.0.1 si acel port. Detalii in subiectul **Skimmer**.

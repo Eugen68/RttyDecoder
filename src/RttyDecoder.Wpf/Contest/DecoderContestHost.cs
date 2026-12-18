@@ -12,4 +12,6 @@ public sealed class DecoderContestHost(RttyDecoderViewModel decoder) : IContestH
     public string MyCall => decoder.MyCall;
     public bool TryTransmit(string text, bool allowAutoQsy) => decoder.TrySendContestText(text, allowAutoQsy);
     public void Stop() => decoder.StopTx();
+    public RttyDecoder.Core.Logging.MyStation? Station => decoder.Station;
+    public void QsoLogged(string adif) => decoder.Logger.QsoLogged(adif);
 }

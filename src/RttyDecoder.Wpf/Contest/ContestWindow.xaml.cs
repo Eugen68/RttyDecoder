@@ -180,7 +180,8 @@ public partial class ContestWindow : Window
             dialog = new MacroEditWindow($"F{slot + 1} · {mode}", macro.Name, macro.Text,
                 (defaults.Name, defaults.Text),
                 "{MYCALL}: indicativ propriu. {CALL}: corespondent. {RST}: raport transmis. " +
-                "In F2, {EXCHANGE}: serialul (daca este cerut) si schimbul fix.",
+                "In F2, {EXCHANGE}: serialul (daca este cerut) si schimbul fix. " +
+                "Din Setari > Statia mea si loggere: {GRID} {QTH} {NAME} {CQZ} {ITUZ} {JUD}.",
                 (name, text) =>
                 {
                     if (Model.Run(() => Model.SaveMacro(slot, new(name, text)))) return true;

@@ -82,6 +82,7 @@ internal sealed record ContestMacros(int Version, ContestMacro[] Run, ContestMac
         string remainder = Render(macro, key => key switch
         {
             "MYCALL" or "CALL" or "RST" => "",
+            _ when new RttyDecoder.Core.Logging.MyStation().Value(key) != null => "",
             "EXCHANGE" when slot == 1 => "",
             _ => throw new InvalidDataException("Variabila necunoscuta sau indisponibila pentru acest buton: {" + key + "}.")
         });

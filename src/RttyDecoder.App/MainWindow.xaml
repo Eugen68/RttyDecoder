@@ -43,6 +43,9 @@
                           ToolTip="Fereastra separata: toate statiile RTTY din banda SDR (RSP1A pe iesirea RF a statiei), decodate simultan" />
             </MenuItem>
             <MenuItem Header="_Setari">
+                <MenuItem Header="Statia _mea si loggere..." Click="OnStationSettings"
+                          ToolTip="Indicativul, locatorul, QTH, numele, zonele CQ / ITU, judetul; legatura cu Log4OM / N1MM Logger+; spoturile skimmer-ului pentru logger" />
+                <Separator />
                 <MenuItem Header="_Conexiune statie..." Click="OnRigSettings"
                           ToolTip="Direct pe portul serial (CAT Yaesu) sau prin OmniRig" />
                 <MenuItem Header="_Reconecteaza statia" Click="OnRigReconnect" />

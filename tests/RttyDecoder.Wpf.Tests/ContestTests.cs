@@ -47,6 +47,9 @@ public class ContestTests
             Sent.Add(text); AutoQsy.Add(allowAutoQsy); return true;
         }
         public void Stop() => Stops++;
+        public RttyDecoder.Core.Logging.MyStation? Station { get; set; }
+        public List<string> Logged { get; } = new();
+        public void QsoLogged(string adif) => Logged.Add(adif);
     }
     private sealed class Workspace : IDisposable
     {
@@ -521,6 +524,31 @@ public class ContestTests
         Assert.Equal("14.08", fields["FREQ"]); Assert.Equal("1", fields["STX"]); Assert.Equal("12", fields["SRX"]);
         Assert.Equal("TEXT <EOR> HERE", fields["COMMENT"]); Assert.Equal("YO9VA", fields["STATION_CALLSIGN"]);
         Assert.Single(Directory.GetFiles(work.Files.SessionsFolder, "*.json"));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task QsoUlNouPleacaLaProgramulDeLogCuStatiaMea() => Sta(() =>
+    {
+        using var work = new Workspace();
+        work.Host.Station = new() { Grid = "KN35", Qth = "Bacău", Name = "Eugen", CqZone = 20, ItuZone = 28, County = "BC" };
+        work.Start(); work.Model.LogContact();
+        var fields = ParseAdi(Assert.Single(work.Host.Logged));
+        Assert.Equal("YO3ABC", fields["CALL"]); Assert.Equal("YO9VA", fields["STATION_CALLSIGN"]);
+        Assert.Equal("KN35", fields["MY_GRIDSQUARE"]); Assert.Equal("Bacau", fields["MY_CITY"]);   // ADI: fara diacritice
+        Assert.Equal("Eugen", fields["MY_NAME"]); Assert.Equal("20", fields["MY_CQ_ZONE"]);
+        Assert.Equal("28", fields["MY_ITU_ZONE"]); Assert.Equal("BC", fields["MY_CNTY"]);
+        Assert.Equal("BC", ParseAdi(work.Model.ExportAdif())["MY_CNTY"]);   // si exportul ADIF intreg
+
+        work.Fill("DL1ABC"); work.Model.LogContact();
+        Assert.Equal(2, work.Host.Logged.Count);
+        Assert.Equal("DL1ABC", ParseAdi(work.Host.Logged[1])["CALL"]);
+
+        // variabilele statiei in macro-urile de concurs
+        Assert.True(work.Model.Run(() => work.Model.SaveMacro(0, new("CQ", "CQ TEST {MYCALL} {CQZ} {JUD}"))));
+        Assert.Contains("CQ TEST YO9VA 20 BC", work.Model.MacroTooltip(0));
+        work.Host.Station = new();
+        Assert.Contains("{CQZ}", work.Model.MacroTooltip(0));   // necompletata: spune ce lipseste
         return Task.CompletedTask;
     });
 

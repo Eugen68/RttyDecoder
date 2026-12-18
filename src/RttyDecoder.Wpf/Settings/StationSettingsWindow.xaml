@@ -1,0 +1,116 @@
+<Window x:Class="RttyDecoder.Wpf.Settings.StationSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Statia mea si loggere" Width="660" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Rtty.Background}" Foreground="{DynamicResource Rtty.Foreground}" FontFamily="Segoe UI" FontSize="13">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="/RttyDecoder.Wpf;component/Theme.xaml" /></ResourceDictionary.MergedDictionaries>
+            <Style TargetType="TextBlock" x:Key="Lbl"><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Foreground" Value="#E6E6E6" /><Setter Property="Margin" Value="0,4,12,4" /></Style>
+            <Style TargetType="TextBlock" x:Key="Head"><Setter Property="Foreground" Value="#64B5F6" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Margin" Value="0,12,0,4" /></Style>
+            <Style TargetType="TextBlock" x:Key="Note"><Setter Property="Foreground" Value="#9A9A9A" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Margin" Value="0,2,0,4" /></Style>
+            <Style TargetType="TextBox" BasedOn="{StaticResource Rtty.Input}"><Setter Property="Margin" Value="0,3" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="HorizontalAlignment" Value="Left" /></Style>
+            <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E6E6E6" /><Setter Property="Margin" Value="0,4" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+            <Style TargetType="RadioButton"><Setter Property="Foreground" Value="#E6E6E6" /><Setter Property="Margin" Value="0,4,18,4" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+            <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+            <Style TargetType="Button" BasedOn="{StaticResource Rtty.ButtonBase}"><Setter Property="Margin" Value="6,3,0,3" /></Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <StackPanel Margin="16,4,16,14">
+        <!-- statia mea -->
+        <TextBlock Text="Statia mea" Style="{StaticResource Head}" />
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="170" /><ColumnDefinition Width="110" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+            <TextBlock Text="Indicativ" Style="{StaticResource Lbl}" />
+            <TextBox x:Name="CallBox" Grid.Column="1" Width="120" CharacterCasing="Upper" Text="{Binding MyCall, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="Indicativul tau: {MYCALL} in macro-uri, evidentiat in text, semnatura spoturilor (acelasi cu cel din lista statiilor)" />
+            <TextBlock Grid.Column="2" Text="Grid (locator)" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Column="3" Width="90" Text="{Binding Grid, UpdateSourceTrigger=PropertyChanged}" ToolTip="Locatorul Maidenhead: KN36 sau KN36DQ ({GRID}; MY_GRIDSQUARE in log)" />
+            <TextBlock Grid.Row="1" Text="Nume operator" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Row="1" Grid.Column="1" Width="150" Text="{Binding OperatorName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Numele tau ({NAME}; MY_NAME in log)" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="QTH" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Row="1" Grid.Column="3" Width="170" Text="{Binding Qth, UpdateSourceTrigger=PropertyChanged}" ToolTip="Localitatea ({QTH}; MY_CITY in log)" />
+            <TextBlock Grid.Row="2" Text="Zona CQ" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Row="2" Grid.Column="1" Width="50" Text="{Binding CqZone, UpdateSourceTrigger=PropertyChanged}" ToolTip="Zona CQ, 1-40 (Romania: 20) - {CQZ}, de exemplu schimbul la CQ WW RTTY" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="Zona ITU" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Row="2" Grid.Column="3" Width="50" Text="{Binding ItuZone, UpdateSourceTrigger=PropertyChanged}" ToolTip="Zona ITU, 1-90 (Romania: 28) - {ITUZ}" />
+            <TextBlock Grid.Row="3" Text="Judet" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Row="3" Grid.Column="1" Width="50" CharacterCasing="Upper" Text="{Binding County, UpdateSourceTrigger=PropertyChanged}" ToolTip="Prescurtarea judetului (BC, IS, B...) - {JUD}, schimbul la concursurile YO" />
+        </Grid>
+        <TextBlock Style="{StaticResource Note}" Text="In macro-uri: {MYCALL} {GRID} {QTH} {NAME} {CQZ} {ITUZ} {JUD}. Datele merg si in QSO-urile trimise logger-ului (MY_GRIDSQUARE, MY_CITY, MY_NAME, MY_CQ_ZONE, MY_ITU_ZONE, MY_CNTY)." />
+
+        <!-- programul de log -->
+        <TextBlock Text="Programul de log" Style="{StaticResource Head}" />
+        <StackPanel Orientation="Horizontal">
+            <RadioButton Content="Niciunul" IsChecked="{Binding IsNone}" GroupName="Logger" />
+            <RadioButton Content="Log4OM" IsChecked="{Binding IsLog4Om}" GroupName="Logger" />
+            <RadioButton Content="N1MM Logger+" IsChecked="{Binding IsN1mm}" GroupName="Logger" />
+        </StackPanel>
+        <TextBlock Style="{StaticResource Note}" Text="Un singur program de log deodata (cel pornit)." />
+
+        <Border BorderBrush="#3A3A3A" BorderThickness="1" Padding="10,4" Margin="0,6,0,0" IsEnabled="{Binding IsLog4Om}">
+            <StackPanel>
+                <TextBlock Text="Log4OM" FontWeight="SemiBold" Margin="0,2,0,2" />
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                    <TextBlock Text="Adresa" Style="{StaticResource Lbl}" />
+                    <TextBox Grid.Column="1" Width="150" Text="{Binding Log4OmHost, UpdateSourceTrigger=PropertyChanged}" ToolTip="Calculatorul cu Log4OM: 127.0.0.1 pentru acesta" />
+                    <CheckBox Grid.Row="1" Content="QSO-urile logate" IsChecked="{Binding Log4OmQsoOn}" />
+                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                        <TextBlock Text="portul" Style="{StaticResource Lbl}" />
+                        <TextBox Width="60" Text="{Binding Log4OmQsoPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul UDP al conexiunii din Log4OM (implicit 2237)" />
+                        <TextBlock Text="formatul" Style="{StaticResource Lbl}" Margin="14,4,8,4" />
+                        <ComboBox Width="200" SelectedIndex="{Binding Log4OmFormatIndex}"
+                                  ToolTip="WSJT-X: in Log4OM o conexiune UDP JT_MESSAGE (ca de la JTDX). ADIF: o conexiune ADIF_MESSAGE.">
+                            <ComboBoxItem Content="WSJT-X (JT_MESSAGE)" />
+                            <ComboBoxItem Content="ADIF (ADIF_MESSAGE)" />
+                        </ComboBox>
+                    </StackPanel>
+                    <CheckBox Grid.Row="2" Content="Indicativul in Log4OM" IsChecked="{Binding Log4OmCallOn}"
+                              ToolTip="Click pe un indicativ in RttyDecoder: apare si in fereastra de intrare a Log4OM, cu nume, QTH si lucrat inainte" />
+                    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                        <TextBlock Text="portul" Style="{StaticResource Lbl}" />
+                        <TextBox Width="60" Text="{Binding Log4OmCallPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul Remote Control din Log4OM (implicit 2241)" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Style="{StaticResource Note}" Text="In Log4OM: Settings > Program Configuration > Software Integration > Connections: o conexiune UDP inbound pe portul pentru QSO-uri (JT_MESSAGE sau ADIF_MESSAGE) si Remote Control activ. QSO-urile pleaca din fereastra de concurs, la logare." />
+            </StackPanel>
+        </Border>
+
+        <Border BorderBrush="#3A3A3A" BorderThickness="1" Padding="10,4" Margin="0,6,0,0" IsEnabled="{Binding IsN1mm}">
+            <StackPanel>
+                <TextBlock Text="N1MM Logger+" FontWeight="SemiBold" Margin="0,2,0,2" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Portul (ca fldigi)" Style="{StaticResource Lbl}" Width="140" />
+                    <TextBox Width="60" Text="{Binding N1mmPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul XML-RPC al fldigi (implicit 7362)" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource Note}" Text="In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra Digital Interface a N1MM (in locul fldigi), iar N1MM va comanda statia. Deocamdata nu se trimite nimic." />
+            </StackPanel>
+        </Border>
+
+        <!-- spoturile skimmer-ului -->
+        <TextBlock Text="Spoturi din skimmer pentru logger (telnet, format DX cluster)" Style="{StaticResource Head}" />
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+            <TextBlock Text="Spoturi telnet" Style="{StaticResource Lbl}" />
+            <CheckBox Grid.Column="1" IsChecked="{Binding SpotServer}" Content="serverul porneste si se opreste odata cu skimmer-ul" />
+            <TextBlock Grid.Row="1" Text="Portul" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Row="1" Grid.Column="1" Width="70" Text="{Binding SpotPortText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul serverului de spoturi (implicit 7300)" />
+            <TextBlock Grid.Row="2" Text="Din retea" Style="{StaticResource Lbl}" />
+            <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding SpotFromNetwork}" Content="si logger-ul de pe alt calculator din retea (altfel doar acesta)" />
+            <TextBlock Grid.Row="3" Text="Semnatura spoturilor" Style="{StaticResource Lbl}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SpotterCall}" VerticalAlignment="Center" FontWeight="SemiBold" />
+        </Grid>
+        <TextBlock Style="{StaticResource Note}" Text="In logger (N1MM Logger+, DXLog, Win-Test, Log4OM) adauga un cluster Telnet pe 127.0.0.1 (sau IP-ul acestui calculator, cu Din retea) si portul de mai sus." />
+
+        <DockPanel Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="Salveaza" MinWidth="90" IsDefault="True" Style="{StaticResource Rtty.PrimaryButton}" Click="OnSave" />
+            <Button DockPanel.Dock="Right" Content="Anuleaza" MinWidth="90" IsCancel="True" />
+            <TextBlock x:Name="ErrorText" Foreground="#FF8A65" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+    </StackPanel>
+</Window>
