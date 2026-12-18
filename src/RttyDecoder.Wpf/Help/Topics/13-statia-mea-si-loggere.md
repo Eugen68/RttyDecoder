@@ -32,7 +32,22 @@
 
 ### N1MM Logger+
 
-In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra **Digital Interface** a N1MM (ca fldigi, prin XML-RPC pe portul **7362**), iar N1MM va comanda statia. Cand inchizi N1MM, RttyDecoder preia din nou statia. Deocamdata nu se trimite nimic catre N1MM.
+In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra **Digital Interface** a N1MM (ca fldigi, prin XML-RPC pe portul **7362**), iar N1MM va comanda statia. Deocamdata nu se trimite nimic pe acest port.
+
+#### Emulatorul CAT (FTDX10)
+
+N1MM vrea portul COM al statiei numai pentru el. Ca sa nu-l luam unul altuia, RttyDecoder ramane singurul legat la statia reala (oricare ar fi: FTDX10, FTX-1, IC-7300, direct, prin OmniRig sau Hamlib) si ii arata lui N1MM un **FTDX10** pe un port virtual:
+
+1. Instalezi o data **com0com** si faci o pereche de porturi, de exemplu **COM20 <-> COM21**.
+2. In RttyDecoder: bifezi **Emulator CAT FTDX10 pe portul** si alegi capatul nostru (**COM21**).
+3. In N1MM, *Configurer > Hardware*: pe celalalt capat (**COM20**) Radio **FTDX10**, 38400 baud, 8N1.
+
+Ce face:
+- citirile lui N1MM (frecventa, VFO-B, modul, emisia, split-ul) primesc raspuns din ce stie deja RttyDecoder, fara sa ajunga la statie;
+- comenzile lui N1MM (QSY, modul, VFO-B, PTT) pleaca la statia reala prin RttyDecoder;
+- split-ul cerut de N1MM nu se aplica inca; comenzile necunoscute primesc "?;", ca de la statie;
+- cu statia deconectata, emulatorul tace (N1MM vede o statie oprita);
+- fiecare comanda primita si raspunsul se scriu in **Jurnal\Cat_*.txt** (citirile repetate doar cand se schimba raspunsul; cele necunoscute cu "!" in fata). Trimite fisierul daca ceva nu merge: arata exact ce a cerut N1MM.
 
 ## Spoturi din skimmer pentru logger
 

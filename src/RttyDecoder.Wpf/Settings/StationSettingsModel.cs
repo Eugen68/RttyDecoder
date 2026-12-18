@@ -12,8 +12,8 @@ namespace RttyDecoder.Wpf.Settings;
 public sealed class StationSettingsModel : ObservableObject
 {
     private string _myCall, _grid, _qth, _name, _cqZone, _ituZone, _county;
-    private string _log4OmHost, _log4OmQsoPort, _log4OmCallPort, _n1mmPort, _spotPort;
-    private bool _log4OmOn, _n1mmOn, _log4OmQsoOn, _log4OmCallOn, _spotServer, _spotFromNetwork;
+    private string _log4OmHost, _log4OmQsoPort, _log4OmCallPort, _n1mmPort, _spotPort, _catPort;
+    private bool _log4OmOn, _n1mmOn, _log4OmQsoOn, _log4OmCallOn, _spotServer, _spotFromNetwork, _catOn;
     private Log4OmQsoFormat _format;
 
     public StationSettingsModel(string myCall, MyStation station, LoggerSettings logger, bool spotServer, int spotPort, bool spotFromNetwork)
@@ -31,6 +31,8 @@ public sealed class StationSettingsModel : ObservableObject
         _log4OmCallOn = logger.Log4OmCallOn;
         _log4OmCallPort = logger.Log4OmCallPort.ToString(CultureInfo.InvariantCulture);
         _n1mmPort = logger.N1mmPort.ToString(CultureInfo.InvariantCulture);
+        _catOn = logger.CatEmulatorOn;
+        _catPort = logger.CatEmulatorPort;
         _spotServer = spotServer;
         _spotPort = spotPort.ToString(CultureInfo.InvariantCulture);
         _spotFromNetwork = spotFromNetwork;
@@ -60,6 +62,16 @@ public sealed class StationSettingsModel : ObservableObject
     public string Log4OmCallPort { get => _log4OmCallPort; set => Set(ref _log4OmCallPort, value ?? ""); }
     public string N1mmPort { get => _n1mmPort; set => Set(ref _n1mmPort, value ?? ""); }
 
+    /// <summary>Emulatorul CAT (un FTDX10 pe un port virtual, pentru N1MM).</summary>
+    public bool CatEmulatorOn { get => _catOn; set => Set(ref _catOn, value); }
+    public string CatEmulatorPort { get => _catPort; set => Set(ref _catPort, value ?? ""); }
+
+    /// <summary>Porturile COM ale calculatorului (lista din fereastra).</summary>
+    public IReadOnlyList<string> AvailablePorts { get; init; } = Array.Empty<string>();
+
+    /// <summary>Porturile folosite de statie (CAT, manipulare): emulatorul nu poate sta pe ele.</summary>
+    public IReadOnlyCollection<string> RigPorts { get; init; } = Array.Empty<string>();
+
     // ---- spoturile skimmer-ului
     public bool SpotServer { get => _spotServer; set => Set(ref _spotServer, value); }
     public string SpotPortText { get => _spotPort; set => Set(ref _spotPort, value ?? ""); }
@@ -84,6 +96,14 @@ public sealed class StationSettingsModel : ObservableObject
             if (!Port(_log4OmCallPort, out _)) return "Log4OM: portul Remote Control trebuie sa fie intre 1 si 65535.";
         }
         if (_n1mmOn && !Port(_n1mmPort, out _)) return "N1MM: portul trebuie sa fie intre 1 si 65535.";
+        if (_n1mmOn && _catOn)
+        {
+            string cat = _catPort.Trim().ToUpperInvariant();
+            if (!(cat.StartsWith("COM", StringComparison.Ordinal) && cat.Length > 3 && cat[3..].All(char.IsAsciiDigit)))
+                return "Emulatorul CAT: alege portul nostru din perechea virtuala (de exemplu COM21).";
+            if (RigPorts.Any(r => string.Equals(r?.Trim(), cat, StringComparison.OrdinalIgnoreCase)))
+                return $"Emulatorul CAT: {cat} e portul statiei; alege capatul nostru al perechii virtuale (com0com).";
+        }
         if (!Port(_spotPort, out _)) return "Spoturi: portul trebuie sa fie intre 1 si 65535.";
         return null;
     }
@@ -115,6 +135,8 @@ public sealed class StationSettingsModel : ObservableObject
                 Log4OmCallOn = _log4OmCallOn,
                 Log4OmCallPort = Port(_log4OmCallPort, out int c) ? c : LoggerSettings.Log4OmRemoteDefaultPort,
                 N1mmPort = Port(_n1mmPort, out int n) ? n : LoggerSettings.N1mmDefaultPort,
+                CatEmulatorOn = _catOn,
+                CatEmulatorPort = _catPort,
             };
             s.Normalize();
             return s;

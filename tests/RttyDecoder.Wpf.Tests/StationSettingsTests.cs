@@ -42,6 +42,22 @@ public class StationSettingsTests
     }
 
     [Fact]
+    public void EmulatorulCatVreaUnPortCareNuEAlStatiei()
+    {
+        var m = new StationSettingsModel("yo9va", new MyStation(), new LoggerSettings(), false, 7300, false) { RigPorts = new[] { "COM5", "COM6" } };
+        m.CatEmulatorOn = true;
+        Assert.Contains("Emulatorul CAT", m.Validate());       // port gol
+        m.CatEmulatorPort = "com5";
+        Assert.Contains("portul statiei", m.Validate());
+        m.CatEmulatorPort = " com21 ";
+        Assert.Null(m.Validate());
+        Assert.Equal((true, "COM21"), (m.Logger.CatEmulatorOn, m.Logger.CatEmulatorPort));
+        // cu N1MM oprit emulatorul nu mai conteaza
+        m.CatEmulatorPort = "x"; m.N1mmOn = false;
+        Assert.Null(m.Validate());
+    }
+
+    [Fact]
     public async Task MacroUrileDecodoruluiFolosescStatiaMea()
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
