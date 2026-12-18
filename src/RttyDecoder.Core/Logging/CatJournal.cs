@@ -56,6 +56,7 @@ public sealed class CatJournal : IDisposable
             _w.WriteLine($"# Jurnal RttyDecoder emulator CAT (FTDX10), pornit {_now():yyyy-MM-dd HH:mm:ss} UTC");
             foreach (var l in info.Split('\n')) _w.WriteLine("# " + l.TrimEnd('\r'));
             _w.WriteLine("# Coloane: ora UTC | comanda primita -> raspunsul nostru (- = niciunul) | nota");
+            _w.WriteLine("# \"# statia:\" = ce raporteaza statia reala (la fiecare schimbare), ca sa se vada cine a ramas in urma.");
             _w.WriteLine("# \"!\" = comanda necunoscuta (\"?;\") sau neaplicata. Citirile repetate apar doar cand raspunsul se schimba.");
             _w.WriteLine("#");
         }

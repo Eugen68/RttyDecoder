@@ -12,6 +12,7 @@ public partial class MainWindow
 {
     private Ftdx10CatEmulator? _catEmulator;
     private CatJournal? _catJournal;
+    private Action<RigState>? _catRigHandler;
 
     /// <summary>Porneste emulatorul (daca e ales); intoarce textul pentru mesajul din bara de jos ("" = nimic).</summary>
     private string StartCatEmulator()
@@ -39,6 +40,19 @@ public partial class MainWindow
             // fara jurnal emulatorul merge oricum
         }
         emu.Exchanged += x => journal?.Exchange(x.Utc, x.Command, x.Reply, x.Known, x.Note);
+        // si ce raporteaza statia reala: daca N1MM ramane pe loc, se vede daca a stat statia (OmniRig) sau programul
+        RigState? lastRig = null;
+        void OnRig(RigState st)
+        {
+            var prev = lastRig;
+            lastRig = st;
+            if (journal == null || (prev != null && prev.FrequencyHz == st.FrequencyHz && prev.Mode == st.Mode && prev.Connected == st.Connected
+                                    && prev.StatusText == st.StatusText && prev.Split == st.Split)) return;
+            journal.Note($"statia: {st.FrequencyHz} Hz {st.Mode}{(st.Split ? " split" : "")} - {st.StatusText}");
+        }
+        rig.StateChanged += OnRig;
+        OnRig(rig.State);
+        _catRigHandler = OnRig;
         emu.Failed += ex =>
         {
             journal?.Note("eroare port: " + ex.Message);
@@ -55,6 +69,8 @@ public partial class MainWindow
         var journal = _catJournal;
         _catEmulator = null;
         _catJournal = null;
+        if (_catRigHandler != null && _rig != null) _rig.StateChanged -= _catRigHandler;
+        _catRigHandler = null;
         emu?.Dispose();
         journal?.Dispose();
     }
