@@ -357,6 +357,14 @@ public sealed partial class RttyDecoderViewModel
     /// <summary>Dublu click in skimmer: statia pe statia gasita (vezi <see cref="SkimmerQsyPlan"/>), decodorul pe perechea ei.</summary>
     public bool QsyToMarkRf(long markRfHz, string? call = null)
     {
+        if (!QsyToSkimmerStation(markRfHz, call)) return false;
+        // ca un click pe indicativ: {CALL} in macro-uri si indicativul in programul de log (Log4OM)
+        if (!string.IsNullOrWhiteSpace(call)) LastCallsign = call;
+        return true;
+    }
+
+    private bool QsyToSkimmerStation(long markRfHz, string? call)
+    {
         string who = string.IsNullOrEmpty(call) ? RigMath.FormatFrequency(markRfHz) : call;
         if (_rig == null || !_rigState.Connected)
         {

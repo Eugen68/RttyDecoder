@@ -32,6 +32,7 @@ public class SdrAudioSourceTests
         // fara receptorul SDR in decodor: QSY-ul din skimmer nu are pe ce sa se faca
         Assert.False(vm.QsyToMarkRf(14_085_131, "UI5A"));
         Assert.Null(vm.SdrTuning());
+        Assert.Equal("", vm.LastCallsign);   // QSY nereusit: indicativul nu se schimba
 
         vm.SelectedDevice = SdrAudioSource.Device;
         vm.StartLive();
@@ -39,6 +40,7 @@ public class SdrAudioSourceTests
         {
             Assert.Null(vm.SdrTuning());   // inca nicio statie aleasa: liniste
             Assert.True(vm.QsyToMarkRf(14_085_131, "UI5A"));
+            Assert.Equal("UI5A", vm.LastCallsign);   // ca un click pe indicativ: {CALL} si Log4OM
             // LSB (ca RTTY-L): Mark-ul statiei pe 2125 Hz in audio, Space-ul (170 Hz mai jos pe RF) pe 2295 Hz
             var t = vm.SdrTuning()!.Value;
             Assert.Equal(-1, t.Sign);
