@@ -261,14 +261,13 @@ public partial class MainWindow : Window
             _settings.Skimmer.SpotFromNetwork = model.SpotFromNetwork;
         }
         if (!IsSmoke) _settings.Save();
-        _vm.Message = _settings.Logger.Kind switch
-        {
-            RttyDecoder.Core.Logging.LoggerKind.Log4Om => $"Log4OM pe {_settings.Logger.Log4OmHost}: " +
-                (_settings.Logger.Log4OmQsoOn ? $"QSO-urile pe portul {_settings.Logger.Log4OmQsoPort}" : "fara QSO-uri") +
-                (_settings.Logger.Log4OmCallOn ? $", indicativul pe {_settings.Logger.Log4OmCallPort}." : "."),
-            RttyDecoder.Core.Logging.LoggerKind.N1mm => "N1MM Logger+: legatura (RttyDecoder ca motor RTTY) vine in versiunea urmatoare.",
-            _ => "Setarile statiei salvate.",
-        };
+        var l = _settings.Logger;
+        var parts = new List<string>();
+        if (l.Log4OmOn)
+            parts.Add($"Log4OM pe {l.Log4OmHost}" + (l.Log4OmQsoOn ? $" (QSO-uri {l.Log4OmQsoPort}" : " (fara QSO-uri") +
+                      (l.Log4OmCallOn ? $", indicativ {l.Log4OmCallPort})" : ")"));
+        if (l.N1mmOn) parts.Add("N1MM Logger+ (in pregatire)");
+        _vm.Message = parts.Count == 0 ? "Setarile statiei salvate; niciun program de log." : "Setarile statiei salvate; loggere: " + string.Join(", ", parts) + ".";
     }
 
     private RttyDecoder.Wpf.Settings.StationSettingsModel NewStationSettingsModel()

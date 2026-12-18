@@ -29,7 +29,7 @@ public sealed class LoggerLink
     {
         call = (call ?? "").Trim().ToUpperInvariant();
         var s = Settings;
-        if (s.Kind != LoggerKind.Log4Om || !s.Log4OmCallOn || call == _lastCall) return false;
+        if (!s.Log4OmOn || !s.Log4OmCallOn || call == _lastCall) return false;
         _lastCall = call;
         Fire(s.Log4OmHost, s.Log4OmCallPort, Encoding.UTF8.GetBytes(Log4OmRemote.Message(call)));
         return true;
@@ -39,7 +39,7 @@ public sealed class LoggerLink
     public bool QsoLogged(string adif)
     {
         var s = Settings;
-        if (s.Kind != LoggerKind.Log4Om || !s.Log4OmQsoOn || string.IsNullOrWhiteSpace(adif)) return false;
+        if (!s.Log4OmOn || !s.Log4OmQsoOn || string.IsNullOrWhiteSpace(adif)) return false;
         byte[] data = s.Log4OmFormat == Log4OmQsoFormat.Wsjtx ? WsjtxMessage.LoggedAdif(adif) : Encoding.UTF8.GetBytes(adif);
         Fire(s.Log4OmHost, s.Log4OmQsoPort, data);
         return true;

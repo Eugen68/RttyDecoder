@@ -1,16 +1,5 @@
 namespace RttyDecoder.Core.Logging;
 
-/// <summary>Programul de log cu care lucreaza RttyDecoder (niciodata doua deodata).</summary>
-public enum LoggerKind
-{
-    /// <summary>Niciunul: RttyDecoder nu trimite nimic.</summary>
-    None,
-    /// <summary>Log4OM 2: indicativul in fereastra lui (Remote Control) si QSO-urile logate (UDP).</summary>
-    Log4Om,
-    /// <summary>N1MM Logger+: RttyDecoder ca motor RTTY in fereastra Digital Interface (in pregatire).</summary>
-    N1mm,
-}
-
 /// <summary>Cum trimite RttyDecoder QSO-urile in Log4OM.</summary>
 public enum Log4OmQsoFormat
 {
@@ -20,14 +9,25 @@ public enum Log4OmQsoFormat
     Adif,
 }
 
-/// <summary>Legatura cu programul de log (Setari > Statia mea si loggere).</summary>
+/// <summary>
+/// Legatura cu programele de log (Setari > Statia mea si loggere). Amandoua sunt pornite implicit: rulezi Log4OM
+/// sau N1MM Logger+ (niciodata amandoua deodata) si RttyDecoder lucreaza cu cel pornit, fara sa intri in setari.
+/// Bifele sunt doar ca sa opresti unul daca e nevoie.
+/// </summary>
 public sealed class LoggerSettings
 {
     public const int Log4OmQsoDefaultPort = 2237;
     public const int Log4OmRemoteDefaultPort = 2241;
     public const int N1mmDefaultPort = 7362;
 
-    public LoggerKind Kind { get; set; } = LoggerKind.None;
+    /// <summary>
+    /// Log4OM: indicativul (Remote Control) si QSO-urile logate, prin UDP. Cu Log4OM oprit mesajele se pierd
+    /// fara nicio eroare; cand porneste, primeste de la urmatorul click / QSO.
+    /// </summary>
+    public bool Log4OmOn { get; set; } = true;
+
+    /// <summary>N1MM Logger+: RttyDecoder asculta ca fldigi (XML-RPC) si N1MM se conecteaza cand porneste (in pregatire).</summary>
+    public bool N1mmOn { get; set; } = true;
 
     /// <summary>Adresa calculatorului cu Log4OM (de obicei acesta).</summary>
     public string Log4OmHost { get; set; } = "127.0.0.1";
