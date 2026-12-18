@@ -6,7 +6,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using HamContest;
-using HamContest.Udc;
 using RttyDecoder.Core;
 using RttyDecoder.Wpf;
 using RttyDecoder.Wpf.Contest;
@@ -62,46 +61,15 @@ public class ContestTests
         {
             Files = new(Root, (path, text) => { if (FailWrites) throw new IOException("Simulated disk error"); ContestFiles.AtomicWrite(path, text); });
             Model = new(Files, ContestStationResolver.Load(), Host);
+            Files.SaveCustom(Demo); Model.RefreshContests(Demo.Id);
         }
+        /// <summary>Concurs de proba: serial, primit RST + Nr. + sectiune, duble pe banda, fara multiplicatori.</summary>
+        public static ContestDefinition Demo { get; } = ContestCatalog.Custom("DEMO", "Demo", "DEMO-RTTY", true, "", true, true, "Sectiune", false, DupeScope.Band, false);
+        public void Use(string id) => Model.SelectedContest = Model.Contests.Single(c => c.Definition.Id == id);
         public void Start() { Model.CreateSession(); Fill(); }
         public void Fill(string call = "YO3ABC") { Model.SelectCallsign(call); Model.Entry.Serial = "12"; Model.Entry.Exchange = "BU"; }
         public void Dispose() { if (Directory.Exists(Root)) Directory.Delete(Root, true); }
     }
-
-    [Fact]
-    public Task RttyopsSuggestsAnAgreedYearFromTheJournalAndRequiresConfirmation() => Sta(() =>
-    {
-        using var work = new Workspace();
-        string path = Path.Combine(work.Files.DefinitionsFolder, "Year.udc");
-        File.WriteAllText(path, "[Contest]\nName=RY_OPSWWDX\nCabrilloName=RTTY-OPS-WW-DX\nMode=RTTY\nNumMults=0\nDefaultContestExchange=SeeRules\nCabrilloFormat=0\n");
-        work.Model.RefreshDefinitions(path);
-        work.Model.CreateSession();
-        work.Model.SentExchange = "1999";
-        work.Model.SelectCallsign("SM7ABC");
-        work.Model.Entry.Exchange = "1984";
-        work.Model.LogContact();
-
-        var reopened = new ContestViewModel(work.Files, ContestStationResolver.Load(), work.Host);
-        reopened.LoadSession(work.Model.SessionPath);
-        work.Host.FrequencyHz = 7_080_000;
-        reopened.SelectCallsign("SM7ABC");
-        Assert.Contains("1984 · 20m", reopened.HistorySuggestion);
-        Assert.Empty(reopened.Entry.Exchange);
-        Assert.Empty(reopened.Entry.Serial);
-
-        reopened.ApplyHistoryCommand.Execute(null);
-        Assert.Equal("1984", reopened.Entry.Exchange);
-        Assert.Empty(reopened.Entry.Serial);
-        reopened.SelectCallsign("SM8ABC");
-        Assert.Empty(reopened.Entry.Exchange);
-        reopened.SelectCallsign("SM7ABC");
-        reopened.Entry.Exchange = "1985";
-        Assert.False(reopened.HasHistorySuggestion);
-        reopened.LogContact();
-        reopened.SelectCallsign("SM7ABC");
-        Assert.False(reopened.HasHistorySuggestion);
-        return Task.CompletedTask;
-    });
 
     [Fact]
     public Task ClickOnDecodedTextFillsTheReceivedExchange() => Sta(() =>
@@ -126,64 +94,149 @@ public class ContestTests
         return Task.CompletedTask;
     });
 
-    private static void UseDefinition(Workspace work, string name, string extra)
-    {
-        string path = Path.Combine(work.Files.DefinitionsFolder, name + ".udc");
-        File.WriteAllText(path, $"[Contest]\nName={name}\nCabrilloName={name}\nMode=RTTY\nNumMults=0\nCabrilloFormat=0\n{extra}");
-        work.Model.RefreshDefinitions(path);
-        work.Model.CreateSession();
-    }
-
     [Fact]
-    public Task GrabFillsTheFieldsTheDefinitionAsksFor() => Sta(() =>
+    public Task GrabFillsTheFieldsTheContestAsksFor() => Sta(() =>
     {
-        // nume + stat (ca la NAQP): cuvintele merg pe rand in Nume, apoi in Schimb, nu mereu in Schimb
+        // NAQP: nume + stat; cuvintele merg pe rand in Nume, apoi in Loc, nu mereu in Schimb
         using var work = new Workspace();
-        UseDefinition(work, "NAME-STATE", "DefaultContestExchange=EUGEN YO\nEntryWindowInfo=RCVText, 450, NameText, 500, Exchange1Text, 500\n"
-            + "QsoErrorString=NameText_Any_not_Empty, Exchange1Text_Any_not_Empty\n");
-        work.Model.SentExchange = "EUGEN YO";
+        work.Use("NAQP-RTTY"); work.Model.CreateSession();
+        work.Model.SentExchange = "EUGEN";
         work.Model.SelectCallsign("K1ABC");
-        work.Model.GrabWord("579");
-        Assert.Equal("579", work.Model.Entry.Report);      // orice RST 5x9, nu doar 599
+        // formularul arata doar ce cere concursul de la o statie NA
+        Assert.True(work.Model.ShowName && work.Model.ShowExchange);
+        Assert.Equal("Loc", work.Model.ExchangeLabel);
+        Assert.False(work.Model.ShowReport || work.Model.ShowSerial || work.Model.ShowSection || work.Model.ShowGrid || work.Model.ShowMisc || work.Model.ShowWpx || work.Model.ShowComment);
         work.Model.GrabWord("BOB");
         Assert.Equal("BOB", work.Model.Entry.Name);
         work.Model.GrabWord("MA");
         Assert.Equal("MA", work.Model.Entry.Exchange);
         Assert.Equal("BOB", work.Model.Entry.Name);
-        // formularul arata doar ce cere concursul
-        Assert.True(work.Model.ShowName && work.Model.ShowExchange && work.Model.ShowReport);
-        Assert.False(work.Model.ShowSerial || work.Model.ShowSection || work.Model.ShowGrid || work.Model.ShowMisc || work.Model.ShowWpx || work.Model.ShowComment);
         work.Model.LogContact();
         var qso = Assert.Single(work.Model.Contacts).Qso;
         Assert.Equal("BOB", qso.Received.Name);
         Assert.Equal("MA", qso.Received.Value);
-        Assert.Equal("579", qso.Received.Report);
-        return Task.CompletedTask;
-    });
-
-    [Fact]
-    public Task RequiredFieldMissingFromTheEntryWindowIsStillShown() => Sta(() =>
-    {
-        // locatorul e obligatoriu (QsoErrorString) chiar daca EntryWindowInfo nu il pune in fereastra
-        using var work = new Workspace();
-        UseDefinition(work, "GRID-TEST", "DefaultContestExchange=KN25\nEntryWindowInfo=RCVText, 450, Exchange1Text, 500\nQsoErrorString=GridSquareText_Grid\n");
-        Assert.True(work.Model.ShowGrid);
-        Assert.False(work.Model.ShowName);
+        // o statie din afara NA da doar numele
         work.Model.SelectCallsign("DL1ABC");
-        work.Model.GrabWord("JO62QM");                      // un locator merge in Locator
-        Assert.Equal("JO62QM", work.Model.Entry.Grid);
-        Assert.Equal("", work.Model.Entry.Exchange);
-        work.Model.GrabWord("DOK");
-        Assert.Equal("DOK", work.Model.Entry.Exchange);
+        Assert.True(work.Model.ShowName); Assert.False(work.Model.ShowExchange);
         return Task.CompletedTask;
     });
 
     [Fact]
-    public Task WithoutEntryWindowInfoEverythingIsShown() => Sta(() =>
+    public Task RoundupFieldsFollowTheCallsign() => Sta(() =>
     {
         using var work = new Workspace();
-        UseDefinition(work, "PLAIN", "DefaultContestExchange=001\n");
-        Assert.True(work.Model.ShowName && work.Model.ShowMisc && work.Model.ShowSection && work.Model.ShowGrid && work.Model.ShowComment);
+        work.Use("ARRL-RTTY"); work.Model.CreateSession();
+        Assert.True(work.Model.ShowSerial && work.Model.ShowExchange);     // fara indicativ: tot ce se poate primi
+        work.Model.SelectCallsign("W1AW");
+        Assert.True(work.Model.ShowExchange); Assert.False(work.Model.ShowSerial);
+        Assert.Equal("Stat/prov.", work.Model.ExchangeLabel);
+        work.Model.GrabWord("CT");
+        Assert.Equal("CT", work.Model.Entry.Exchange);
+        work.Model.LogContact();
+        work.Model.SelectCallsign("DL1ABC");
+        Assert.True(work.Model.ShowSerial); Assert.False(work.Model.ShowExchange);
+        work.Model.GrabWord("014");
+        Assert.Equal("014", work.Model.Entry.Serial);
+        work.Model.LogContact();
+        Assert.Equal(2, work.Model.Contacts.Count);
+        Assert.Contains("CT", work.Model.Contacts.Last().Result);           // primul QSO: multiplicatorul CT
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task BartgHfSendsTheUtcTimeAndSartgIsOnlyOn80And40() => Sta(() =>
+    {
+        using var work = new Workspace();
+        work.Use("BARTG-RTTY"); work.Model.CreateSession();
+        work.Model.SelectCallsign("DL1ABC");
+        work.Model.Send("REPORT");
+        Assert.Matches(@"599 001 \d{4}", work.Host.Sent.Single());
+        Assert.Equal("Ora", work.Model.MiscLabel);
+        work.Model.Entry.Serial = "5"; work.Model.Entry.Misc = "1203"; work.Model.LogContact();
+        var qso = work.Model.Contacts.Single().Qso;
+        Assert.Matches(@"^\d{4}$", qso.Sent.Misc);
+        work.Model.CabrilloHeaders = "CATEGORY-OPERATOR: SINGLE-OP\nCATEGORY-BAND: ALL\nCATEGORY-POWER: LOW\nCATEGORY-ASSISTED: NON-ASSISTED\nCATEGORY-TRANSMITTER: ONE";
+        Assert.Contains("599 001  " + qso.Sent.Misc + " DL1ABC", work.Model.ExportCabrillo());
+
+        work.Model.EndSession();
+        work.Use("SARTG-NY-RTTY"); work.Model.CreateSession();
+        work.Model.SelectCallsign("DL1ABC"); work.Model.Entry.Serial = "1"; work.Model.Entry.Name = "HANS"; work.Model.Entry.Misc = "HNY";
+        Assert.False(work.Model.Run(work.Model.LogContact));                 // 20 m: nu e banda concursului
+        work.Host.FrequencyHz = 3_580_000; work.Model.SyncFrequency();
+        work.Model.LogContact();
+        Assert.Single(work.Model.Contacts);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task MyOwnContestIsSavedListedAndUsed() => Sta(() =>
+    {
+        using var work = new Workspace();
+        var mine = ContestCatalog.Custom("YO-TEST", "YO Test", "YO-TEST", true, "{JUD}", true, true, "Judet", false, DupeScope.Contest, false);
+        work.Host.Station = new() { County = "BC" };
+        work.Model.SaveCustomContest(mine);
+        Assert.True(work.Model.SelectedContest!.IsCustom);
+        Assert.Equal("YO-TEST", work.Model.SelectedContest.Definition.Id);
+        Assert.Equal("BC", work.Model.SentExchange);                         // {JUD} din Setari > Statia mea
+        Assert.True(File.Exists(Path.Combine(work.Files.MyContestsFolder, "YO-TEST.json")));
+        Assert.Throws<ArgumentException>(() => work.Model.SaveCustomContest(ContestCatalog.Find("CQ-WPX-RTTY")!));
+        work.Model.CreateSession();
+        work.Fill(); work.Model.LogContact();
+        work.Host.FrequencyHz = 7_080_000; work.Fill();
+        Assert.Contains("DUBLU", work.Model.Preview);                        // o data in tot concursul
+        // un fisier propriu stricat nu blocheaza lista
+        work.Model.EndSession();
+        File.WriteAllText(Path.Combine(work.Files.MyContestsFolder, "rupt.json"), "{ nu e json");
+        work.Model.RefreshContests();
+        Assert.Contains("rupt.json", work.Model.Status);
+        Assert.Equal(ContestCatalog.All.Length + 2, work.Model.Contests.Count);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task ClearWipesTheCorrespondentButKeepsTheReport() => Sta(() =>
+    {
+        using var work = new Workspace(); work.Start();
+        var focus = new List<string>();
+        work.Model.FocusRequested += focus.Add;
+        work.Model.Entry.Report = "579"; work.Model.Entry.Comment = "X"; work.Model.Entry.TimeUtc = "2026-12-18 10:00:00";
+        string frequency = work.Model.Entry.FrequencyKhz;
+        work.Model.ClearCommand.Execute(null);
+        Assert.Equal("", work.Model.Entry.Callsign); Assert.Equal("", work.Model.Entry.Serial); Assert.Equal("", work.Model.Entry.Exchange);
+        Assert.Equal("", work.Model.Entry.Comment); Assert.Equal("", work.Model.Entry.TimeUtc); Assert.Equal("", work.Model.Entry.Wpx);
+        Assert.Equal("579", work.Model.Entry.Report);                     // RST-ul ramane
+        Assert.Equal(frequency, work.Model.Entry.FrequencyKhz);
+        Assert.Equal("call", focus.Last());
+        // un QSO fixat se elibereaza, serialul nu se refoloseste
+        work.Fill(); work.Model.ReserveSerial();
+        work.Model.ClearEntry();
+        Assert.False(work.Model.IsReserved); Assert.Equal("", work.Model.Entry.Callsign);
+        Assert.Contains("002", work.Model.SerialText);
+        Assert.Empty(work.Model.Contacts); Assert.Empty(work.Host.Sent);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task SkimmerQsyReplacesTheCorrespondentAndMarksWorkedStations() => Sta(() =>
+    {
+        using var work = new Workspace(); work.Start();
+        work.Model.LogContact();                                             // YO3ABC lucrat pe 20 m
+        work.Model.QsyCallsign("DL1ABC");
+        Assert.Equal("DL1ABC", work.Model.Entry.Callsign); Assert.False(work.Model.EntryIsDupe);
+        work.Model.Entry.Serial = "5"; work.Model.Entry.Exchange = "BU"; work.Model.Entry.Report = "579";
+        work.Model.QsyCallsign("yo3abc");                                    // alta statie: cea veche se sterge
+        Assert.Equal("YO3ABC", work.Model.Entry.Callsign);
+        Assert.Equal("", work.Model.Entry.Serial); Assert.Equal("", work.Model.Entry.Exchange);
+        Assert.Equal("579", work.Model.Entry.Report);                       // RST-ul ramane
+        Assert.True(work.Model.EntryIsDupe);                                 // lucrat deja: taiat
+        Assert.Contains("dublu", work.Model.Status);
+        work.Host.FrequencyHz = 7_080_000; work.Model.SyncFrequency();
+        Assert.False(work.Model.EntryIsDupe);                                // pe 40 m nu e dublu
+        work.Model.Entry.Serial = "9";
+        work.Model.QsyCallsign("YO3ABC");                                    // aceeasi statie: nu se sterge nimic
+        Assert.Equal("9", work.Model.Entry.Serial);
+        work.Model.QsyCallsign("");                                          // statie fara indicativ decodat: formular gol
+        Assert.Equal("", work.Model.Entry.Callsign);
         return Task.CompletedTask;
     });
 
@@ -237,6 +290,11 @@ public class ContestTests
         Assert.Equal(ContestCallState.Needed, work.Model.CallState("YO3ABC"));
         // indicativ care nu se poate rezolva: fara culoare de concurs
         Assert.Equal(ContestCallState.None, work.Model.CallState("NUEXISTA"));
+        // WPX: prefixul nou e multiplicator, acelasi prefix nu
+        work.Model.EndSession(); work.Use("CQ-WPX-RTTY"); work.Model.CreateSession();
+        work.Model.SelectCallsign("YO3ABC"); work.Model.Entry.Serial = "1"; work.Model.LogContact();
+        Assert.Equal(ContestCallState.Needed, work.Model.CallState("YO3XYZ"));
+        Assert.Equal(ContestCallState.NewMultiplier, work.Model.CallState("YO4XYZ"));
         return Task.CompletedTask;
     });
 
@@ -339,14 +397,14 @@ public class ContestTests
     public Task OldMacroFilesGainF5ToF7() => Sta(() =>
     {
         using var work = new Workspace();
-        string macroPath = Path.Combine(work.Files.DefinitionsFolder, "DEMO-RTTY.macros.json");
+        string macroPath = Path.Combine(work.Files.MacrosFolder, "DEMO.macros.json");
         // fisier din versiunea cu F1..F4
         File.WriteAllText(macroPath, """
             {"Version":1,
              "Run":[{"Name":"CQ","Text":"CQ X DE {MYCALL}"},{"Name":"R","Text":"{CALL} {RST} {EXCHANGE}"},{"Name":"AGN","Text":"AGN"},{"Name":"TU","Text":"TU"}],
              "SearchAndPounce":[{"Name":"I","Text":"{MYCALL}"},{"Name":"R","Text":"{RST} {EXCHANGE}"},{"Name":"AGN","Text":"AGN"},{"Name":"TU","Text":"TU"}]}
             """);
-        work.Model.RefreshDefinitions();   // macro-urile se citesc la alegerea definitiei
+        work.Model.RefreshContests();   // macro-urile se citesc la alegerea concursului
         work.Start();
         Assert.Equal("CQ", work.Model.GetMacro(0).Name);
         Assert.Equal("CQ X DE {MYCALL}", work.Model.GetMacro(0).Text);
@@ -362,10 +420,10 @@ public class ContestTests
     });
 
     [Fact]
-    public Task MacrosAreCreatedPerUdcAndReloadedForAReopenedSession() => Sta(() =>
+    public Task MacrosAreCreatedPerContestAndReloadedForAReopenedSession() => Sta(() =>
     {
         using var work = new Workspace();
-        string macroPath = Path.Combine(work.Files.DefinitionsFolder, "DEMO-RTTY.macros.json");
+        string macroPath = Path.Combine(work.Files.MacrosFolder, "DEMO.macros.json");
         Assert.True(File.Exists(macroPath));
         work.Start();
         string sessionPath = work.Model.SessionPath;
@@ -386,23 +444,9 @@ public class ContestTests
         Assert.DoesNotContain("Serial estimat", reopened.MacroTooltip(1));
 
         reopened.EndSession();
-        string other = Path.Combine(work.Files.DefinitionsFolder, "Other.udc");
-        File.Copy(Path.Combine(work.Files.DefinitionsFolder, "DEMO-RTTY.udc"), other);
-        reopened.RefreshDefinitions(other);
-        Assert.True(File.Exists(Path.Combine(work.Files.DefinitionsFolder, "Other.macros.json")));
+        reopened.SelectedContest = reopened.Contests.Single(c => c.Definition.Id == "CQ-WPX-RTTY");
+        Assert.True(File.Exists(Path.Combine(work.Files.MacrosFolder, "CQ-WPX-RTTY.macros.json")));
         Assert.Equal("Raport", reopened.GetMacro(1).Name);
-
-        string incoming = Directory.CreateDirectory(Path.Combine(work.Root, "incoming")).FullName;
-        string external = Path.Combine(incoming, "Travel.udc");
-        File.Copy(other, external);
-        File.Copy(macroPath, Path.ChangeExtension(external, ".macros.json"));
-        reopened.ImportFiles([external]);
-        Assert.Equal("Schimb", reopened.GetMacro(1).Name);
-        string importedMacros = Path.Combine(work.Files.DefinitionsFolder, "Travel.macros.json");
-        string saved = File.ReadAllText(importedMacros);
-        File.WriteAllText(Path.ChangeExtension(external, ".macros.json"), "{}");
-        reopened.ImportFiles([external]);
-        Assert.Equal(saved, File.ReadAllText(importedMacros));
         return Task.CompletedTask;
     });
 
@@ -419,14 +463,14 @@ public class ContestTests
         work.Model.Send("REPORT"); work.Model.Send("REPORT");
         Assert.Equal(2, work.Host.Sent.Count); Assert.All(work.Host.Sent, text => Assert.Contains("001 001", text));
         Assert.Empty(work.Model.Contacts);
-        // A session stores its own UDC; editing/removing the catalog must not change a running journal.
-        File.WriteAllText(Path.Combine(work.Files.DefinitionsFolder, "DEMO-RTTY.udc"), "[Contest]\nName=BROKEN\nNewRule=True");
+        // A session stores its own definition; changing the user's contest must not change a running journal.
+        work.Files.SaveCustom(Workspace.Demo with { SendsSerial = false, CabrilloSent = "rst" });
         var reopened = new ContestViewModel(work.Files, ContestStationResolver.Load(), work.Host);
         reopened.LoadSession(work.Model.SessionPath);
         Assert.True(reopened.IsReserved); Assert.Equal("YO3ABC", reopened.Entry.Callsign);
         reopened.LogContact();
         Assert.Equal(1, reopened.Contacts.Single().Qso.Sent.Serial);
-        Assert.Equal(2, reopened.Contacts.Single().Points);
+        Assert.Equal(1, reopened.Contacts.Single().Points);
         Assert.Contains("002", reopened.SerialText);
         return Task.CompletedTask;
     });
@@ -451,7 +495,7 @@ public class ContestTests
     [Fact]
     public Task InvalidReceivedExchangeDoesNotAdvanceSerialOrJournal() => Sta(() =>
     {
-        using var work = new Workspace(); work.Start(); work.Model.Entry.Exchange = "INVALID";
+        using var work = new Workspace(); work.Start(); work.Model.Entry.Exchange = "";
         Assert.False(work.Model.Run(work.Model.LogContact));
         Assert.Empty(work.Model.Contacts); Assert.Contains("001", work.Model.SerialText);
         work.Model.Entry.Exchange = "BU"; work.Model.LogContact();
@@ -490,16 +534,14 @@ public class ContestTests
     });
 
     [Fact]
-    public Task ChangedCatalogRulesAreBlockedAndImportDoesNotOverwriteAnExistingFile() => Sta(() =>
+    public Task OldUdcSessionsAreRefusedWithAClearMessage() => Sta(() =>
     {
         using var work = new Workspace();
-        string original = Path.Combine(work.Files.DefinitionsFolder, "DEMO-RTTY.udc");
-        string text = File.ReadAllText(original); string source = Path.Combine(work.Root, "DEMO-RTTY.udc");
-        File.WriteAllText(source, text.Replace("PointsPerContact=2", "PointsPerContact=3"));
-        string imported = work.Files.Import(source);
-        Assert.NotEqual(original, imported); Assert.Equal(text, File.ReadAllText(original));
-        File.WriteAllText(original, text + "\nUnsupportedRule=True\n"); work.Model.RefreshDefinitions(original);
-        Assert.False(work.Model.CreateCommand.CanExecute(null)); Assert.Contains("UnsupportedRule", work.Model.Diagnostics);
+        string path = Path.Combine(work.Files.SessionsFolder, "old.contest.json");
+        File.WriteAllText(path, "{\"Version\":1,\"DefinitionFileName\":\"DEMO-RTTY.udc\",\"DefinitionText\":\"[Contest]\",\"SectionTexts\":[],\"SessionJson\":\"{}\",\"SentReport\":\"599\",\"FixedExchange\":\"\",\"PendingContact\":null}");
+        var error = Assert.Throws<InvalidDataException>(() => work.Model.LoadSession(path));
+        Assert.Contains("UDC", error.Message);
+        Assert.False(work.Model.HasSession);
         return Task.CompletedTask;
     });
 
@@ -585,13 +627,43 @@ public class ContestTests
     });
 
     [Fact]
-    public Task MissingOwnSectionIsRejectedBeforeCreatingAContestThatExcludesOwnMultiplier() => Sta(() =>
+    public Task ContestMacrosCoverTheDecoderKeysAndComeBackOnClose() => Sta(() =>
     {
-        using var work = new Workspace();
-        string path = Path.Combine(work.Files.DefinitionsFolder, "DEMO-RTTY.udc");
-        File.AppendAllText(path, "\nDoNotCountMeAsMult=True\n"); work.Model.RefreshDefinitions(path);
-        Assert.Throws<ArgumentException>(work.Model.CreateSession); Assert.False(work.Model.HasSession);
-        work.Model.OwnSection = "BU"; work.Model.CreateSession(); Assert.True(work.Model.HasSession);
+        using var rx = new RttyReceiver(() => null!);
+        using var decoder = new RttyDecoderViewModel(rx);
+        var own = decoder.ExportMacros().Select(m => m.Name + "|" + m.Text).ToArray();
+        var contest = Enumerable.Range(1, 7).Select(i => new MacroSettings { Name = "C" + i, Text = "CONTEST " + i }).ToList();
+        var sent = new List<int>();
+        decoder.UseContestMacros(contest, slot => { sent.Add(slot); return true; });
+        Assert.True(decoder.ContestMacrosActive);
+        Assert.Equal("C1", decoder.Macros[0].Name); Assert.Equal("CONTEST 7", decoder.Macros[6].Text);
+        Assert.Equal(own[7], decoder.Macros[7].Name + "|" + decoder.Macros[7].Text);  // F8 ramane al decodorului
+        Assert.True(decoder.IsContestMacro(1)); Assert.False(decoder.IsContestMacro(7));
+        Assert.Equal(own, decoder.ExportMacros().Select(m => m.Name + "|" + m.Text));  // settings.json nu se schimba
+        decoder.SendMacro(1);
+        Assert.Equal(new[] { 1 }, sent); Assert.False(decoder.Tx.IsTransmitting);
+        contest[0].Name = "CQ2";
+        decoder.UseContestMacros(contest, slot => true);                               // S&P / editare: se reiau
+        Assert.Equal("CQ2", decoder.Macros[0].Name);
+        decoder.RestoreOwnMacros();
+        Assert.False(decoder.ContestMacrosActive); Assert.False(decoder.IsContestMacro(0));
+        Assert.Equal(own, decoder.Macros.Select(m => m.Name + "|" + m.Text));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task ContestMacroListFollowsRunAndSearchAndPounce() => Sta(() =>
+    {
+        using var work = new Workspace(); work.Start();
+        int changes = 0; work.Model.MacrosChanged += () => changes++;
+        var run = work.Model.CurrentMacros;
+        Assert.Equal(7, run.Count);
+        work.Model.SearchAndPounce = true;
+        Assert.True(changes > 0);
+        var sp = work.Model.CurrentMacros;
+        Assert.NotEqual(run[0].Text, sp[0].Text);                                       // F1: CQ vs indicativul meu
+        Assert.True(work.Model.SendSlot(0));                                            // F1 in S&P = indicativul meu, prin concurs
+        Assert.NotEmpty(work.Host.Sent);
         return Task.CompletedTask;
     });
 
@@ -600,13 +672,15 @@ public class ContestTests
         => Sta(() =>
     {
         using var work = new Workspace();
-        string path = Path.Combine(work.Files.DefinitionsFolder, "YEAR-RTTY.udc");
-        File.WriteAllText(path, "[Contest]\nName=YEAR-RTTY\nMode=RTTY\nNumMults=0\nDefaultContestExchange=SeeRules\nCabrilloFormat=0\n");
-        work.Model.RefreshDefinitions(path); work.Model.CreateSession(); work.Fill();
+        work.Use("OK-DX-RTTY");
+        Assert.Equal("20", work.Model.SentExchange);                          // zona CQ din cty.dat (YO9VA)
+        Assert.Contains("zona CQ", work.Model.SentExchangeLabel);
+        work.Model.SentExchange = "";
+        work.Model.CreateSession(); work.Fill(); work.Model.Entry.Exchange = "14";
         Assert.Throws<ArgumentException>(() => work.Model.Send("REPORT")); Assert.Empty(work.Host.Sent);
         Assert.Throws<ArgumentException>(work.Model.LogContact); Assert.Empty(work.Model.Contacts);
-        work.Model.SentExchange = "1999"; work.Model.Send("REPORT");
-        Assert.Contains("1999 1999", work.Host.Sent.Single());
+        work.Model.SentExchange = "20"; work.Model.Send("REPORT");
+        Assert.Contains("20 20", work.Host.Sent.Single());
         return Task.CompletedTask;
     });
 
@@ -616,16 +690,13 @@ public class ContestTests
         using var work = new Workspace(); work.Start(); work.Model.LogContact();
         string originalPath = work.Model.SessionPath;
         var original = work.Files.Load(originalPath);
-        string changedText = original.DefinitionText + "\nPointsMultByBand=14,2147483647\n";
-        var changedRules = UdcImporter.Import(changedText, original.SectionTexts.Select(SectionList.Parse)).RequireRules();
-        var changedSession = new ContestSession(changedRules, new("YO9VA"));
-        changedSession.Log(work.Model.Contacts.Single().Qso, changedSession.ReserveSerial());
+        string changed = (Workspace.Demo with { Dupe = DupeScope.Contest }).ToJson();
         string badPath = Path.Combine(work.Files.SessionsFolder, "bad.contest.json");
-        work.Files.Save(badPath, original with { DefinitionText = changedText, SessionJson = SessionStore.Serialize(changedSession) });
-        Assert.Throws<OverflowException>(() => work.Model.LoadSession(badPath));
+        work.Files.Save(badPath, original with { DefinitionJson = changed });
+        Assert.Throws<InvalidDataException>(() => work.Model.LoadSession(badPath));
         Assert.Equal(originalPath, work.Model.SessionPath); Assert.True(work.Model.Flush());
-        Assert.Equal(original.DefinitionText, work.Files.Load(originalPath).DefinitionText);
-        Assert.Equal(2, work.Model.Contacts.Single().Points);
+        Assert.Equal(original.DefinitionJson, work.Files.Load(originalPath).DefinitionJson);
+        Assert.Equal(1, work.Model.Contacts.Single().Points);
         return Task.CompletedTask;
     });
 

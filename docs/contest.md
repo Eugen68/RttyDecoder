@@ -4,54 +4,51 @@
 nemodala. Decodorul ramane disponibil. O singura fereastra Contest este deschisa la un moment
 dat; repetarea comenzii o aduce in fata. Inchiderea ei salveaza formularul si nu opreste receptia.
 
-Opțiunea **Deasupra decodorului** este bifată implicit. Debifați-o pentru a aduce decodorul
-în față și pentru a permite ferestrei Contest să rămână în spate. **Ctrl+Shift+C** readuce
+Fereastra Contest este **independentă**: se minimizează singură, iar minimizarea decodorului
+nu o ascunde (la fel și Skimmer). Opțiunea **Deasupra decodorului** este bifată implicit: când
+decodorul vine în față, Contest este adusă peste el (fără să-i ia focusul). Debifați-o pentru a
+permite ferestrei Contest să rămână în spate. **Ctrl+Shift+C** readuce
 Contest în față. Alegerea se păstrează dacă închideți și redeschideți Contest cât timp
 aplicația rămâne pornită. **Poziția și mărimea** ferestrei Contest se salvează în `settings.json`
 și se refac la următoarea deschidere. Deasupra jurnalului sunt ceasurile **UTC** și **LOCAL**.
 
-Biblioteca [HamContest](https://github.com/Eugen68/HamContest) este un submodul fixat la commit-ul
-`86b76b4` (ramura `feature/initial-library`, PR #1 al bibliotecii: preview.2 plus `UdcContestRules.Preview`
-pentru culorile din decodor). Clonati cu submodule:
+Cât timp fereastra Contest este deschisă, butoanele **F1–F7 ale decodorului** arată macro-urile
+concursului (Run sau S&P, după bifă) și trimit prin concurs, exact ca în fereastra Contest
+(serialul se fixează la F2). F8 rămâne al decodorului. La închiderea ferestrei Contest,
+macro-urile decodorului revin la conținutul lor; ele nu sunt modificate nici în `settings.json`.
+
+Biblioteca [HamContest](https://github.com/Eugen68/HamContest) este un submodul (ramura
+`concursuri-simple`, versiunea 0.2: concursuri incluse, fara import UDC si fara punctaj). Clonati cu submodule:
 
 ```sh
 git clone --recurse-submodules https://github.com/Eugen68/RttyDecoder.git
 ```
 
 Meniul **Ajutor** al ferestrei Contest: **Ajutor** deschide fereastra de ajutor a aplicatiei la
-subiectele de concurs (pe scurt, definitii si sesiuni, logare si jurnal, macro-uri/seriale/emisie,
+subiectele de concurs (pe scurt, concursuri si sesiuni, logare si jurnal, macro-uri/seriale/emisie,
 export); **Despre** arata versiunea aplicatiei, build-ul si biblioteca HamContest.
 
-## Fisiere
+## Concursurile
+
+Concursul se alege din lista: OK DX RTTY, SARTG New Year RTTY, ARRL RTTY Roundup, BARTG RTTY Sprint,
+XE RTTY (FMRE), CQ WW WPX RTTY, NAQP RTTY, YB DX RTTY, BARTG HF RTTY. Pentru fiecare, programul stie
+schimbul (si variantele lui: la Roundup W/VE dau statul, DX numarul), dublele, multiplicatorii pentru
+culori si coloanele Cabrillo. Nu se calculeaza punctajul. Verificati regulamentul curent inainte de concurs.
+
+**Fișiere → Concurs al meu...** descrie un concurs care lipseste: nume, nume Cabrillo, schimb fix trimis,
+serial, campurile primite (RST, numar, nume, un camp in plus), duble pe banda sau o data in concurs,
+tari DXCC colorate. Se salveaza ca JSON in `Contests\MyContests` si apare in lista.
 
 | Continut | Folder implicit |
 | --- | --- |
-| Definitii .udc | `%APPDATA%\YO9VA\RttyDecoder\UserDefinedContests` |
-| Liste .sec | `%APPDATA%\YO9VA\RttyDecoder\SupportFiles` |
-| Jurnale .contest.json | `%APPDATA%\YO9VA\RttyDecoder\Contests\Sessions` |
-| Exporturi, locatie sugerata | `Documente\RttyDecoder\Logs` |
+| Concursuri proprii `.json` | `%APPDATA%\YO9VA\RttyDecoder\Contests\MyContests` |
+| Macro-uri F1-F7 pe concurs | `%APPDATA%\YO9VA\RttyDecoder\Contests\Macros` |
+| Jurnale `.contest.json` | `%APPDATA%\YO9VA\RttyDecoder\Contests\Sessions` |
 
-Folderele sunt create automat. **Fișiere → Importă UDC / SEC** copiaza fisierele alese; un fisier diferit
-cu acelasi nume primeste un sufix, fara a suprascrie definitia existenta. Nu pastrati doua liste
-SEC diferite cu acelasi Type: HamContest raporteaza conflictul; folositi **Setări → Folder SEC**
-pentru a administra listele. SEC trebuie sa aiba layout-ul simplu suportat de biblioteca.
-
-DEMO-RTTY.udc si DEMO.sec sunt exemple originale pentru exercitiu, nu un regulament de concurs.
-Copiile deja existente nu sunt inlocuite la pornire. Nu sunt descarcate automat definitii de concurs.
-
-## Pornirea si redeschiderea
-
-1. Alegeti UDC-ul, indicativul propriu si primul serial. Completati sectiunea/locatorul propriu
-   daca regulamentul le foloseste; prefixul WPX propriu poate fi completat explicit.
-2. Apasati **Incepe sesiunea**. Definitia trebuie sa fie suportata si sa permita RTTY sau BOTH.
-3. Completati **Schimb fix (fara serial)** cu schimbul real cerut de regulament: zona, an,
-   nume/QTH etc. Biblioteca nu poate transforma automat un text precum SeeRules intr-un schimb real.
-4. Folositi **Deschide sesiune** sau **Reia ultima sesiune** din **Fișiere** pentru un jurnal salvat. **Nou** pastreaza
-   jurnalul curent si revine la configurare. Mai multe sesiuni sunt fisiere independente.
-
-Sesiunea contine textul UDC/SEC original, datele QSO-urilor, regulile identificate prin amprenta,
-formularul si rezervarea curenta. Editarea ulterioara a fisierelor din catalog nu schimba regulile
-unei sesiuni incepute. Schimbarile incompatibile ale versiunii HamContest necesita migrare explicita.
+Sesiunea contine definitia concursului cu care a inceput; schimbarea ulterioara a unui concurs propriu
+nu o modifica. Sesiunile vechi facute cu UDC nu se mai deschid (fisierul ramane neatins).
+Schimbul fix trimis se completeaza din **Setari → Statia mea si loggere** (`{CQZ}`, `{NAME}`...;
+zona CQ si din cty.dat).
 
 ## Introducere si logare
 
@@ -66,20 +63,15 @@ unei sesiuni incepute. Schimbarile incompatibile ale versiunii HamContest necesi
 - Cat e deschisa fereastra Contest, **indicativele din terminal si din lista statiilor sunt colorate**
   dupa starea lor in sesiune, pe banda curenta: **gri taiat = dublu**, **roz = multiplicator nou**,
   culorile obisnuite = QSO valid. Tooltip-ul o spune si in cuvinte. Calculul e facut de HamContest
-  (`UdcContestRules.Preview`), fara schimbul primit: **dublu** = indicativ lucrat deja pe banda/modul
-  cerut de regulament; multiplicatorii care vin din indicativ (tara, prefix WPX, zona CQ/ITU din cty.dat)
-  se vad inainte de QSO, cei care vin din schimb (sectiune, numar) abia la logare. Daca regulamentul are
-  si un criteriu de dublu pe schimb, gri inseamna "lucrat deja" (QSO-ul poate fi totusi valid). Culorile
-  se refac la fiecare QSO si la schimbarea benzii (prin CAT).
+  (`ContestRules.CreatePreview`), fara schimbul primit: **dublu** = indicativ lucrat deja pe banda
+  (sau o data in concurs, dupa regulament); multiplicatorii care vin din indicativ (tara DXCC, prefix WPX,
+  zona CQ din cty.dat) se vad inainte de QSO, cei care vin din schimb (stat, district) abia la logare.
+  Culorile se refac la fiecare QSO si la schimbarea benzii (prin CAT).
 - **CAT** preia frecventa RF afisata de statie, in kHz. La pierderea conexiunii, logarea cere
   debifarea CAT si completarea manuala. Nu se foloseste frecventa audio Mark/Space.
-- Completati RST, numarul si schimbul primit. Campurile suplimentare se mapeaza explicit pe
-  Name, Misc, Section, Grid si Comment ale definitiei. Pentru portabile, WPX se introduce explicit;
-  prefixul simplu poate fi calculat pentru indicative fara bara.
-- Pentru RTTYops WW DX, dacă indicativul are același an în toate contactele anterioare cu
-  an valid din sesiunea curentă, formularul arată anul și contactul sursă. **Preia anul**
-  îl copiază în **Schimb primit** numai dacă acel câmp este gol. Verificați anul recepționat
-  înainte de logare. Dacă anii diferă, nu se propune o valoare. Numărul primit se introduce manual.
+- Formularul arata doar campurile cerute de la statia din formular, cu eticheta lor (Zona CQ,
+  Stat/prov., Ora...). La WPX, pentru portabile prefixul se introduce explicit; prefixul simplu se
+  calculeaza pentru indicative fara bara.
 - **Verifica** si mesajul de sub formular indica erorile, dublele si multiplicatorii noi.
 - **Enter** in formular, cu **ESM** bifat (implicit), trimite mesajul potrivit starii:
 
@@ -131,12 +123,10 @@ QSO-ului curent. Fiecare set poate fi editat
 separat prin click dreapta pe butoanele F1–F4. Tineti cursorul peste buton pentru previzualizare.
 Serialul din previzualizare este estimat pana la rezervare.
 
-La incarcarea unei definitii sau redeschiderea unei sesiuni, se incarca fisierul de macro-uri
-din folderul UDC. De exemplu, `RTTYops-WW-DX.udc` foloseste `RTTYops-WW-DX.macros.json`.
-Daca fisierul lipseste, se creeaza automat cu seturile generice Run si S&P. Pentru a muta
-configuratia pe alt calculator, pastrati fisierele impreuna si importati UDC-ul. Importul
-preia si fisierul de macro-uri alaturat daca destinatia nu are deja unul.
-Un fisier invalid este pastrat si eroarea este afisata.
+La alegerea unui concurs sau redeschiderea unei sesiuni, se incarca macro-urile concursului din
+`Contests\Macros` (de exemplu `CQ-WPX-RTTY.macros.json`). Daca fisierul lipseste, se creeaza automat
+cu seturile generice Run si S&P. Un fisier invalid este pastrat si eroarea este afisata.
+In F2, `{EXCHANGE}` este serialul (la BARTG HF si ora UTC) plus schimbul fix.
 
 Emisia foloseste configuratia FSK/CAT a aplicatiei, numai cu statia conectata in RTTY-L/U.
 Optiunea QSY automat inainte de raspuns se aplica **numai in S&P** (statia merge pe frecventa
@@ -154,7 +144,8 @@ transmis/primit, nume, locator, comentariu si indicativul propriu. Include si QS
 Campurile ADI sunt ASCII imprimabil: caracterele internationale sunt refuzate explicit,
 fara transliterare/pierdere silentioasa. Jurnalul JSON pastreaza integral textul original UTF-8.
 
-**Unelte → Export Cabrillo** foloseste sablonul format 99 al UDC-ului. In **Antete Cabrillo** completati
+**Unelte → Export Cabrillo** scrie randurile QSO cu coloanele concursului, fara `CLAIMED-SCORE`
+(punctajul il face organizatorul). In **Antete Cabrillo** completati
 categoria reala, cate o linie `CHEIE: valoare`. Exemplu de sintaxa, de adaptat categoriei proprii:
 
 ```text
@@ -167,20 +158,15 @@ OPERATORS: YO9VA
 ```
 
 Modul este RTTY; antetele cerute suplimentar de organizator (nume, adresa, club etc.) trebuie
-adaugate de operator. Nu se inventeaza o categorie si nu se trunchiaza un schimb care depaseste
-latimea sablonului. Exportul nu inseamna verificarea tuturor regulilor organizatorului.
+adaugate de operator. Nu se inventeaza o categorie si nu se trunchiaza un schimb. Exportul nu
+inseamna verificarea tuturor regulilor organizatorului.
 
-## Date de tara si compatibilitate
+## Date de tara
 
-HamCallsign rezolva tara si zonele din cty.dat. Pentru reguli WAE, integrarea incarca si
-intrarile CTY marcate cu `*`, peste identitatile DXCC de baza. QSO-urile retin identitatile
-rezolvate la logare. Necunoscutele necesare punctajului sunt raportate, nu ghicite.
-
-Compatibilitatea UDC este cea documentata de HamContest preview.2, nu intreaga functionalitate
-N1MM. Diagnosticele complete sunt disponibile in fereastra. Nu exista sincronizare multioperator,
-suport pentru toate layout-urile SEC, import de macro-uri .mc sau comparare certificata cu N1MM.
+HamCallsign rezolva tara DXCC, continentul si zona CQ din cty.dat. QSO-urile retin identitatile
+rezolvate la logare. Nu exista sincronizare multioperator.
 
 CI verifica serialul salvat inainte de TX, repetare/restart, erori de scriere fara TX, editare,
-duble, import fara suprascriere, ADIF/Cabrillo si ferestre reale WPF. Un test al executabilului
+duble, concursuri proprii, ADIF/Cabrillo si ferestre reale WPF. Un test al executabilului
 publicat deschide fereastra din aplicatia parinte, o inchide/redeschide si produce capturi PNG,
 folosind un profil temporar si o gazda care nu poate actiona CAT/PTT.

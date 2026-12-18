@@ -44,7 +44,7 @@
             </MenuItem>
             <MenuItem x:Name="KeepAboveItem" Header="_Deasupra decodorului" IsCheckable="True"
                       Checked="OnKeepAboveChanged" Unchecked="OnKeepAboveChanged"
-                      ToolTip="Bifat: skimmer-ul ramane deasupra decodorului. Debifat: ferestrele se pot suprapune liber." />
+                      ToolTip="Bifat: cand decodorul vine in fata, skimmer-ul e adus peste el. Ferestrele se minimizeaza independent." />
             <MenuItem Header="_Ajutor">
                 <MenuItem Header="_Ajutor" Click="OnHelp" />
             </MenuItem>

@@ -95,14 +95,23 @@ public partial class ContestWindow : Window
         if (dialog.ShowDialog(this) == true) Model.Run(() => Model.LoadSession(dialog.FileName));
     }
     private void OnResume(object sender, RoutedEventArgs e) => Model.Run(() => Model.LoadSession(Model.Files.LastSession() ?? throw new FileNotFoundException("Nu exista o sesiune anterioara.")));
-    private void OnImport(object sender, RoutedEventArgs e)
+    /// <summary>Concurs propriu nou; daca in lista e ales unul propriu, il modifica.</summary>
+    private void OnCustomContest(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Definitii concurs (*.udc;*.sec)|*.udc;*.sec", Multiselect = true };
-        if (dialog.ShowDialog(this) == true) Model.Run(() => Model.ImportFiles(dialog.FileNames));
+        if (Model.HasSession) { MessageBox.Show(this, "Inchideti intai sesiunea curenta (Fisiere > Nou).", "Concurs al meu", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        var existing = Model.SelectedContest is { IsCustom: true } custom ? custom.Definition : null;
+        CustomContestWindow? dialog = null;
+        dialog = new CustomContestWindow(existing, definition =>
+        {
+            if (Model.Run(() => Model.SaveCustomContest(definition))) return true;
+            MessageBox.Show(dialog!, Model.Status, "Concurs al meu", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }) { Owner = this };
+        dialog.ShowDialog();
     }
     private void OpenFolder(string path) => Model.Run(() => { Directory.CreateDirectory(path); Process.Start(new ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = true }); });
-    private void OnDefinitionsFolder(object sender, RoutedEventArgs e) => OpenFolder(Model.Files.DefinitionsFolder);
-    private void OnSupportFolder(object sender, RoutedEventArgs e) => OpenFolder(Model.Files.SupportFolder);
+    private void OnMyContestsFolder(object sender, RoutedEventArgs e) => OpenFolder(Model.Files.MyContestsFolder);
+    private void OnSessionsFolder(object sender, RoutedEventArgs e) => OpenFolder(Model.Files.SessionsFolder);
     private void OnDelete(object sender, RoutedEventArgs e)
     {
         if (Model.SelectedQso is not { } selected) return;
@@ -147,8 +156,8 @@ public partial class ContestWindow : Window
             ? "Contest - RTTY Decoder" : $"Contest - RTTY Decoder {_applicationVersion}";
         MessageBox.Show(this,
             $"{title}\nCopyright (c) 2026 Eugen Trifu, YO9VA - licență MIT\n\n" +
-            "Modul pentru concursuri RTTY cu jurnal QSO, punctaj, multiplicatori și verificarea dublelor.\n" +
-            $"Regulamente UDC / liste SEC și calculul punctajului: HamContest {libraryVersion}.\n" +
+            "Modul pentru concursuri RTTY cu jurnal QSO, multiplicatori și verificarea dublelor.\n" +
+            $"Concursuri incluse și concursuri proprii: HamContest {libraryVersion}.\n" +
             "Indicative și date de țară: HamCallsign (cty.dat).\n" +
             "Export jurnal: ADIF și Cabrillo.\n\n" +
             "https://github.com/Eugen68/RttyDecoder\nhttps://github.com/Eugen68/HamContest" +
@@ -156,11 +165,6 @@ public partial class ContestWindow : Window
             "Despre Contest - RTTY Decoder", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private void OnDetailsExpanded(object sender, RoutedEventArgs e)
-    {
-        if (ReferenceEquals(sender, HeadersExpander)) DiagnosticsExpander.IsExpanded = false;
-        else HeadersExpander.IsExpanded = false;
-    }
     private void OnMacroTooltip(object sender, ToolTipEventArgs e)
     {
         if (sender is Border { Tag: string tag, ToolTip: ToolTip tip } && int.TryParse(tag, out int slot))
@@ -201,6 +205,7 @@ public partial class ContestWindow : Window
 
         ICommand? command = e.Key switch
         {
+            Key.System when e.SystemKey == Key.W && Keyboard.Modifiers == ModifierKeys.Alt => Model.ClearCommand,
             Key.Escape => Model.StopCommand, Key.F1 => Model.CqCommand, Key.F2 => Model.ReportCommand,
             Key.F3 => Model.AgnCommand, Key.F4 => Model.TuCommand,
             Key.F5 => Model.F5Command, Key.F6 => Model.F6Command, Key.F7 => Model.F7Command,

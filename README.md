@@ -24,8 +24,8 @@ data) si in proprietatile exe-ului. Se schimba in `src/RttyDecoder.App/RttyDecod
   inceputul mesajului, iar la pauzele de tastare nu se pierde nimic. Afecteaza doar textul afisat,
   nu decodarea; pragul (implicit 35%) in Reglaje. Decodoarele clasice; DeepRTTY are filtrul lui.
 - **emisie RTTY prin FSK sau AFSK** (tonuri pe placa de sunet, de ex. IC-7300 in USB-D): 8 macro-uri (F1..F8), text trimis la Enter si modul LIVE
-- **Contest** intr-o fereastra separata (Ctrl+Shift+C): UDC/SEC prin HamContest, seriale persistente,
-  jurnal, duble, punctaj si export ADIF/Cabrillo; [instructiuni](docs/contest.md)
+- **Contest** intr-o fereastra separata (Ctrl+Shift+C): concursuri RTTY incluse si concurs propriu
+  (HamContest), seriale persistente, jurnal, duble, multiplicatori si export ADIF/Cabrillo; [instructiuni](docs/contest.md)
 - **Skimmer RTTY** intr-o fereastra separata (Ctrl+Shift+K), pornit doar cand e nevoie: toate statiile RTTY
   din banda unui SDR (SDRplay RSP1A pe iesirea RF a FTDX10, 48/96/192 kHz), din IQ pe cablu virtual / placa
   de sunet (SDRuno, HDSDR...) sau dintr-un WAV IQ, gasite si decodate simultan cu DeepRTTY; doar semnalele

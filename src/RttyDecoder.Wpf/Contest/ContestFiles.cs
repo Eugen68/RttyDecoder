@@ -1,30 +1,30 @@
 using System.Collections.Immutable;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HamContest;
-using HamContest.Udc;
 
 namespace RttyDecoder.Wpf.Contest;
 
-public sealed record ContestDefinitionFile(string Path, string Name)
+/// <summary>Un concurs din lista: inclus in program (Path null) sau definit de utilizator (fisier JSON).</summary>
+public sealed record ContestChoice(ContestDefinition Definition, string? Path = null)
 {
-    public override string ToString() => Name;
+    public bool IsCustom => Path != null;
+    public override string ToString() => IsCustom ? Definition.Name + " · al meu" : Definition.Name;
 }
-public sealed record ContestDefinition(string FileName, string Text, ImmutableArray<string> Sections, UdcImportResult Import);
 public sealed record PendingContestContact(string Callsign, string Report, string FixedExchange, DateTimeOffset Time);
-public sealed record ContestDocument(int Version, string DefinitionFileName, string DefinitionText,
-    ImmutableArray<string> SectionTexts, string SessionJson, string SentReport, string FixedExchange,
+/// <summary>Sesiunea salvata: definitia concursului (JSON) merge cu ea, ca sa se redeschida si dupa schimbari in program.</summary>
+public sealed record ContestDocument(int Version, string DefinitionJson, string SessionJson, string SentReport, string FixedExchange,
     PendingContestContact? PendingContact, ContestDraft? Draft = null, string CabrilloHeaders = "");
 
 /// <summary>All mutable contest data lives in the user's profile, never beside the executable.</summary>
 public sealed class ContestFiles
 {
+    public const int DocumentVersion = 2;
     public string Root { get; }
-    public string DefinitionsFolder => System.IO.Path.Combine(Root, "UserDefinedContests");
-    public string SupportFolder => System.IO.Path.Combine(Root, "SupportFiles");
+    public string MyContestsFolder => System.IO.Path.Combine(Root, "Contests", "MyContests");
+    public string MacrosFolder => System.IO.Path.Combine(Root, "Contests", "Macros");
     public string SessionsFolder => System.IO.Path.Combine(Root, "Contests", "Sessions");
     public string LastSessionFile => System.IO.Path.Combine(Root, "Contests", "last-session.txt");
     public static string DefaultRoot => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "YO9VA", "RttyDecoder");
@@ -36,68 +36,41 @@ public sealed class ContestFiles
     {
         Root = System.IO.Path.GetFullPath(root ?? DefaultRoot);
         _write = write ?? AtomicWrite;
-        Directory.CreateDirectory(DefinitionsFolder); Directory.CreateDirectory(SupportFolder); Directory.CreateDirectory(SessionsFolder);
-        Seed("DEMO-RTTY.udc", DefinitionsFolder); Seed("DEMO.sec", SupportFolder);
+        Directory.CreateDirectory(MyContestsFolder); Directory.CreateDirectory(MacrosFolder); Directory.CreateDirectory(SessionsFolder);
     }
-    private static void Seed(string name, string folder)
-    {
-        string path = System.IO.Path.Combine(folder, name);
-        if (File.Exists(path)) return;
-        using var stream = typeof(ContestFiles).Assembly.GetManifestResourceStream("RttyDecoder.Contest." + name)!;
-        using var reader = new StreamReader(stream);
-        // Never replace a definition edited by the user.
-        try { using var file = new FileStream(path, FileMode.CreateNew); using var writer = new StreamWriter(file, new UTF8Encoding(false)); writer.Write(reader.ReadToEnd()); }
-        catch (IOException) when (File.Exists(path)) { }
-    }
-    public ImmutableArray<ContestDefinitionFile> ListDefinitions() => Directory.EnumerateFiles(DefinitionsFolder, "*", SearchOption.TopDirectoryOnly)
-        .Where(p => System.IO.Path.GetExtension(p).Equals(".udc", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)
-        .Select(p => new ContestDefinitionFile(p, System.IO.Path.GetFileName(p))).ToImmutableArray();
 
-    public ContestDefinition LoadDefinition(string path)
+    /// <summary>Concursurile incluse, apoi cele proprii. Un fisier propriu stricat apare in <paramref name="errors"/>.</summary>
+    public ImmutableArray<ContestChoice> ListContests(ICollection<string>? errors = null)
     {
-        string text = ReadText(path);
-        var sections = ImmutableArray.CreateBuilder<string>();
-        foreach (string file in Directory.EnumerateFiles(SupportFolder).Where(p => System.IO.Path.GetExtension(p).Equals(".sec", StringComparison.OrdinalIgnoreCase)))
+        var list = ImmutableArray.CreateBuilder<ContestChoice>();
+        list.AddRange(ContestCatalog.All.Select(c => new ContestChoice(c)));
+        foreach (string path in Directory.EnumerateFiles(MyContestsFolder, "*.json").Order(StringComparer.OrdinalIgnoreCase))
         {
-            string source = ReadText(file);
-            try { SectionList.Parse(source); sections.Add(source); }
-            catch (FormatException) { /* Required invalid lists become explicit missing-SEC errors during import. */ }
+            try { list.Add(new(ContestDefinition.FromJson(ReadText(path)), path)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
+            { errors?.Add(System.IO.Path.GetFileName(path) + ": " + error.Message); }
         }
-        return new(System.IO.Path.GetFileName(path), text, sections.ToImmutable(), UdcImporter.Import(text, sections.Select(SectionList.Parse)));
+        return list.ToImmutable();
     }
-    public string Import(string source)
+
+    /// <summary>Salveaza un concurs propriu (MyContests\&lt;Id&gt;.json); un Id al unui concurs inclus nu se poate folosi.</summary>
+    public string SaveCustom(ContestDefinition definition)
     {
-        string extension = System.IO.Path.GetExtension(source).ToLowerInvariant();
-        if (extension is not (".udc" or ".sec")) throw new ArgumentException("Alegeti un fisier .udc sau .sec.");
-        string text = ReadText(source);
-        if (extension == ".sec") SectionList.Parse(text);
-        else if (UdcDocument.Parse(text).Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) throw new FormatException("Fisierul UDC are sintaxa invalida.");
-        string folder = extension == ".udc" ? DefinitionsFolder : SupportFolder;
-        string name = System.IO.Path.GetFileName(source), target = System.IO.Path.Combine(folder, name);
-        if (File.Exists(target) && ReadText(target) != text)
-        {
-            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..10];
-            target = System.IO.Path.Combine(folder, System.IO.Path.GetFileNameWithoutExtension(name) + "-" + hash + extension);
-        }
-        if (!File.Exists(target)) _write(target, text);
-        if (extension == ".udc")
-        {
-            string sourceMacros = System.IO.Path.ChangeExtension(source, ".macros.json");
-            string targetMacros = MacroPath(System.IO.Path.GetFileName(target));
-            if (File.Exists(sourceMacros) && !File.Exists(targetMacros))
-            {
-                try { AtomicWrite(targetMacros, ReadText(sourceMacros), overwrite: false); }
-                catch (IOException) when (File.Exists(targetMacros)) { }
-            }
-        }
-        return target;
+        definition.Checked();
+        if (ContestCatalog.Find(definition.Id) != null) throw new ArgumentException("Numele este al unui concurs inclus in program. Alegeti alt nume.");
+        string path = System.IO.Path.Combine(MyContestsFolder, definition.Id + ".json");
+        _write(path, definition.ToJson());
+        return path;
     }
-    public string NewSessionPath(string name) => System.IO.Path.Combine(SessionsFolder, name + "-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8] + ".contest.json");
+
+    public string NewSessionPath(string name) => System.IO.Path.Combine(SessionsFolder, SafeName(name) + "-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8] + ".contest.json");
     public void Save(string path, ContestDocument document) => _write(path, JsonSerializer.Serialize(document, Json));
     public ContestDocument Load(string path)
     {
         var document = JsonSerializer.Deserialize<ContestDocument>(ReadText(path), Json) ?? throw new InvalidDataException("Sesiune goala.");
-        if (document.Version != 1 || document.SectionTexts.IsDefault || string.IsNullOrEmpty(document.DefinitionText) || string.IsNullOrEmpty(document.SessionJson))
+        if (document.Version == 1)
+            throw new InvalidDataException("Sesiunea a fost facuta cu o definitie UDC (versiunea veche a programului) si nu se mai poate deschide. Jurnalul ei ramane in fisier.");
+        if (document.Version != DocumentVersion || string.IsNullOrEmpty(document.DefinitionJson) || string.IsNullOrEmpty(document.SessionJson))
             throw new InvalidDataException("Format de sesiune necunoscut sau incomplet.");
         return document;
     }
@@ -109,14 +82,20 @@ public sealed class ContestFiles
         using var reader = new StreamReader(file, new UTF8Encoding(false, true), true);
         return reader.ReadToEnd();
     }
-    public string MacroPath(string definitionFileName)
+
+    /// <summary>Macro-urile F1-F7, cate un fisier pe concurs (Macros\&lt;Id&gt;.macros.json).</summary>
+    public string MacroPath(string contestId)
     {
-        // Restored sessions can come from another machine; only accept a bare UDC filename.
-        if (definitionFileName != System.IO.Path.GetFileName(definitionFileName)
-            || definitionFileName.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0
-            || !System.IO.Path.GetExtension(definitionFileName).Equals(".udc", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Numele definitiei UDC nu este valid.");
-        return System.IO.Path.Combine(DefinitionsFolder, System.IO.Path.GetFileNameWithoutExtension(definitionFileName) + ".macros.json");
+        // Restored sessions can come from another machine; only accept a plain identifier.
+        if (contestId.Length == 0 || !contestId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            throw new InvalidDataException("Identificatorul concursului nu este valid.");
+        return System.IO.Path.Combine(MacrosFolder, contestId + ".macros.json");
+    }
+
+    private static string SafeName(string name)
+    {
+        var text = new string(name.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-').ToArray()).Trim('-');
+        return text.Length == 0 ? "contest" : text;
     }
 
     public static void AtomicWrite(string path, string text) => AtomicWrite(path, text, overwrite: true);

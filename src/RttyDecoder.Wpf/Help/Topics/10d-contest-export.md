@@ -10,7 +10,7 @@
 
 ## Cabrillo
 
-**Unelte > Export Cabrillo...** foloseste sablonul din definitia UDC (CabrilloFormat=99).
+**Unelte > Export Cabrillo...** scrie randurile QSO cu coloanele concursului (de exemplu la Roundup `599 001` trimis si `599 CT` sau `599 007` primit). Fara `CLAIMED-SCORE`: punctajul il calculeaza organizatorul.
 
 In **Antete Cabrillo** completeaza categoria ta reala, cate o linie `CHEIE: valoare`. Exemplu de sintaxa, de adaptat:
 
@@ -25,5 +25,5 @@ OPERATORS: YO9VA
 
 - CATEGORY-OPERATOR, -BAND, -POWER, -ASSISTED si -TRANSMITTER sunt obligatorii; CATEGORY-MODE se pune singur RTTY.
 - Antetele cerute in plus de organizator (nume, adresa, club etc.) le adaugi tu.
-- Nu se inventeaza o categorie si nu se trunchiaza un schimb mai lung decat sablonul - exportul se opreste cu un mesaj.
+- Nu se inventeaza o categorie si nu se trunchiaza un schimb; un camp cu spatii in mijloc opreste exportul cu un mesaj.
 - Exportul nu inseamna verificarea tuturor regulilor organizatorului.

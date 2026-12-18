@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Input;
 using HamContest;
-using HamContest.Udc;
 
 namespace RttyDecoder.Wpf.Contest;
 
@@ -14,7 +13,7 @@ public sealed partial class ContestViewModel : ObservableObject
     private readonly ContestStationResolver _resolver;
     private readonly IContestHost _host;
     private ContestSession? _session;
-    private ContestDefinition? _definition;
+    private ContestRules? _rules;
     private ContestMacros? _macros;
     private string? _macroError;
     private bool _searchAndPounce;
@@ -32,19 +31,17 @@ public sealed partial class ContestViewModel : ObservableObject
     public string F6Label => MacroLabel(5);
     public string F7Label => MacroLabel(6);
 
-    private Qso? _historySource;
-    private (string Call, string Year)? _appliedHistory;
     private PendingContestContact? _pending;
     private Guid? _editing;
     private (string Report, string Fixed)? _beforeEdit;
     private bool _updating;
-    private string _ownCall = "", _ownSection = "", _ownGrid = "", _ownWpx = "", _firstSerial = "1";
-    private string _sentReport = "599", _sentExchange = "", _status = "Alegeti o definitie UDC si creati o sesiune.", _preview = "", _diagnostics = "", _sessionPath = "", _summary = "";
-    private ContestDefinitionFile? _selectedDefinition;
+    private string _ownCall = "", _firstSerial = "1";
+    private string _sentReport = "599", _sentExchange = "", _status = "Alegeti concursul din lista si incepeti sesiunea.", _preview = "", _contestInfo = "", _sessionPath = "", _summary = "";
+    private ContestChoice? _selectedContest;
     private ContestQsoRow? _selectedQso;
     private const string EmptyHeaders = "CATEGORY-OPERATOR: \nCATEGORY-BAND: \nCATEGORY-POWER: \nCATEGORY-ASSISTED: \nCATEGORY-TRANSMITTER: \nOPERATORS: ";
     private string _cabrilloHeaders = EmptyHeaders;
-    public ObservableCollection<ContestDefinitionFile> Definitions { get; } = new();
+    public ObservableCollection<ContestChoice> Contests { get; } = new();
     public ObservableCollection<ContestQsoRow> Contacts { get; } = new();
     public ContestEntry Entry { get; } = new();
     public ContestFiles Files => _files;
@@ -57,40 +54,34 @@ public sealed partial class ContestViewModel : ObservableObject
     public string LogButtonText => IsEditing ? "Salveaza corectia" : "Logheaza QSO (Enter)";
     public string SessionTitle => _session == null ? "Nicio sesiune activa" : $"{_session.Rules.Name} · {_session.OwnStation.Callsign}";
     public string ExportBaseName => _session == null ? "contest" : _session.Rules.Name + "-" + _session.OwnStation.Callsign.Replace('/', '_');
-    public string SerialText => _session == null ? "" : !_session.Rules.UsesSerialNumbers ? "Schimb fix" : IsEditing
+    public string SerialText => _session == null ? "" : !_session.Rules.UsesSerialNumbers ? "Fara seriale" : IsEditing
         ? "Serialul transmis se pastreaza" : _session.PendingSerial is { } pending ? $"Serial rezervat: {pending.Number:D3}" : $"Urmatorul serial: {_session.NextSerial:D3}";
     public string SessionPath { get => _sessionPath; private set => Set(ref _sessionPath, value); }
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
     public string Status { get => _status; private set => Set(ref _status, value); }
     public string Preview { get => _preview; private set => Set(ref _preview, value); }
-    public bool HasHistorySuggestion => _historySource != null;
-    public string HistorySuggestion => _historySource is { } qso
-        ? $"Istoric: {qso.Station.Callsign} · {qso.Received.Value.Trim()} · {qso.Band} · {qso.Time.UtcDateTime:yyyy-MM-dd HH:mm} UTC"
-        : "";
-    public string Diagnostics { get => _diagnostics; private set => Set(ref _diagnostics, value); }
+    /// <summary>Regulile pe scurt ale concursului ales (data, schimbul, dublele, multiplicatorii).</summary>
+    public string ContestInfo { get => _contestInfo; private set => Set(ref _contestInfo, value); }
     public string OwnCall { get => _ownCall; set => Set(ref _ownCall, value ?? ""); }
-    public string OwnSection { get => _ownSection; set => Set(ref _ownSection, value ?? ""); }
-    public string OwnGrid { get => _ownGrid; set => Set(ref _ownGrid, value ?? ""); }
-    public string OwnWpx { get => _ownWpx; set => Set(ref _ownWpx, value ?? ""); }
+    /// <summary>Ce contine schimbul fix transmis (zona CQ, nume + HNY...); gol = concursul nu cere nimic fix.</summary>
+    public string SentExchangeLabel => _rules?.Definition.SentExchangeLabel is { Length: > 0 } label ? "Schimb fix (" + label + "):" : "Schimb fix:";
+    public bool ShowSentExchange => _rules == null || _rules.Definition.SentExchangeLabel.Length != 0 || SentExchange.Length != 0;
     public string FirstSerial { get => _firstSerial; set => Set(ref _firstSerial, value ?? ""); }
     public string CabrilloHeaders { get => _cabrilloHeaders; set => Set(ref _cabrilloHeaders, value ?? ""); }
     public string SentReport { get => _sentReport; set { if (CanChangeSent && Set(ref _sentReport, value ?? "")) RefreshPreview(); } }
     public string SentExchange { get => _sentExchange; set { if (CanChangeSent && Set(ref _sentExchange, value ?? "")) RefreshPreview(); } }
-    public ContestDefinitionFile? SelectedDefinition
+    public ContestChoice? SelectedContest
     {
-        get => _selectedDefinition;
+        get => _selectedContest;
         set
         {
-            if (!Set(ref _selectedDefinition, value) || HasSession) return;
-            try
-            {
-                _definition = value == null ? null : _files.LoadDefinition(value.Path);
-                Diagnostics = _definition == null ? "" : string.Join(Environment.NewLine, _definition.Import.Diagnostics.Select(d => $"{d.Severity} · linia {d.Line} · {d.Key}: {d.Message}"));
-                Status = _definition == null ? "Alegeti un UDC." : _definition.Import.CanScore
-                    ? $"{_definition.Import.RequireRules().DisplayName}. Schimb propus de UDC: {_definition.Import.RequireRules().DefaultSentExchange}. DEMO este numai pentru exercitiu."
-                    : "Definitia nu poate fi folosita. Consultati diagnosticele UDC.";
-            }
-            catch (Exception error) { _definition = null; Status = "Citire UDC: " + error.Message; }
+            if (!Set(ref _selectedContest, value) || HasSession) return;
+            try { _rules = value == null ? null : new ContestRules(value.Definition); }
+            catch (Exception error) { _rules = null; Status = "Concursul nu poate fi folosit: " + error.Message; }
+            ContestInfo = _rules?.Definition.Description ?? "";
+            _sentExchange = _rules == null ? "" : StationText(_rules.Definition.SentExchange);
+            if (_rules != null) Status = _rules.Definition.Name + ". Verificati regulamentul curent inainte de concurs.";
+            OnPropertyChanged(nameof(SentExchange)); OnPropertyChanged(nameof(SentExchangeLabel)); OnPropertyChanged(nameof(ShowSentExchange));
             LoadMacros();
             CommandManager.InvalidateRequerySuggested();
         }
@@ -100,6 +91,8 @@ public sealed partial class ContestViewModel : ObservableObject
     public ICommand LogCommand { get; }
     public ICommand ReserveCommand { get; }
     public ICommand CancelContactCommand { get; }
+    /// <summary>Alt+W: sterge campurile corespondentului (indicativ, Nr., schimb...); RST-ul ramane.</summary>
+    public ICommand ClearCommand { get; }
     public ICommand EditCommand { get; }
     public ICommand CqCommand { get; }
     public ICommand ReportCommand { get; }
@@ -111,17 +104,17 @@ public sealed partial class ContestViewModel : ObservableObject
     public ICommand F7Command { get; }
     public ICommand StopCommand { get; }
     public ICommand CheckCommand { get; }
-    public ICommand ApplyHistoryCommand { get; }
     /// <summary>Enter in formular: ESM (trimite / logheaza dupa stare) sau doar logare.</summary>
     public ICommand EnterCommand { get; }
 
     public ContestViewModel(ContestFiles files, ContestStationResolver resolver, IContestHost host)
     {
         _files = files; _resolver = resolver; _host = host; OwnCall = host.MyCall;
-        CreateCommand = Command(CreateSession, () => IsSetup && _definition?.Import.CanScore == true);
+        CreateCommand = Command(CreateSession, () => IsSetup && _rules != null);
         LogCommand = Command(LogContact, () => HasSession && !string.IsNullOrWhiteSpace(Entry.Callsign) && !_host.IsBusy);
         ReserveCommand = Command(ReserveSerial, () => HasSession && !IsEditing && !string.IsNullOrWhiteSpace(Entry.Callsign) && !_host.IsBusy);
         CancelContactCommand = Command(CancelContact, () => HasSession && !_host.IsBusy);
+        ClearCommand = Command(ClearEntry, () => HasSession && !IsEditing && !_host.IsBusy);
         EditCommand = Command(EditSelected, () => HasSession && !IsReserved && SelectedQso != null && !_host.IsBusy);
         // F1: in Run e CQ (nu peste un QSO fixat); in S&P e indicativul propriu, care se poate repeta oricand
         CqCommand = Command(() => Send("CQ"), () => HasSession && !IsEditing && (!IsReserved || SearchAndPounce) && !_host.IsBusy);
@@ -133,10 +126,13 @@ public sealed partial class ContestViewModel : ObservableObject
         F7Command = Command(() => Send("F7"), () => HasSession && !IsEditing && !_host.IsBusy);
         StopCommand = new RelayCommand(host.Stop);
         CheckCommand = new RelayCommand(RefreshPreview);
-        ApplyHistoryCommand = Command(ApplyHistorySuggestion, () => HasHistorySuggestion && !_host.IsBusy);
         EnterCommand = Command(EnterPressed, () => HasSession && !_host.IsBusy);
-        Entry.PropertyChanged += (_, e) => { if (!_updating) { if (e.PropertyName == nameof(ContestEntry.UseCat)) SyncFrequency(); RefreshPreview(); } };
-        RefreshDefinitions(); SyncFrequency();
+        Entry.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ContestEntry.Callsign)) { UpdateFields(); OnPropertyChanged(nameof(EntryIsDupe)); }
+            if (!_updating) { if (e.PropertyName == nameof(ContestEntry.UseCat)) SyncFrequency(); RefreshPreview(); }
+        };
+        RefreshContests(); SyncFrequency();
     }
     private ICommand Command(Action action, Func<bool> enabled) => new RelayCommand(() => Run(action), enabled);
     public bool Run(Action action)
@@ -144,20 +140,40 @@ public sealed partial class ContestViewModel : ObservableObject
         try { action(); return true; }
         catch (Exception error) { Status = error.Message; return false; }
     }
-    public void RefreshDefinitions(string? selectPath = null)
+    /// <summary>Lista concursurilor (incluse + proprii); <paramref name="selectId"/> ramane ales daca exista.</summary>
+    public void RefreshContests(string? selectId = null)
     {
         if (HasSession) return;
-        _selectedDefinition = null; _definition = null; LoadMacros(); OnPropertyChanged(nameof(SelectedDefinition));
-        Definitions.Clear(); foreach (var definition in _files.ListDefinitions()) Definitions.Add(definition);
-        SelectedDefinition = Definitions.FirstOrDefault(d => d.Path == selectPath) ?? Definitions.FirstOrDefault();
+        selectId ??= _selectedContest?.Definition.Id;
+        _selectedContest = null; _rules = null; LoadMacros(); OnPropertyChanged(nameof(SelectedContest));
+        var errors = new List<string>();
+        Contests.Clear(); foreach (var contest in _files.ListContests(errors)) Contests.Add(contest);
+        SelectedContest = Contests.FirstOrDefault(c => c.Definition.Id.Equals(selectId, StringComparison.OrdinalIgnoreCase)) ?? Contests.FirstOrDefault();
+        if (errors.Count != 0) Status = "Concursuri proprii care nu se pot citi: " + string.Join("; ", errors);
     }
-    public void ImportFiles(IEnumerable<string> paths)
+
+    /// <summary>Concurs propriu nou sau modificat: salvat in MyContests si ales in lista.</summary>
+    public void SaveCustomContest(ContestDefinition definition)
     {
-        string? selected = null;
-        foreach (string path in paths) { string target = _files.Import(path); if (System.IO.Path.GetExtension(target).Equals(".udc", StringComparison.OrdinalIgnoreCase)) selected = target; }
-        RefreshDefinitions(selected);
-        if (_macroError == null)
-            Status = "Fisiere importate in UserDefinedContests / SupportFiles. Sesiunea activa pastreaza propria definitie.";
+        if (HasSession) throw new InvalidOperationException("Inchideti sesiunea curenta (Fisiere > Nou) inainte de a schimba concursul.");
+        _files.SaveCustom(definition);
+        RefreshContests(definition.Id);
+        Status = "Concursul propriu \"" + definition.Name + "\" a fost salvat.";
+    }
+
+    /// <summary>Textul cu {CQZ} {NAME}... completat din Setari > Statia mea (zona CQ si din cty.dat).</summary>
+    private string StationText(string template)
+    {
+        if (template.Length == 0) return "";
+        return System.Text.RegularExpressions.Regex.Replace(template, @"\{([A-Z]+)\}", match =>
+        {
+            string key = match.Groups[1].Value;
+            string? value = (_host.Station ?? new()).Value(key);
+            if (string.IsNullOrWhiteSpace(value) && key == "CQZ")
+                try { value = _resolver.Resolve(OwnCall.Length != 0 ? OwnCall : _host.MyCall, CountryIdentityKind.Dxcc).CqZone?.ToString("D2", CultureInfo.InvariantCulture); }
+                catch (ArgumentException) { }
+            return string.IsNullOrWhiteSpace(value) ? "" : value.Trim().ToUpperInvariant();
+        }).Trim();
     }
     public void SyncFrequency()
     {
@@ -170,6 +186,27 @@ public sealed partial class ContestViewModel : ObservableObject
             if ((Bands.FromFrequency(frequency) ?? "") != _callStatesBand) InvalidateCallStates();
         }
     }
+    /// <summary>
+    /// QSY din skimmer pe alta statie: campurile corespondentului de dinainte se sterg (ca Alt+W, RST-ul ramane)
+    /// si se scrie indicativul statiei noi (daca e decodat). Un QSO lucrat deja apare taiat (<see cref="EntryIsDupe"/>).
+    /// </summary>
+    public void QsyCallsign(string call)
+    {
+        if (_session == null) return;
+        if (IsEditing) { Status = "Corectie in lucru: terminati-o inainte de QSY."; return; }
+        call = call.Trim().ToUpperInvariant();
+        if (call.Length != 0 && call == Entry.Callsign.Trim().ToUpperInvariant()) return;   // aceeasi statie: nimic de sters
+        ClearEntry();
+        if (call.Length == 0) return;
+        _updating = true; Entry.Callsign = call; Entry.Wpx = ContestStationResolver.SimpleWpx(call); _updating = false;
+        SyncFrequency(); RefreshPreview();
+        Status = EntryIsDupe ? $"QSY pe {call}: lucrat deja pe aceasta banda (dublu)." : $"QSY pe {call}.";
+    }
+
+    /// <summary>Indicativul din formular e lucrat deja (dublu pe banda curenta): in fereastra apare taiat.</summary>
+    public bool EntryIsDupe => _session != null && !IsEditing && Entry.Callsign.Trim().Length >= 3
+        && CallState(Entry.Callsign) == ContestCallState.Dupe;
+
     public void SelectCallsign(string call)
     {
         if (IsReserved || IsEditing) { Status = "QSO-ul curent este fixat. Logati-l sau anulati-l inainte de a alege alt indicativ."; return; }
@@ -179,21 +216,14 @@ public sealed partial class ContestViewModel : ObservableObject
 
     public void CreateSession()
     {
-        if (HasSession || _definition?.Import.CanScore != true) throw new InvalidOperationException("Alegeti o definitie valida pentru o sesiune noua.");
-        var rules = _definition.Import.RequireRules();
-        string mode = _definition.Import.Document.Entries.FirstOrDefault(e => e.Section.Equals("Contest", StringComparison.OrdinalIgnoreCase) && e.Key.Equals("Mode", StringComparison.OrdinalIgnoreCase))?.Value.Trim().ToUpperInvariant() ?? "CW";
-        if (mode is not ("RTTY" or "BOTH")) throw new InvalidOperationException("Acest modul foloseste RTTY. Alegeti un UDC cu Mode=RTTY sau BOTH.");
+        if (HasSession || _rules == null) throw new InvalidOperationException("Alegeti un concurs pentru o sesiune noua.");
+        var rules = _rules;
         if (!int.TryParse(FirstSerial, NumberStyles.None, CultureInfo.InvariantCulture, out int first) || first < 1) throw new ArgumentException("Serialul de inceput trebuie sa fie un numar pozitiv.");
-        var own = _resolver.Resolve(OwnCall, rules.RequiredCountryIdentityKind, EmptyNull(OwnWpx), OwnSection, OwnGrid);
-        var ownIssues = rules.Validate(new Qso
-        {
-            Time = DateTimeOffset.UtcNow, FrequencyHz = 14_080_000, Station = own,
-            Sent = new() { Serial = rules.UsesSerialNumbers ? first : null },
-            Received = new() { Value = own.CqZone?.ToString(CultureInfo.InvariantCulture) ?? "", Section = own.Section, Grid = own.Grid }
-        }, own).Where(issue => issue.Field.StartsWith("Own", StringComparison.Ordinal) || issue.Field is "CountryPrefix" or "CountryIdentityKind" or "Continent").ToArray();
-        if (ownIssues.Length != 0) throw new ArgumentException("Completati datele statiei proprii: " + string.Join("; ", ownIssues.Select(issue => issue.Message)));
+        StationInfo own;
+        try { own = _resolver.Resolve(OwnCall, CountryIdentityKind.Dxcc); }
+        catch (ArgumentException) { throw new ArgumentException("Completati indicativul propriu."); }
         var session = new ContestSession(rules, own, first);
-        string path = _files.NewSessionPath(rules.Name);
+        string path = _files.NewSessionPath(rules.Definition.Id);
         var previousPath = SessionPath; SessionPath = path;
         try { SaveCandidate(session, null, Entry.Capture()); }
         catch { SessionPath = previousPath; throw; }
@@ -204,22 +234,20 @@ public sealed partial class ContestViewModel : ObservableObject
     {
         EnsureIdle(); if (HasSession && !Flush()) throw new IOException("Sesiunea curenta nu a putut fi salvata.");
         var document = _files.Load(path);
-        var imported = UdcImporter.Import(document.DefinitionText, document.SectionTexts.Select(SectionList.Parse));
-        var rules = imported.RequireRules();
+        var rules = new ContestRules(ContestDefinition.FromJson(document.DefinitionJson));
         var session = SessionStore.Deserialize(document.SessionJson, rules);
         if ((session.PendingSerial != null) != (document.PendingContact != null && rules.UsesSerialNumbers)) throw new InvalidDataException("Rezervarea si QSO-ul in asteptare nu corespund.");
         if (document.PendingContact is { } bound && (bound.Callsign.Length == 0 || document.Draft is { } draft && !draft.Callsign.Trim().Equals(bound.Callsign, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Indicativul rezervarii nu corespunde formularului salvat.");
         session.Score();
-        _definition = new(document.DefinitionFileName, document.DefinitionText, document.SectionTexts, imported);
-        _appliedHistory = null;
+        _rules = rules;
         _session = session; _pending = document.PendingContact; _editing = null; _beforeEdit = null; SessionPath = System.IO.Path.GetFullPath(path);
-        OwnCall = session.OwnStation.Callsign; OwnSection = session.OwnStation.Section; OwnGrid = session.OwnStation.Grid; OwnWpx = session.OwnStation.WpxPrefix;
+        OwnCall = session.OwnStation.Callsign;
         _sentReport = _pending?.Report ?? document.SentReport; _sentExchange = _pending?.FixedExchange ?? document.FixedExchange;
         CabrilloHeaders = document.CabrilloHeaders;
         _updating = true; Entry.Apply(document.Draft ?? new()); _updating = false;
         if (_pending != null) { Entry.Callsign = _pending.Callsign; }
-        Diagnostics = string.Join(Environment.NewLine, imported.Diagnostics.Select(d => $"{d.Severity} · {d.Key}: {d.Message}"));
+        ContestInfo = rules.Definition.Description;
         _files.Remember(path); Refresh(); Status = "Sesiune redeschisa; rezervarea existenta este pastrata.";
         LoadMacros();
     }
@@ -229,13 +257,13 @@ public sealed partial class ContestViewModel : ObservableObject
         EnsureIdle(); if (!Flush()) throw new IOException("Sesiunea nu a putut fi salvata.");
         _session = null; _pending = null; _editing = null; _beforeEdit = null; SessionPath = ""; Contacts.Clear(); Summary = "";
         _sentReport = "599"; _sentExchange = ""; FirstSerial = "1"; CabrilloHeaders = EmptyHeaders;
-        _updating = true; Entry.Apply(new()); _updating = false; RefreshDefinitions(); NotifyState(); RefreshHistorySuggestion();
+        _updating = true; Entry.Apply(new()); _updating = false; RefreshContests(); NotifyState();
         InvalidateCallStates();
     }
 
     private ContestSession Clone() => ContestSession.Restore(_session!.Rules, _session.CaptureState());
     private ContestDocument Document(ContestSession candidate, PendingContestContact? pending, ContestDraft draft) =>
-        new(1, _definition!.FileName, _definition.Text, _definition.Sections, SessionStore.Serialize(candidate), _beforeEdit?.Report ?? SentReport, _beforeEdit?.Fixed ?? SentExchange, pending, draft, CabrilloHeaders);
+        new(ContestFiles.DocumentVersion, _rules!.Definition.ToJson(), SessionStore.Serialize(candidate), _beforeEdit?.Report ?? SentReport, _beforeEdit?.Fixed ?? SentExchange, pending, draft, CabrilloHeaders);
     private void SaveCandidate(ContestSession candidate, PendingContestContact? pending, ContestDraft draft)
     {
         candidate.Score();
@@ -255,8 +283,8 @@ public sealed partial class ContestViewModel : ObservableObject
     {
         EnsureIdle(); EnsureSession(); if (IsEditing) throw new InvalidOperationException("Finalizati editarea inainte de rezervare.");
         if (_pending != null) return;
-        var rules = (UdcContestRules)_session!.Rules;
-        var station = _resolver.Resolve(Entry.Callsign, rules.RequiredCountryIdentityKind, EmptyNull(Entry.Wpx));
+        var rules = _session!.Rules;
+        var station = _resolver.Resolve(Entry.Callsign, CountryIdentityKind.Dxcc, EmptyNull(Entry.Wpx));
         ValidateSent(); SyncFrequency(); ReadFrequency();
         var candidate = Clone(); if (rules.UsesSerialNumbers) candidate.ReserveSerial();
         var pending = new PendingContestContact(station.Callsign, SentReport, SentExchange, DateTimeOffset.UtcNow);
@@ -287,6 +315,24 @@ public sealed partial class ContestViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Sterge campurile corespondentului: indicativ, Nr., schimb, nume, locator, comentariu, WPX, ora.
+    /// RST-ul primit, frecventa si CAT raman. Un QSO fixat se elibereaza (ca Anuleaza; serialul nu se refoloseste).
+    /// </summary>
+    public void ClearEntry()
+    {
+        EnsureIdle(); EnsureSession();
+        if (IsEditing) throw new InvalidOperationException("Terminati sau anulati corectia inainte de a sterge campurile.");
+        string report = Entry.Report;
+        if (IsReserved) CancelContact();
+        _updating = true;
+        Entry.Apply(Entry.Capture() with { Callsign = "", Report = report, Serial = "", Exchange = "", Name = "", Misc = "", Section = "", Grid = "", Comment = "", Wpx = "", TimeUtc = "" });
+        _updating = false;
+        NotifyState(); RefreshPreview();
+        Status = "Campurile corespondentului au fost sterse.";
+        FocusRequested?.Invoke("call");
+    }
+
     public void CancelContact()
     {
         EnsureIdle(); EnsureSession();
@@ -297,7 +343,6 @@ public sealed partial class ContestViewModel : ObservableObject
     public void EditSelected()
     {
         EnsureIdle(); EnsureSession(); if (IsReserved || SelectedQso == null) throw new InvalidOperationException("Selectati un QSO si finalizati rezervarea curenta.");
-        _appliedHistory = null;
         var qso = SelectedQso.Qso; _beforeEdit ??= (SentReport, SentExchange); _editing = qso.Id; _sentReport = qso.Sent.Report; _sentExchange = qso.Sent.Value;
         _updating = true;
         Entry.Apply(new(qso.Station.Callsign, (qso.FrequencyHz / 1000m).ToString(CultureInfo.InvariantCulture), qso.Received.Report,
@@ -308,12 +353,12 @@ public sealed partial class ContestViewModel : ObservableObject
     public void DeleteSelected()
     {
         EnsureIdle(); EnsureSession(); if (IsReserved || IsEditing || SelectedQso == null) throw new InvalidOperationException("Selectati un QSO, fara rezervare/editare activa.");
-        var candidate = Clone(); candidate.Remove(SelectedQso.Qso.Id); SaveCandidate(candidate, null, Entry.Capture()); Status = "QSO sters; scorul a fost recalculat.";
+        var candidate = Clone(); candidate.Remove(SelectedQso.Qso.Id); SaveCandidate(candidate, null, Entry.Capture()); Status = "QSO sters; dublele si multiplicatorii au fost recalculati.";
     }
 
     private Qso BuildQso(Guid id)
     {
-        var rules = (UdcContestRules)_session!.Rules;
+        var rules = (ContestRules)_session!.Rules;
         string call = Entry.Callsign.Trim().ToUpperInvariant();
         if (_pending != null && call != _pending.Callsign) throw new InvalidOperationException("Indicativul difera de QSO-ul rezervat.");
         // ora QSO-ului = ora logarii (ca in N1MM), nu momentul in care s-a fixat serialul
@@ -326,13 +371,17 @@ public sealed partial class ContestViewModel : ObservableObject
         int? receivedSerial = null;
         if (Entry.Serial.Length != 0)
         { if (!int.TryParse(Entry.Serial, NumberStyles.None, CultureInfo.InvariantCulture, out int serial) || serial <= 0) throw new ArgumentException("Numarul primit trebuie sa fie pozitiv."); receivedSerial = serial; }
-        int? sentSerial = _editing is { } edit ? _session.Contacts.First(q => q.Id == edit).Sent.Serial : _session.PendingSerial?.Number;
+        var edited = _editing is { } edit ? _session.Contacts.First(q => q.Id == edit) : null;
+        int? sentSerial = edited != null ? edited.Sent.Serial : _session.PendingSerial?.Number;
+        // BARTG HF: ora transmisa = ora fixarii QSO-ului (F2); la o corectie ramane cea transmisa
+        string sentTime = !rules.Definition.SendsTime ? "" : edited?.Sent.Misc
+            ?? (_pending?.Time ?? DateTimeOffset.UtcNow).UtcDateTime.ToString("HHmm", CultureInfo.InvariantCulture);
         ValidateSent();
         return new()
         {
             Id = id, Time = time, FrequencyHz = ReadFrequency(), Mode = ContactMode.RTTY,
-            Station = _resolver.Resolve(call, rules.RequiredCountryIdentityKind, EmptyNull(Entry.Wpx)),
-            Sent = new() { Report = _pending?.Report ?? SentReport, Serial = sentSerial, Value = _pending?.FixedExchange ?? SentExchange },
+            Station = _resolver.Resolve(call, CountryIdentityKind.Dxcc, EmptyNull(Entry.Wpx)),
+            Sent = new() { Report = _pending?.Report ?? SentReport, Serial = sentSerial, Value = _pending?.FixedExchange ?? SentExchange, Misc = sentTime },
             Received = new() { Report = Entry.Report.Trim(), Serial = receivedSerial, Value = Entry.Exchange.Trim(), Misc = Entry.Misc.Trim(), Name = Entry.Name.Trim(),
                 Section = Entry.Section.Trim(), Grid = Entry.Grid.Trim().ToUpperInvariant(), Comment = Entry.Comment.Trim() }
         };
@@ -347,13 +396,8 @@ public sealed partial class ContestViewModel : ObservableObject
     private void ValidateSent()
     {
         foreach (string value in new[] { SentReport, SentExchange }) if (value.Any(char.IsControl)) throw new ArgumentException("Schimbul transmis trebuie sa fie pe o singura linie.");
-        if (!IsEditing && _session?.Rules is UdcContestRules rules)
-        {
-            string[] proposed = rules.DefaultSentExchange.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            bool needsFixedPart = proposed.Length != 0 && (proposed[0] != "001" || proposed.Length > 1);
-            if (needsFixedPart && string.IsNullOrWhiteSpace(SentExchange))
-                throw new ArgumentException("Completati schimbul fix transmis, conform regulamentului. Textul propus de UDC este: " + rules.DefaultSentExchange);
-        }
+        if (!IsEditing && _session?.Rules is ContestRules { Definition.SentExchangeLabel: { Length: > 0 } label } && string.IsNullOrWhiteSpace(SentExchange))
+            throw new ArgumentException($"Completati schimbul fix transmis ({label}), conform regulamentului.");
     }
     private void EnsureIdle() { if (_host.IsBusy) throw new InvalidOperationException("Asteptati terminarea emisiei sau apasati STOP."); }
     private void EnsureSession() { if (_session == null) throw new InvalidOperationException("Creati sau deschideti o sesiune."); }
@@ -363,9 +407,9 @@ public sealed partial class ContestViewModel : ObservableObject
     {
         _macros = null;
         _macroError = null;
-        if (_definition != null)
+        if (_rules != null)
         {
-            try { _macros = ContestMacros.LoadOrCreate(_files.MacroPath(_definition.FileName)); }
+            try { _macros = ContestMacros.LoadOrCreate(_files.MacroPath(_rules.Definition.Id)); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
             {
                 _macroError = "Macro-uri: " + error.Message;
@@ -375,8 +419,33 @@ public sealed partial class ContestViewModel : ObservableObject
         NotifyMacros();
     }
 
+    /// <summary>Macro-urile F1-F7 s-au schimbat (concurs, Run/S&amp;P, editare): decodorul le reia pe butoanele lui.</summary>
+    public event Action? MacrosChanged;
+
+    /// <summary>Macro-urile F1-F7 ale modului curent (Run sau S&amp;P), cu numele si textul lor.</summary>
+    public IReadOnlyList<MacroSettings> CurrentMacros
+    {
+        get
+        {
+            var macros = _macros ?? ContestMacros.Defaults();
+            return Enumerable.Range(0, ContestMacros.Count).Select(slot => macros.Get(SearchAndPounce, slot))
+                .Select(m => new MacroSettings { Name = m.Name, Text = m.Text }).ToList();
+        }
+    }
+
+    /// <summary>
+    /// F1-F7 apasat in decodor cat e deschisa fereastra Contest: acelasi lucru ca in fereastra Contest
+    /// (serialul se fixeaza la F2). False = nu s-a trimis; motivul e in <see cref="Status"/>.
+    /// </summary>
+    public bool SendSlot(int slot) => Run(() => Send(slot switch
+    {
+        0 => "CQ", 1 => "REPORT", 2 => "AGN", 3 => "TU", 4 => "F5", 5 => "F6", 6 => "F7",
+        _ => throw new ArgumentOutOfRangeException(nameof(slot))
+    }));
+
     private void NotifyMacros()
     {
+        MacrosChanged?.Invoke();
         OnPropertyChanged(nameof(F1Label));
         OnPropertyChanged(nameof(F2Label));
         OnPropertyChanged(nameof(F3Label));
@@ -391,7 +460,7 @@ public sealed partial class ContestViewModel : ObservableObject
 
     internal void SaveMacro(int slot, ContestMacro value)
     {
-        var path = _files.MacroPath(_definition?.FileName ?? throw new InvalidOperationException("Alegeti un UDC."));
+        var path = _files.MacroPath(_rules?.Definition.Id ?? throw new InvalidOperationException("Alegeti un concurs."));
         // Re-read to preserve edits made to other slots since this session was opened.
         var updated = ContestMacros.LoadOrCreate(path).With(SearchAndPounce, slot, value);
         ContestFiles.AtomicWrite(path, updated.Serialize());
@@ -401,7 +470,7 @@ public sealed partial class ContestViewModel : ObservableObject
         Status = "Macro salvat in " + System.IO.Path.GetFileName(path);
     }
 
-    private ContestMacros RequireMacros() => _macros ?? throw new InvalidOperationException(_macroError ?? "Alegeti un UDC.");
+    private ContestMacros RequireMacros() => _macros ?? throw new InvalidOperationException(_macroError ?? "Alegeti un concurs.");
 
     private string RenderMacro(ContestMacro macro, bool preview)
     {
@@ -411,7 +480,9 @@ public sealed partial class ContestViewModel : ObservableObject
         if (preview && serial == null && _session?.Rules.UsesSerialNumbers == true)
             serial = _session.NextSerial;
         string fixedExchange = (_pending?.FixedExchange ?? SentExchange).Trim();
-        string exchange = string.Join(" ", new[] { serial?.ToString("D3", CultureInfo.InvariantCulture), fixedExchange }
+        string? time = _session?.Rules is ContestRules { Definition.SendsTime: true }
+            ? (_pending?.Time ?? DateTimeOffset.UtcNow).UtcDateTime.ToString("HHmm", CultureInfo.InvariantCulture) : null;
+        string exchange = string.Join(" ", new[] { serial?.ToString("D3", CultureInfo.InvariantCulture), time, fixedExchange }
             .Where(value => !string.IsNullOrWhiteSpace(value)));
         return ContestMacros.Render(macro, key => key switch
         {
@@ -463,53 +534,6 @@ public sealed partial class ContestViewModel : ObservableObject
         Status = "Mesaj acceptat pentru emisie. Logarea QSO-ului se face explicit.";
     }
 
-    private void RefreshHistorySuggestion()
-    {
-        string call = Entry.Callsign.Trim();
-        if (_appliedHistory is { } applied && !call.Equals(applied.Call, StringComparison.OrdinalIgnoreCase))
-        {
-            _appliedHistory = null;
-            if (Entry.Exchange == applied.Year) Entry.Exchange = "";
-        }
-
-        Qso? source = null;
-        // UDC's generic Value can contain a different exchange in each contest.
-        // Only reuse it for the known RTTYops birth-year exchange.
-        if (!IsEditing && call.Length > 0 && string.IsNullOrWhiteSpace(Entry.Exchange)
-            && _session?.Rules is UdcContestRules { UsesSerialNumbers: false } rules
-            && rules.Name.Equals("RY_OPSWWDX", StringComparison.OrdinalIgnoreCase)
-            && rules.CabrilloName.Equals("RTTY-OPS-WW-DX", StringComparison.OrdinalIgnoreCase))
-        {
-            var matches = _session.Contacts.Where(q => q.Station.Callsign.Equals(call, StringComparison.OrdinalIgnoreCase)
-                && q.Received.Serial == null && IsYear(q.Received.Value)).ToArray();
-            if (matches.Select(q => q.Received.Value.Trim()).Distinct().Count() == 1)
-                source = matches.MaxBy(q => q.Time);
-        }
-
-        if (_historySource == source) return;
-        _historySource = source;
-        OnPropertyChanged(nameof(HasHistorySuggestion));
-        OnPropertyChanged(nameof(HistorySuggestion));
-        CommandManager.InvalidateRequerySuggested();
-    }
-
-    private static bool IsYear(string value)
-    {
-        string year = value.Trim();
-        return year.Length == 4 && int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-            && number >= 1900 && number <= DateTime.UtcNow.Year;
-    }
-
-    private void ApplyHistorySuggestion()
-    {
-        EnsureIdle();
-        RefreshHistorySuggestion();
-        if (_historySource is not { } source) return;
-        string year = source.Received.Value.Trim();
-        _appliedHistory = (source.Station.Callsign, year);
-        Entry.Exchange = year;
-    }
-
     // ------------------------------------------------------------------
     // Decodor: culorile indicativelor (dublu / multiplicator nou)
     // ------------------------------------------------------------------
@@ -528,12 +552,13 @@ public sealed partial class ContestViewModel : ObservableObject
     {
         _callStates.Clear();
         _previewContext = null;
+        OnPropertyChanged(nameof(EntryIsDupe));
         JournalChanged?.Invoke();
     }
 
     /// <summary>
     /// Starea unui indicativ auzit, pe banda curenta: dublu, multiplicator nou sau QSO valid
-    /// (HamContest <c>UdcContestRules.Preview</c>). Multiplicatorii care vin din indicativ (tara, prefix
+    /// (HamContest <c>ContestRules.CreatePreview</c>). Multiplicatorii care vin din indicativ (tara, prefix
     /// WPX, zona din cty.dat) se vad inainte de QSO; cei din schimb (sectiune, numar) abia la logare.
     /// "Dublu" = lucrat deja pe banda/modul cerut de regulament. Fara sesiune sau frecventa cunoscuta:
     /// None. Rezultatele se pastreaza pana la urmatoarea schimbare a jurnalului sau a benzii.
@@ -561,13 +586,13 @@ public sealed partial class ContestViewModel : ObservableObject
     {
         try
         {
-            var rules = (UdcContestRules)_session!.Rules;
-            var station = _resolver.Resolve(call, rules.RequiredCountryIdentityKind);
+            var rules = (ContestRules)_session!.Rules;
+            var station = _resolver.Resolve(call, CountryIdentityKind.Dxcc);
             // HamContest evalueaza statia fara schimbul primit (Score cere un QSO complet)
             _previewContext ??= rules.CreatePreview(_session.Contacts, _session.OwnStation);
             var preview = _previewContext.Evaluate(station, frequencyHz, ContactMode.RTTY);
             if (preview.IsWorked) return ContestCallState.Dupe;
-            return preview.NewMultipliers.Any(m => m.CountsForScore) ? ContestCallState.NewMultiplier : ContestCallState.Needed;
+            return preview.NewMultipliers.Length != 0 ? ContestCallState.NewMultiplier : ContestCallState.Needed;
         }
         catch (ArgumentException) { return ContestCallState.None; }   // indicativ nerezolvat: fara culoare de concurs
     }
@@ -585,7 +610,7 @@ public sealed partial class ContestViewModel : ObservableObject
 
     /// <summary>
     /// Click pe un cuvant din terminal (nu indicativ): un RST 5x9 / 5NN = RST primit; un numar = Nr. primit
-    /// daca concursul are seriale si campul e gol; altfel primul camp gol cerut de definitia UDC (vezi
+    /// daca concursul are seriale si campul e gol; altfel primul camp gol cerut de concurs (vezi
     /// <see cref="GrabTarget"/>).
     /// Cuvintele uzuale (DE, TU, K, CQ...) sunt ignorate.
     /// </summary>
@@ -636,7 +661,7 @@ public sealed partial class ContestViewModel : ObservableObject
 
     // schimbul primit: Nr. sau oricare camp cerut de concurs (nume, sectiune, locator...), nu doar "Schimb primit"
     private bool HasReceived => Entry.Serial.Trim().Length != 0 || Entry.Exchange.Trim().Length != 0
-        || (_fields ?? Array.Empty<ReceivedField>()).Any(f => f is not (ReceivedField.Report or ReceivedField.Comment) && Value(f).Trim().Length != 0);
+        || (Fields ?? Array.Empty<ReceivedField>()).Any(f => f is not (ReceivedField.Report or ReceivedField.Comment) && Value(f).Trim().Length != 0);
 
     /// <summary>
     /// Enter in formular. Cu ESM:
@@ -674,7 +699,6 @@ public sealed partial class ContestViewModel : ObservableObject
     public void RefreshPreview()
     {
         if (_updating) return;
-        RefreshHistorySuggestion();
         if (_session == null) return;
         if (string.IsNullOrWhiteSpace(Entry.Callsign) && !IsReserved && !IsEditing)
         { Preview = "Selectati un indicativ din decodor sau completati formularul."; return; }
@@ -686,7 +710,8 @@ public sealed partial class ContestViewModel : ObservableObject
             if (!errors.IsEmpty) { Preview = "De verificat: " + string.Join("; ", errors.Select(e => e.Message)); return; }
             var existing = _session.Contacts.Where(q => q.Id != candidate.Id);
             var result = _session.Rules.Score(existing.Append(candidate), _session.OwnStation).Contacts.First(r => r.Qso.Id == candidate.Id);
-            Preview = result.IsDupe ? "DUBLU — QSO-ul va ramane in jurnal, cu zero puncte." : $"Valid · {result.Points} puncte · {result.NewMultipliers.Length} multiplicatori noi";
+            Preview = result.IsDupe ? "DUBLU — QSO-ul va ramane in jurnal, marcat dublu."
+                : result.NewMultipliers.IsEmpty ? "Valid" : "Valid · multiplicator nou: " + string.Join(", ", result.NewMultipliers.Select(m => m.Key));
         }
         catch (Exception error) { Preview = error.Message; }
     }
@@ -697,13 +722,13 @@ public sealed partial class ContestViewModel : ObservableObject
         {
             var score = _session.Score();
             foreach (var item in score.Contacts.Reverse()) Contacts.Add(new(item.Qso, item.IsDupe, item.Points, item.NewMultipliers));
-            Summary = $"{Contacts.Count} QSO · {score.Contacts.Count(q => q.IsDupe)} duble · {score.QsoPoints} puncte · {score.ScoringMultipliers} mult. · SCOR {score.Total}";
+            Summary = $"{Contacts.Count} QSO · {score.Contacts.Count(q => q.IsDupe)} duble · {score.Multipliers} multiplicatori";
         }
         NotifyState(); RefreshPreview(); InvalidateCallStates();
     }
     private void NotifyState()
     {
-        foreach (string property in new[] { nameof(HasSession), nameof(IsSetup), nameof(IsReserved), nameof(CanChangeCall), nameof(CanChangeSent), nameof(IsEditing), nameof(LogButtonText), nameof(SessionTitle), nameof(SerialText), nameof(SentReport), nameof(SentExchange) }) OnPropertyChanged(property);
+        foreach (string property in new[] { nameof(HasSession), nameof(IsSetup), nameof(IsReserved), nameof(CanChangeCall), nameof(CanChangeSent), nameof(IsEditing), nameof(LogButtonText), nameof(SessionTitle), nameof(SerialText), nameof(SentReport), nameof(SentExchange), nameof(SentExchangeLabel), nameof(ShowSentExchange), nameof(EntryIsDupe) }) OnPropertyChanged(property);
         UpdateFields();
         CommandManager.InvalidateRequerySuggested();
     }

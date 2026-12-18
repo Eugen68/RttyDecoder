@@ -32,10 +32,9 @@
             </MenuItem>
             <MenuItem Header="_Contest">
                 <MenuItem Header="Deschide fereastra de _concurs..." Click="OnOpenContest" InputGestureText="Ctrl+Shift+C"
-                          ToolTip="Fereastra separata: UDC, schimburi, seriale, jurnal, ADIF si Cabrillo" />
+                          ToolTip="Fereastra separata: concursul din lista, schimburi, seriale, jurnal, ADIF si Cabrillo" />
                 <Separator />
-                <MenuItem Header="Folder definitii _UDC" Click="OnContestDefinitionsFolder" />
-                <MenuItem Header="Folder liste _SEC" Click="OnContestSupportFolder" />
+                <MenuItem Header="Folder concursuri _proprii" Click="OnContestDefinitionsFolder" />
                 <MenuItem Header="Folder _sesiuni salvate" Click="OnContestSessionsFolder" />
             </MenuItem>
             <MenuItem Header="S_kimmer">

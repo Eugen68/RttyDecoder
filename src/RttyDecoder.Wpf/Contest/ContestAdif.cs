@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using HamContest;
-using HamContest.Udc;
+
 using RttyDecoder.Core.Logging;
 
 namespace RttyDecoder.Wpf.Contest;
@@ -42,7 +42,7 @@ public static class ContestAdif
             Field("STX_STRING", string.Join(" ", new[] { qso.Sent.Serial?.ToString("D3", CultureInfo.InvariantCulture), qso.Sent.Value }.Where(v => !string.IsNullOrEmpty(v))));
             Field("SRX_STRING", string.Join(" ", new[] { qso.Received.Serial?.ToString("D3", CultureInfo.InvariantCulture), qso.Received.Value, qso.Received.Name, qso.Received.Misc, qso.Received.Section, qso.Received.Grid }.Where(v => !string.IsNullOrEmpty(v))));
             Field("NAME", qso.Received.Name); Field("GRIDSQUARE", qso.Received.Grid); Field("COMMENT", qso.Received.Comment);
-            Field("CONTEST_ID", (session.Rules as UdcContestRules)?.CabrilloName ?? session.Rules.Name);
+            Field("CONTEST_ID", (session.Rules as ContestRules)?.CabrilloName ?? session.Rules.Name);
             // statia proprie: locatorul din sesiune (concursul) are intaietate
             if (station != null)
                 foreach (var (key, value) in station.AdifFields())

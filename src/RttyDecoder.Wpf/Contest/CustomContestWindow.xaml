@@ -1,0 +1,55 @@
+<Window x:Class="RttyDecoder.Wpf.Contest.CustomContestWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Concurs al meu" Width="520" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"
+        Background="{DynamicResource Rtty.Background}" Foreground="{DynamicResource Rtty.Foreground}"
+        FontFamily="Segoe UI" FontSize="12">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/RttyDecoder.Wpf;component/Theme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="CheckBox"><Setter Property="Margin" Value="0,3,14,3" /><Setter Property="Foreground" Value="{DynamicResource Rtty.Foreground}" /></Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <StackPanel Margin="16">
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+            <TextBlock Text="Numele concursului:" VerticalAlignment="Center" />
+            <TextBox x:Name="NameBox" Grid.Column="1" Style="{StaticResource Rtty.Input}" Height="24" Margin="0,2" MaxLength="60" />
+            <TextBlock Grid.Row="1" Text="Nume Cabrillo:" VerticalAlignment="Center" />
+            <TextBox x:Name="CabrilloBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource Rtty.Input}" Height="24" Margin="0,2" MaxLength="40" CharacterCasing="Upper"
+                     ToolTip="Randul CONTEST: din fisierul Cabrillo, cum il cere organizatorul (de exemplu YO-DX-HF)" />
+            <TextBlock Grid.Row="2" Text="Schimb fix transmis:" VerticalAlignment="Center" />
+            <TextBox x:Name="SentBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource Rtty.Input}" Height="24" Margin="0,2" CharacterCasing="Upper"
+                     ToolTip="Ce trimiti in afara de RST si serial: judetul, zona, numele... Poate folosi {CQZ} {ITUZ} {NAME} {QTH} {GRID} {JUD} din Setari &gt; Statia mea. Gol = nimic fix." />
+        </Grid>
+        <CheckBox x:Name="SerialBox" Content="Trimit numar de ordine (serial 001, 002...)" Margin="0,8,0,3" IsChecked="True" />
+        <TextBlock Text="Primesc:" Margin="0,8,0,2" FontWeight="SemiBold" />
+        <WrapPanel>
+            <CheckBox x:Name="ReportBox" Content="RST" IsChecked="True" />
+            <CheckBox x:Name="NrBox" Content="Numar" IsChecked="True" />
+            <CheckBox x:Name="NameFieldBox" Content="Nume" />
+        </WrapPanel>
+        <Grid Margin="0,4,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <TextBlock Text="Alt schimb primit:" VerticalAlignment="Center" />
+            <TextBox x:Name="ExchangeBox" Grid.Column="1" Style="{StaticResource Rtty.Input}" Height="24" Margin="0,2" MaxLength="20"
+                     ToolTip="Numele campului, daca se mai primeste ceva (Judet, Zona, Stat...). Gol = nimic." />
+        </Grid>
+        <TextBlock Text="Duble:" Margin="0,8,0,2" FontWeight="SemiBold" />
+        <WrapPanel>
+            <RadioButton x:Name="DupeBandBox" Content="pe fiecare banda" IsChecked="True" Margin="0,3,14,3" Foreground="{DynamicResource Rtty.Foreground}" />
+            <RadioButton x:Name="DupeContestBox" Content="o data in tot concursul" Margin="0,3,14,3" Foreground="{DynamicResource Rtty.Foreground}" />
+        </WrapPanel>
+        <CheckBox x:Name="DxccBox" Content="Arata tarile DXCC noi pe banda (multiplicatori)" Margin="0,8,0,3" IsChecked="True" />
+        <TextBlock Foreground="{StaticResource Rtty.Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
+                   Text="Se salveaza ca fisier JSON in folderul concursurilor proprii (Setari &gt; Folder concursuri proprii). Acelasi nume suprascrie concursul existent; sesiunile deja incepute isi pastreaza regulile." />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Anuleaza" Width="90" IsCancel="True" />
+            <Button Content="Salveaza" Width="90" IsDefault="True" Style="{StaticResource Rtty.PrimaryButton}" Click="OnSave" />
+        </StackPanel>
+    </StackPanel>
+</Window>

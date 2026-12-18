@@ -25,7 +25,5 @@
     <EmbeddedResource Include="Help\Topics\*.md" LogicalName="RttyDecoder.Wpf.Help.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../../external/HamContest/samples/DEMO-RTTY.udc" LogicalName="RttyDecoder.Contest.DEMO-RTTY.udc" />
-    <EmbeddedResource Include="../../external/HamContest/samples/DEMO.sec" LogicalName="RttyDecoder.Contest.DEMO.sec" />
   </ItemGroup>
 </Project>
