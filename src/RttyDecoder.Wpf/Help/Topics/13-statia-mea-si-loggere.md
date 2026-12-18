@@ -45,7 +45,8 @@ N1MM vrea portul COM al statiei numai pentru el. Ca sa nu-l luam unul altuia, Rt
 Ce face:
 - citirile lui N1MM (frecventa, VFO-B, modul, emisia, split-ul) primesc raspuns din ce stie deja RttyDecoder, fara sa ajunga la statie;
 - comenzile lui N1MM (QSY, modul, VFO-B, PTT) pleaca la statia reala prin RttyDecoder;
-- split-ul cerut de N1MM nu se aplica inca; comenzile necunoscute primesc "?;", ca de la statie;
+- volumul, microfonul si VOX-ul (pe care N1MM le citeste mereu) primesc raspuns din ce a pus N1MM, fara sa ajunga la statie;
+- split-ul cerut de N1MM nu se aplica inca; citirile necunoscute primesc "?;", ca de la statie, iar setarile necunoscute nu primesc nimic (un raspuns in plus ar decala toate raspunsurile urmatoare);
 - cu statia deconectata, emulatorul tace (N1MM vede o statie oprita);
 - fiecare comanda primita si raspunsul se scriu in **Jurnal\Cat_*.txt** (citirile repetate doar cand se schimba raspunsul; cele necunoscute cu "!" in fata). Trimite fisierul daca ceva nu merge: arata exact ce a cerut N1MM.
 
