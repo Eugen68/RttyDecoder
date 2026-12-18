@@ -96,7 +96,7 @@ public class LoggingTests
     [Fact]
     public void Log4OmPrimesteIndicativulSiQsoUl()
     {
-        var (link, sent) = Link(new LoggerSettings { Kind = LoggerKind.Log4Om, Log4OmHost = "10.0.0.5" });
+        var (link, sent) = Link(new LoggerSettings { Log4OmHost = "10.0.0.5" });
         Assert.True(link.CallsignChanged("dl1ab"));
         Assert.False(link.CallsignChanged("DL1AB"));                 // acelasi: nu se mai trimite
         Assert.True(link.QsoLogged("<CALL:5>DL1AB<EOR>"));
@@ -108,7 +108,7 @@ public class LoggingTests
         var qso = all.Single(s => s.Port == LoggerSettings.Log4OmQsoDefaultPort);
         Assert.Equal(WsjtxMessage.Kind.LoggedAdif, WsjtxMessage.ReadHeader(qso.Data).Kind);
 
-        link.Settings = new LoggerSettings { Kind = LoggerKind.Log4Om, Log4OmFormat = Log4OmQsoFormat.Adif, Log4OmQsoPort = 2333 };
+        link.Settings = new LoggerSettings { Log4OmFormat = Log4OmQsoFormat.Adif, Log4OmQsoPort = 2333 };
         Assert.True(link.QsoLogged("<CALL:5>DL1AB<EOR>"));
         var adif = Wait(link, sent).Last();
         Assert.Equal(2333, adif.Port);
@@ -120,9 +120,8 @@ public class LoggingTests
     {
         foreach (var settings in new[]
                  {
-                     new LoggerSettings(),                                                     // niciunul
-                     new LoggerSettings { Kind = LoggerKind.N1mm },                            // N1MM: inca nimic
-                     new LoggerSettings { Kind = LoggerKind.Log4Om, Log4OmCallOn = false, Log4OmQsoOn = false },
+                     new LoggerSettings { Log4OmOn = false },                                  // Log4OM oprit (N1MM: inca nimic)
+                     new LoggerSettings { Log4OmCallOn = false, Log4OmQsoOn = false },
                  })
         {
             var (link, sent) = Link(settings);
@@ -135,10 +134,22 @@ public class LoggingTests
     [Fact]
     public void EroareaDeReteaNuOpresteNimic()
     {
-        var link = new LoggerLink((_, _, _) => throw new System.Net.Sockets.SocketException(10051)) { Settings = new() { Kind = LoggerKind.Log4Om } };
+        var link = new LoggerLink((_, _, _) => throw new System.Net.Sockets.SocketException(10051)) { Settings = new() };
         Assert.True(link.CallsignChanged("DL1AB"));
         Assert.True(link.Flush().Wait(TimeSpan.FromSeconds(30)));
         Assert.StartsWith("127.0.0.1:2241", link.LastError);
+    }
+
+    [Fact]
+    public void AmandouaLoggerelePornteImplicit()
+    {
+        var s = new LoggerSettings();
+        Assert.True(s.Log4OmOn);
+        Assert.True(s.N1mmOn);
+        // setarile vechi ("Kind": "Log4Om") se citesc fara eroare: amandoua pornite
+        var old = System.Text.Json.JsonSerializer.Deserialize<LoggerSettings>("{\"Kind\":\"Log4Om\",\"Log4OmQsoPort\":2238}")!;
+        Assert.True(old.Log4OmOn && old.N1mmOn);
+        Assert.Equal(2238, old.Log4OmQsoPort);
     }
 
     [Fact]

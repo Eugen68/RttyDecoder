@@ -18,9 +18,9 @@
 - Variabilele merg in macro-urile F1-F8 ale decodorului si in cele ale ferestrei de concurs (de exemplu `{CALL} 599 {CQZ}` la CQ WW RTTY, `{CALL} 599 {JUD}` la concursurile YO). Daca un camp folosit nu e completat, macro-ul nu pleaca si mesajul spune ce lipseste.
 - In ADIF diacriticele se scriu fara semne (Bacău → Bacau): ADI accepta doar ASCII.
 
-## Programul de log
+## Programele de log
 
-Unul singur deodata: **Niciunul**, **Log4OM** sau **N1MM Logger+**.
+**Log4OM** si **N1MM Logger+** sunt pornite amandoua din fabricatie: rulezi pe care vrei (log zilnic sau concurs) fara sa mai treci prin setari. Cel care nu ruleaza nu deranjeaza: mesajele UDP catre un program oprit se pierd fara eroare. Bifa din titlul fiecaruia il opreste de tot, daca nu-l folosesti niciodata.
 
 ### Log4OM
 
@@ -32,7 +32,7 @@ Unul singur deodata: **Niciunul**, **Log4OM** sau **N1MM Logger+**.
 
 ### N1MM Logger+
 
-In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra **Digital Interface** a N1MM (ca fldigi, prin XML-RPC pe portul **7362**), iar N1MM va comanda statia. Deocamdata, cu N1MM ales, nu se trimite nimic.
+In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra **Digital Interface** a N1MM (ca fldigi, prin XML-RPC pe portul **7362**), iar N1MM va comanda statia. Cand inchizi N1MM, RttyDecoder preia din nou statia. Deocamdata nu se trimite nimic catre N1MM.
 
 ## Spoturi din skimmer pentru logger
 

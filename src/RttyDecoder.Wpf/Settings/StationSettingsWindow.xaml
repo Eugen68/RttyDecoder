@@ -41,19 +41,14 @@
         </Grid>
         <TextBlock Style="{StaticResource Note}" Text="In macro-uri: {MYCALL} {GRID} {QTH} {NAME} {CQZ} {ITUZ} {JUD}. Datele merg si in QSO-urile trimise logger-ului (MY_GRIDSQUARE, MY_CITY, MY_NAME, MY_CQ_ZONE, MY_ITU_ZONE, MY_CNTY)." />
 
-        <!-- programul de log -->
-        <TextBlock Text="Programul de log" Style="{StaticResource Head}" />
-        <StackPanel Orientation="Horizontal">
-            <RadioButton Content="Niciunul" IsChecked="{Binding IsNone}" GroupName="Logger" />
-            <RadioButton Content="Log4OM" IsChecked="{Binding IsLog4Om}" GroupName="Logger" />
-            <RadioButton Content="N1MM Logger+" IsChecked="{Binding IsN1mm}" GroupName="Logger" />
-        </StackPanel>
-        <TextBlock Style="{StaticResource Note}" Text="Un singur program de log deodata (cel pornit)." />
+        <!-- programele de log -->
+        <TextBlock Text="Programele de log" Style="{StaticResource Head}" />
+        <TextBlock Style="{StaticResource Note}" Text="Amandoua pornite: rulezi Log4OM sau N1MM Logger+ si RttyDecoder lucreaza cu cel pornit, fara sa vii aici. Debifeaza doar daca vrei sa opresti unul." />
 
-        <Border BorderBrush="#3A3A3A" BorderThickness="1" Padding="10,4" Margin="0,6,0,0" IsEnabled="{Binding IsLog4Om}">
+        <Border BorderBrush="#3A3A3A" BorderThickness="1" Padding="10,4" Margin="0,6,0,0">
             <StackPanel>
-                <TextBlock Text="Log4OM" FontWeight="SemiBold" Margin="0,2,0,2" />
-                <Grid>
+                <CheckBox Content="Log4OM" FontWeight="SemiBold" IsChecked="{Binding Log4OmOn}" />
+                <Grid IsEnabled="{Binding Log4OmOn}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
                     <TextBlock Text="Adresa" Style="{StaticResource Lbl}" />
@@ -80,14 +75,14 @@
             </StackPanel>
         </Border>
 
-        <Border BorderBrush="#3A3A3A" BorderThickness="1" Padding="10,4" Margin="0,6,0,0" IsEnabled="{Binding IsN1mm}">
+        <Border BorderBrush="#3A3A3A" BorderThickness="1" Padding="10,4" Margin="0,6,0,0">
             <StackPanel>
-                <TextBlock Text="N1MM Logger+" FontWeight="SemiBold" Margin="0,2,0,2" />
-                <StackPanel Orientation="Horizontal">
+                <CheckBox Content="N1MM Logger+" FontWeight="SemiBold" IsChecked="{Binding N1mmOn}" />
+                <StackPanel Orientation="Horizontal" IsEnabled="{Binding N1mmOn}">
                     <TextBlock Text="Portul (ca fldigi)" Style="{StaticResource Lbl}" Width="140" />
                     <TextBox Width="60" Text="{Binding N1mmPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul XML-RPC al fldigi (implicit 7362)" />
                 </StackPanel>
-                <TextBlock Style="{StaticResource Note}" Text="In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra Digital Interface a N1MM (in locul fldigi), iar N1MM va comanda statia. Deocamdata nu se trimite nimic." />
+                <TextBlock Style="{StaticResource Note}" Text="In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra Digital Interface a N1MM (in locul fldigi), iar cat e conectat N1MM va comanda statia; cand il inchizi, RttyDecoder reia statia. Deocamdata nu se trimite nimic." />
             </StackPanel>
         </Border>
 

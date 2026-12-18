@@ -12,9 +12,8 @@ namespace RttyDecoder.Wpf.Settings;
 public sealed class StationSettingsModel : ObservableObject
 {
     private string _myCall, _grid, _qth, _name, _cqZone, _ituZone, _county;
-    private LoggerKind _kind;
     private string _log4OmHost, _log4OmQsoPort, _log4OmCallPort, _n1mmPort, _spotPort;
-    private bool _log4OmQsoOn, _log4OmCallOn, _spotServer, _spotFromNetwork;
+    private bool _log4OmOn, _n1mmOn, _log4OmQsoOn, _log4OmCallOn, _spotServer, _spotFromNetwork;
     private Log4OmQsoFormat _format;
 
     public StationSettingsModel(string myCall, MyStation station, LoggerSettings logger, bool spotServer, int spotPort, bool spotFromNetwork)
@@ -23,7 +22,8 @@ public sealed class StationSettingsModel : ObservableObject
         _grid = station.Grid; _qth = station.Qth; _name = station.Name; _county = station.County;
         _cqZone = station.CqZone > 0 ? station.CqZone.ToString(CultureInfo.InvariantCulture) : "";
         _ituZone = station.ItuZone > 0 ? station.ItuZone.ToString(CultureInfo.InvariantCulture) : "";
-        _kind = logger.Kind;
+        _log4OmOn = logger.Log4OmOn;
+        _n1mmOn = logger.N1mmOn;
         _log4OmHost = logger.Log4OmHost;
         _log4OmQsoOn = logger.Log4OmQsoOn;
         _log4OmQsoPort = logger.Log4OmQsoPort.ToString(CultureInfo.InvariantCulture);
@@ -46,18 +46,10 @@ public sealed class StationSettingsModel : ObservableObject
     public string County { get => _county; set => Set(ref _county, value ?? ""); }
 
     // ---- programul de log
-    public LoggerKind Kind
-    {
-        get => _kind;
-        set
-        {
-            if (!Set(ref _kind, value)) return;
-            OnPropertyChanged(nameof(IsNone)); OnPropertyChanged(nameof(IsLog4Om)); OnPropertyChanged(nameof(IsN1mm));
-        }
-    }
-    public bool IsNone { get => _kind == LoggerKind.None; set { if (value) Kind = LoggerKind.None; } }
-    public bool IsLog4Om { get => _kind == LoggerKind.Log4Om; set { if (value) Kind = LoggerKind.Log4Om; } }
-    public bool IsN1mm { get => _kind == LoggerKind.N1mm; set { if (value) Kind = LoggerKind.N1mm; } }
+    /// <summary>Log4OM: indicativul si QSO-urile (cand Log4OM ruleaza).</summary>
+    public bool Log4OmOn { get => _log4OmOn; set => Set(ref _log4OmOn, value); }
+    /// <summary>N1MM Logger+: RttyDecoder asteapta conectarea lui (cand N1MM ruleaza).</summary>
+    public bool N1mmOn { get => _n1mmOn; set => Set(ref _n1mmOn, value); }
 
     public string Log4OmHost { get => _log4OmHost; set => Set(ref _log4OmHost, value ?? ""); }
     public bool Log4OmQsoOn { get => _log4OmQsoOn; set => Set(ref _log4OmQsoOn, value); }
@@ -85,13 +77,13 @@ public sealed class StationSettingsModel : ObservableObject
         if (!Zone(_cqZone, 40, out _)) return "Zona CQ: un numar intre 1 si 40 (sau gol).";
         if (!Zone(_ituZone, 90, out _)) return "Zona ITU: un numar intre 1 si 90 (sau gol).";
         if (_county.Trim().Any(c => !char.IsAsciiLetterOrDigit(c))) return "Judetul: doar litere si cifre (de exemplu BC).";
-        if (_kind == LoggerKind.Log4Om)
+        if (_log4OmOn)
         {
             if (_log4OmHost.Trim().Length == 0 || _log4OmHost.Trim().Any(char.IsWhiteSpace)) return "Log4OM: adresa calculatorului (de obicei 127.0.0.1).";
             if (!Port(_log4OmQsoPort, out _)) return "Log4OM: portul pentru QSO-uri trebuie sa fie intre 1 si 65535.";
             if (!Port(_log4OmCallPort, out _)) return "Log4OM: portul Remote Control trebuie sa fie intre 1 si 65535.";
         }
-        if (_kind == LoggerKind.N1mm && !Port(_n1mmPort, out _)) return "N1MM: portul trebuie sa fie intre 1 si 65535.";
+        if (_n1mmOn && !Port(_n1mmPort, out _)) return "N1MM: portul trebuie sa fie intre 1 si 65535.";
         if (!Port(_spotPort, out _)) return "Spoturi: portul trebuie sa fie intre 1 si 65535.";
         return null;
     }
@@ -114,7 +106,8 @@ public sealed class StationSettingsModel : ObservableObject
         {
             var s = new LoggerSettings
             {
-                Kind = _kind,
+                Log4OmOn = _log4OmOn,
+                N1mmOn = _n1mmOn,
                 Log4OmHost = _log4OmHost.Trim(),
                 Log4OmQsoOn = _log4OmQsoOn,
                 Log4OmQsoPort = Port(_log4OmQsoPort, out int q) ? q : LoggerSettings.Log4OmQsoDefaultPort,
