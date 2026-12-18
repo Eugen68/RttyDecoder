@@ -45,13 +45,23 @@ public sealed class LoggerLink
         return true;
     }
 
+    private readonly object _gate = new();
+    private Task _pending = Task.CompletedTask;
+
+    /// <summary>Se termina cand au plecat toate mesajele trimise pana acum (pentru teste si la inchidere).</summary>
+    public Task Flush()
+    {
+        lock (_gate) return _pending;
+    }
+
     private void Fire(string host, int port, byte[] data)
     {
-        _ = Task.Run(async () =>
+        var task = Task.Run(async () =>
         {
             try { await _send(host, port, data).ConfigureAwait(false); LastError = null; }
             catch (Exception e) { LastError = $"{host}:{port} - {e.Message}"; }
         });
+        lock (_gate) _pending = Task.WhenAll(_pending, task);
     }
 
     private static async Task SendUdpAsync(string host, int port, byte[] data)

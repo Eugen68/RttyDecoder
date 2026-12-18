@@ -87,9 +87,9 @@ public class LoggingTests
         return (link, sent);
     }
 
-    private static List<Sent> Wait(List<Sent> sent, int count)
+    private static List<Sent> Wait(LoggerLink link, List<Sent> sent)
     {
-        for (int i = 0; i < 200; i++) { lock (sent) if (sent.Count >= count) break; Thread.Sleep(5); }
+        Assert.True(link.Flush().Wait(TimeSpan.FromSeconds(30)));
         lock (sent) return sent.ToList();
     }
 
@@ -100,7 +100,7 @@ public class LoggingTests
         Assert.True(link.CallsignChanged("dl1ab"));
         Assert.False(link.CallsignChanged("DL1AB"));                 // acelasi: nu se mai trimite
         Assert.True(link.QsoLogged("<CALL:5>DL1AB<EOR>"));
-        var all = Wait(sent, 2);
+        var all = Wait(link, sent);
         Assert.Equal(2, all.Count);
         var call = all.Single(s => s.Port == LoggerSettings.Log4OmRemoteDefaultPort);
         Assert.Equal("10.0.0.5", call.Host);
@@ -110,7 +110,7 @@ public class LoggingTests
 
         link.Settings = new LoggerSettings { Kind = LoggerKind.Log4Om, Log4OmFormat = Log4OmQsoFormat.Adif, Log4OmQsoPort = 2333 };
         Assert.True(link.QsoLogged("<CALL:5>DL1AB<EOR>"));
-        var adif = Wait(sent, 3).Last();
+        var adif = Wait(link, sent).Last();
         Assert.Equal(2333, adif.Port);
         Assert.Equal("<CALL:5>DL1AB<EOR>", Encoding.UTF8.GetString(adif.Data));
     }
@@ -128,8 +128,7 @@ public class LoggingTests
             var (link, sent) = Link(settings);
             Assert.False(link.CallsignChanged("DL1AB"));
             Assert.False(link.QsoLogged("<CALL:5>DL1AB<EOR>"));
-            Thread.Sleep(20);
-            Assert.Empty(sent);
+            Assert.Empty(Wait(link, sent));
         }
     }
 
@@ -138,7 +137,7 @@ public class LoggingTests
     {
         var link = new LoggerLink((_, _, _) => throw new System.Net.Sockets.SocketException(10051)) { Settings = new() { Kind = LoggerKind.Log4Om } };
         Assert.True(link.CallsignChanged("DL1AB"));
-        for (int i = 0; i < 200 && link.LastError == null; i++) Thread.Sleep(5);
+        Assert.True(link.Flush().Wait(TimeSpan.FromSeconds(30)));
         Assert.StartsWith("127.0.0.1:2241", link.LastError);
     }
 
