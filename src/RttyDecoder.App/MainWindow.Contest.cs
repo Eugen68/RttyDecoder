@@ -21,6 +21,8 @@ public partial class MainWindow
     {
         InputBindings.Add(new KeyBinding(new RelayCommand(ShowContestWindow), Key.C, ModifierKeys.Control | ModifierKeys.Shift));
         _vm.CallsignSelected += call => { if (_contestWindow?.IsVisible == true) _contestModel?.SelectCallsign(call.Full); };
+        // QSY din skimmer: formularul trece pe statia noua (cea veche se sterge)
+        _vm.SkimmerQsyDone += call => { if (_contestWindow?.IsVisible == true) _contestModel?.Run(() => _contestModel.QsyCallsign(call)); };
         // click pe un numar / cuvant din terminal: preluat in schimbul primit
         _vm.WordSelected += word => { if (_contestWindow?.IsVisible == true) _contestModel?.Run(() => _contestModel.GrabWord(word)); };
         _vm.PropertyChanged += (_, e) =>

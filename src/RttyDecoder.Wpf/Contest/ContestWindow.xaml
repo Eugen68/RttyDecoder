@@ -85,7 +85,20 @@
                 </WrapPanel>
                 <WrapPanel Margin="0,5,0,0">
                     <StackPanel><TextBlock Text="Indicativ" /><TextBox x:Name="CallBox" Width="145" FontSize="18" FontWeight="Bold" CharacterCasing="Upper"
-                        Text="{Binding Entry.Callsign, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanChangeCall}" /></StackPanel>
+                        Text="{Binding Entry.Callsign, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanChangeCall}">
+                        <TextBox.Style>
+                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                <Style.Triggers>
+                                    <!-- lucrat deja pe banda: taiat, ca in decodor -->
+                                    <DataTrigger Binding="{Binding EntryIsDupe}" Value="True">
+                                        <Setter Property="TextDecorations" Value="Strikethrough" />
+                                        <Setter Property="Foreground" Value="#9A9A9A" />
+                                        <Setter Property="ToolTip" Value="Lucrat deja pe aceasta banda (dublu)" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBox.Style>
+                    </TextBox></StackPanel>
                     <StackPanel><TextBlock Text="Frecventa RF · kHz" /><TextBox Width="115" Text="{Binding Entry.FrequencyKhz, UpdateSourceTrigger=PropertyChanged}"
                         IsReadOnly="{Binding Entry.UseCat}" ToolTip="Frecventa RF a semnalului (Mark-ul pe RF, ca in lista statiilor), nu VFO-ul si nu tonul audio. In AFSK VFO-ul e cu ~1,5-2 kHz mai jos." /></StackPanel>
                     <CheckBox Content="CAT" IsChecked="{Binding Entry.UseCat}" VerticalAlignment="Center" Margin="0,15,12,0" ToolTip="Citeste frecventa statiei conectate; fara CAT, debifati si introduceti frecventa manual" />

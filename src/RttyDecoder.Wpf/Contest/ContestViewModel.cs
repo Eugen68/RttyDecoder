@@ -129,7 +129,7 @@ public sealed partial class ContestViewModel : ObservableObject
         EnterCommand = Command(EnterPressed, () => HasSession && !_host.IsBusy);
         Entry.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ContestEntry.Callsign)) UpdateFields();
+            if (e.PropertyName == nameof(ContestEntry.Callsign)) { UpdateFields(); OnPropertyChanged(nameof(EntryIsDupe)); }
             if (!_updating) { if (e.PropertyName == nameof(ContestEntry.UseCat)) SyncFrequency(); RefreshPreview(); }
         };
         RefreshContests(); SyncFrequency();
@@ -186,6 +186,27 @@ public sealed partial class ContestViewModel : ObservableObject
             if ((Bands.FromFrequency(frequency) ?? "") != _callStatesBand) InvalidateCallStates();
         }
     }
+    /// <summary>
+    /// QSY din skimmer pe alta statie: campurile corespondentului de dinainte se sterg (ca Alt+W, RST-ul ramane)
+    /// si se scrie indicativul statiei noi (daca e decodat). Un QSO lucrat deja apare taiat (<see cref="EntryIsDupe"/>).
+    /// </summary>
+    public void QsyCallsign(string call)
+    {
+        if (_session == null) return;
+        if (IsEditing) { Status = "Corectie in lucru: terminati-o inainte de QSY."; return; }
+        call = call.Trim().ToUpperInvariant();
+        if (call.Length != 0 && call == Entry.Callsign.Trim().ToUpperInvariant()) return;   // aceeasi statie: nimic de sters
+        ClearEntry();
+        if (call.Length == 0) return;
+        _updating = true; Entry.Callsign = call; Entry.Wpx = ContestStationResolver.SimpleWpx(call); _updating = false;
+        SyncFrequency(); RefreshPreview();
+        Status = EntryIsDupe ? $"QSY pe {call}: lucrat deja pe aceasta banda (dublu)." : $"QSY pe {call}.";
+    }
+
+    /// <summary>Indicativul din formular e lucrat deja (dublu pe banda curenta): in fereastra apare taiat.</summary>
+    public bool EntryIsDupe => _session != null && !IsEditing && Entry.Callsign.Trim().Length >= 3
+        && CallState(Entry.Callsign) == ContestCallState.Dupe;
+
     public void SelectCallsign(string call)
     {
         if (IsReserved || IsEditing) { Status = "QSO-ul curent este fixat. Logati-l sau anulati-l inainte de a alege alt indicativ."; return; }
@@ -506,6 +527,7 @@ public sealed partial class ContestViewModel : ObservableObject
     {
         _callStates.Clear();
         _previewContext = null;
+        OnPropertyChanged(nameof(EntryIsDupe));
         JournalChanged?.Invoke();
     }
 
@@ -681,7 +703,7 @@ public sealed partial class ContestViewModel : ObservableObject
     }
     private void NotifyState()
     {
-        foreach (string property in new[] { nameof(HasSession), nameof(IsSetup), nameof(IsReserved), nameof(CanChangeCall), nameof(CanChangeSent), nameof(IsEditing), nameof(LogButtonText), nameof(SessionTitle), nameof(SerialText), nameof(SentReport), nameof(SentExchange), nameof(SentExchangeLabel), nameof(ShowSentExchange) }) OnPropertyChanged(property);
+        foreach (string property in new[] { nameof(HasSession), nameof(IsSetup), nameof(IsReserved), nameof(CanChangeCall), nameof(CanChangeSent), nameof(IsEditing), nameof(LogButtonText), nameof(SessionTitle), nameof(SerialText), nameof(SentReport), nameof(SentExchange), nameof(SentExchangeLabel), nameof(ShowSentExchange), nameof(EntryIsDupe) }) OnPropertyChanged(property);
         UpdateFields();
         CommandManager.InvalidateRequerySuggested();
     }

@@ -354,12 +354,16 @@ public sealed partial class RttyDecoderViewModel
         return (dialHz + (long)Math.Round(markRfHz - rf), Math.Round(markAudio, 1), reverse);
     }
 
+    /// <summary>QSY din skimmer facut: indicativul statiei (gol daca nu s-a decodat inca), pentru fereastra Contest.</summary>
+    public event Action<string>? SkimmerQsyDone;
+
     /// <summary>Dublu click in skimmer: statia pe statia gasita (vezi <see cref="SkimmerQsyPlan"/>), decodorul pe perechea ei.</summary>
     public bool QsyToMarkRf(long markRfHz, string? call = null)
     {
         if (!QsyToSkimmerStation(markRfHz, call)) return false;
         // ca un click pe indicativ: {CALL} in macro-uri si indicativul in programul de log (Log4OM)
         if (!string.IsNullOrWhiteSpace(call)) LastCallsign = call;
+        SkimmerQsyDone?.Invoke(call?.Trim() ?? "");
         return true;
     }
 

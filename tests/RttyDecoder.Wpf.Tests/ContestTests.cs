@@ -217,6 +217,30 @@ public class ContestTests
     });
 
     [Fact]
+    public Task SkimmerQsyReplacesTheCorrespondentAndMarksWorkedStations() => Sta(() =>
+    {
+        using var work = new Workspace(); work.Start();
+        work.Model.LogContact();                                             // YO3ABC lucrat pe 20 m
+        work.Model.QsyCallsign("DL1ABC");
+        Assert.Equal("DL1ABC", work.Model.Entry.Callsign); Assert.False(work.Model.EntryIsDupe);
+        work.Model.Entry.Serial = "5"; work.Model.Entry.Exchange = "BU"; work.Model.Entry.Report = "579";
+        work.Model.QsyCallsign("yo3abc");                                    // alta statie: cea veche se sterge
+        Assert.Equal("YO3ABC", work.Model.Entry.Callsign);
+        Assert.Equal("", work.Model.Entry.Serial); Assert.Equal("", work.Model.Entry.Exchange);
+        Assert.Equal("579", work.Model.Entry.Report);                       // RST-ul ramane
+        Assert.True(work.Model.EntryIsDupe);                                 // lucrat deja: taiat
+        Assert.Contains("dublu", work.Model.Status);
+        work.Host.FrequencyHz = 7_080_000; work.Model.SyncFrequency();
+        Assert.False(work.Model.EntryIsDupe);                                // pe 40 m nu e dublu
+        work.Model.Entry.Serial = "9";
+        work.Model.QsyCallsign("YO3ABC");                                    // aceeasi statie: nu se sterge nimic
+        Assert.Equal("9", work.Model.Entry.Serial);
+        work.Model.QsyCallsign("");                                          // statie fara indicativ decodat: formular gol
+        Assert.Equal("", work.Model.Entry.Callsign);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task QsoTimeIsTheLoggingTimeNotTheReservation() => Sta(() =>
     {
         using var work = new Workspace();
