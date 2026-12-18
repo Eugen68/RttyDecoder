@@ -14,6 +14,12 @@ FTX-1, FTDX10, FT-710, FT-991A...
 
 Rig 1 sau Rig 2; statia poate fi folosita in acelasi timp si de alte programe. OmniRig doar citeste si schimba frecventa si modul - **fara PTT**.
 
+**Modul DIG.** OmniRig nu deosebeste RTTY de DATA: RTTY-L si DATA-L apar amandoua ca DIG-L (la fel RTTY-U / DATA-U). Alege in setari ce pui pe statie:
+- **RTTY (FSK)** (implicit): statia pe RTTY-L / RTTY-U; la Yaesu afisajul e chiar frecventa Mark-ului, emisia e FSK pe RTS/DTR;
+- **DATA (AFSK)**: statia pe DATA-L / DATA-U; afisajul e purtatoarea, Mark-ul e cu tonul audio mai jos (DATA-L) sau mai sus (DATA-U), emisia e audio.
+
+Daca alegerea nu se potriveste cu statia, frecventa Mark-ului (QSY din skimmer, VFO-B, spoturi, log) iese decalata cu ~2 kHz si emisia pleaca in modul gresit.
+
 ## Prin Hamlib
 
 Hamlib cunoaste sute de modele: Icom, Kenwood, Elecraft, Yaesu (inclusiv **FTX-1**, din Hamlib 4.7). Se instaleaza separat: [Hamlib releases](https://github.com/Hamlib/Hamlib/releases) (pe Windows, installer-ul sau arhiva `hamlib-w64`).
