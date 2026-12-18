@@ -91,6 +91,8 @@ public sealed partial class ContestViewModel : ObservableObject
     public ICommand LogCommand { get; }
     public ICommand ReserveCommand { get; }
     public ICommand CancelContactCommand { get; }
+    /// <summary>Alt+W: sterge campurile corespondentului (indicativ, Nr., schimb...); RST-ul ramane.</summary>
+    public ICommand ClearCommand { get; }
     public ICommand EditCommand { get; }
     public ICommand CqCommand { get; }
     public ICommand ReportCommand { get; }
@@ -112,6 +114,7 @@ public sealed partial class ContestViewModel : ObservableObject
         LogCommand = Command(LogContact, () => HasSession && !string.IsNullOrWhiteSpace(Entry.Callsign) && !_host.IsBusy);
         ReserveCommand = Command(ReserveSerial, () => HasSession && !IsEditing && !string.IsNullOrWhiteSpace(Entry.Callsign) && !_host.IsBusy);
         CancelContactCommand = Command(CancelContact, () => HasSession && !_host.IsBusy);
+        ClearCommand = Command(ClearEntry, () => HasSession && !IsEditing && !_host.IsBusy);
         EditCommand = Command(EditSelected, () => HasSession && !IsReserved && SelectedQso != null && !_host.IsBusy);
         // F1: in Run e CQ (nu peste un QSO fixat); in S&P e indicativul propriu, care se poate repeta oricand
         CqCommand = Command(() => Send("CQ"), () => HasSession && !IsEditing && (!IsReserved || SearchAndPounce) && !_host.IsBusy);
@@ -289,6 +292,24 @@ public sealed partial class ContestViewModel : ObservableObject
             try { if (ContestAdif.ExportOne(_session!, newId, _host.Station) is { } adif) _host.QsoLogged(adif); }
             catch (Exception error) { Status = "QSO salvat; nu s-a putut trimite programului de log: " + error.Message; }
         }
+    }
+
+    /// <summary>
+    /// Sterge campurile corespondentului: indicativ, Nr., schimb, nume, locator, comentariu, WPX, ora.
+    /// RST-ul primit, frecventa si CAT raman. Un QSO fixat se elibereaza (ca Anuleaza; serialul nu se refoloseste).
+    /// </summary>
+    public void ClearEntry()
+    {
+        EnsureIdle(); EnsureSession();
+        if (IsEditing) throw new InvalidOperationException("Terminati sau anulati corectia inainte de a sterge campurile.");
+        string report = Entry.Report;
+        if (IsReserved) CancelContact();
+        _updating = true;
+        Entry.Apply(Entry.Capture() with { Callsign = "", Report = report, Serial = "", Exchange = "", Name = "", Misc = "", Section = "", Grid = "", Comment = "", Wpx = "", TimeUtc = "" });
+        _updating = false;
+        NotifyState(); RefreshPreview();
+        Status = "Campurile corespondentului au fost sterse.";
+        FocusRequested?.Invoke("call");
     }
 
     public void CancelContact()

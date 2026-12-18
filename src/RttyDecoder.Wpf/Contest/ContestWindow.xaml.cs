@@ -205,6 +205,7 @@ public partial class ContestWindow : Window
 
         ICommand? command = e.Key switch
         {
+            Key.System when e.SystemKey == Key.W && Keyboard.Modifiers == ModifierKeys.Alt => Model.ClearCommand,
             Key.Escape => Model.StopCommand, Key.F1 => Model.CqCommand, Key.F2 => Model.ReportCommand,
             Key.F3 => Model.AgnCommand, Key.F4 => Model.TuCommand,
             Key.F5 => Model.F5Command, Key.F6 => Model.F6Command, Key.F7 => Model.F7Command,

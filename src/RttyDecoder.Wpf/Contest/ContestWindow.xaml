@@ -80,6 +80,8 @@
                              ToolTip="Partea fixa a schimbului (zona, nume...), completata din Setari &gt; Statia mea. Serialul se adauga separat." />
                     <Button Content="Fixeaza QSO / serial" Command="{Binding ReserveCommand}" />
                     <Button Content="Anuleaza / iesi din editare" Command="{Binding CancelContactCommand}" />
+                    <Button Content="Sterge campurile (Alt+W)" Command="{Binding ClearCommand}"
+                            ToolTip="Sterge indicativul si ce ai primit de la corespondent (Nr., schimb, nume...). RST-ul ramane. Un QSO fixat se elibereaza, ca la Anuleaza." />
                 </WrapPanel>
                 <WrapPanel Margin="0,5,0,0">
                     <StackPanel><TextBlock Text="Indicativ" /><TextBox x:Name="CallBox" Width="145" FontSize="18" FontWeight="Bold" CharacterCasing="Upper"

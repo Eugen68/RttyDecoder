@@ -194,6 +194,29 @@ public class ContestTests
     });
 
     [Fact]
+    public Task ClearWipesTheCorrespondentButKeepsTheReport() => Sta(() =>
+    {
+        using var work = new Workspace(); work.Start();
+        var focus = new List<string>();
+        work.Model.FocusRequested += focus.Add;
+        work.Model.Entry.Report = "579"; work.Model.Entry.Comment = "X"; work.Model.Entry.TimeUtc = "2026-12-18 10:00:00";
+        string frequency = work.Model.Entry.FrequencyKhz;
+        work.Model.ClearCommand.Execute(null);
+        Assert.Equal("", work.Model.Entry.Callsign); Assert.Equal("", work.Model.Entry.Serial); Assert.Equal("", work.Model.Entry.Exchange);
+        Assert.Equal("", work.Model.Entry.Comment); Assert.Equal("", work.Model.Entry.TimeUtc); Assert.Equal("", work.Model.Entry.Wpx);
+        Assert.Equal("579", work.Model.Entry.Report);                     // RST-ul ramane
+        Assert.Equal(frequency, work.Model.Entry.FrequencyKhz);
+        Assert.Equal("call", focus.Last());
+        // un QSO fixat se elibereaza, serialul nu se refoloseste
+        work.Fill(); work.Model.ReserveSerial();
+        work.Model.ClearEntry();
+        Assert.False(work.Model.IsReserved); Assert.Equal("", work.Model.Entry.Callsign);
+        Assert.Contains("002", work.Model.SerialText);
+        Assert.Empty(work.Model.Contacts); Assert.Empty(work.Host.Sent);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task QsoTimeIsTheLoggingTimeNotTheReservation() => Sta(() =>
     {
         using var work = new Workspace();

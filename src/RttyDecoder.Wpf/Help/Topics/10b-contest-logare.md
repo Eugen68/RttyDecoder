@@ -7,6 +7,7 @@
 - **RST primit**, **Nr. primit**, **Schimb primit**, plus campurile suplimentare (nume, diverse, sectiune, locator, prefix WPX, comentariu). Se vad **doar campurile cerute de concurs** de la statia din formular (de exemplu la Roundup: stat pentru W/VE, numar pentru DX); eticheta spune ce se asteapta (Zona CQ, Stat/prov., Ora). Fara indicativ se vad toate campurile concursului. Un camp care are deja ceva (de exemplu la corectarea unui QSO) se vede oricum.
 - **Ora UTC**: goala = **momentul logarii** (ca in N1MM), nu cel in care s-a trimis raportul si s-a fixat serialul - cat e goala, in camp se vede **ora UTC curenta in gri**; altfel `yyyy-MM-dd HH:mm:ss`.
 - Mesajul de sub formular (si **Verifica**) arata erorile, dublele si multiplicatorii noi.
+- **Sterge campurile (Alt+W)** goleste indicativul si tot ce ai primit de la corespondent (Nr., schimb, nume, locator, comentariu, ora). **RST-ul ramane**, la fel frecventa. Un QSO fixat se elibereaza, ca la **Anuleaza**; serialul lui nu se refoloseste.
 
 ## Preluarea din terminal
 
