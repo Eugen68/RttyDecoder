@@ -395,6 +395,25 @@ public sealed partial class RttyDecoderViewModel
         return true;
     }
 
+    /// <summary>
+    /// Pile Up: VFO-B (emisia la split) astfel incat Mark-ul emis sa fie pe <paramref name="markRfHz"/>. Aceeasi
+    /// legatura dintre afisaj si Mark ca la receptie (VFO-A si Mark-ul decodorului), deci merge in orice mod.
+    /// Split-ul nu se porneste aici. Null daca nu se poate (fara statie, fara Mark cunoscut); altfel frecventa VFO-B.
+    /// </summary>
+    public long? SetVfoBToMarkRf(long markRfHz)
+    {
+        if (_rig == null || !_rigState.Connected || DecoderMarkRfHz is not { } rxMark || _rigState.FrequencyHz <= 0)
+        {
+            Message = "VFO-B: doar cu statia conectata si decodorul acordat.";
+            return null;
+        }
+        long dial = _rigState.FrequencyHz + (long)Math.Round(markRfHz - rxMark);
+        _rig.SetFrequencyB(dial);
+        Message = $"VFO-B pe {RigMath.FormatFrequency(dial)} (Mark {RigMath.FormatFrequency(markRfHz)})" +
+                  (_rigState.Split ? "." : " - porneste SPLIT pe statie ca sa emiti acolo.");
+        return dial;
+    }
+
     /// <summary>Frecventa RF a Mark-ului pe care e acordat acum decodorul (pentru marcajul din skimmer); null fara statie.</summary>
     public double? DecoderMarkRfHz => StampFrequencyHz;
 

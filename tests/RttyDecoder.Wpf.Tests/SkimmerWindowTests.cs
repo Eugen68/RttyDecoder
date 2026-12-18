@@ -86,6 +86,13 @@ public class SkimmerWindowTests
         Assert.Contains(parts, p => p is ("5NN", SkimmerTextBlock.Kind.Report));
         Assert.Contains(parts, p => p is ("579", SkimmerTextBlock.Kind.Report));
         Assert.DoesNotContain(parts, p => p.Text.Contains("012") && p.Kind != SkimmerTextBlock.Kind.Plain);
+
+        // DX-ul la limita: YO9UA / YO9VAE in loc de YO9VA - seamana cu indicativul propriu
+        parts = SkimmerTextBlock.Split("YO9UA 599 012 YO9VAE YO9UB 3Y0K", "3Y0K", "YO9VA").ToList();
+        Assert.Contains(parts, p => p is ("YO9UA", SkimmerTextBlock.Kind.NearMyCall));
+        Assert.Contains(parts, p => p is ("YO9VAE", SkimmerTextBlock.Kind.NearMyCall));
+        Assert.DoesNotContain(parts, p => p.Text.Contains("YO9UB") && p.Kind != SkimmerTextBlock.Kind.Plain);
+        Assert.Contains(parts, p => p is ("3Y0K", SkimmerTextBlock.Kind.Call));
     }
 
     [Fact]
@@ -436,10 +443,20 @@ public class SkimmerWindowTests
             Assert.Equal("M0NIE", vm.ReportCall("021 F5JVP\r\nM0NIE M0NIE\r\nTU 599 033 033", "3Y0K"));
             Assert.Equal("", vm.ReportCall("3Y0K 599 012\r\nTU 599 033 033", "3Y0K"));
 
+            // VFO-B: tipar fix, deci putin alaturi de frecventa ascultata
+            long tx = caller.MarkHz + (long)RttyDecoder.Core.Skimmer.PileupTracker.BesideHz;
+            Assert.Equal(tx, vm.PileupSuggestHz);
+            Assert.StartsWith("VFO-B \u2192 ", vm.VfoBText);
+            Assert.True(vm.SetVfoBToSuggest());
+            Assert.Equal(tx, host.VfoBMark);
+            Assert.Contains("VFO-B pe", vm.Message);
+
             vm.StopPileup();
             Assert.False(vm.PileupOn);
             Assert.Null(vm.Pileup);
             Assert.Equal("PILE UP", vm.PileupButtonText);
+            Assert.False(vm.SetVfoBToSuggest());            // fara Pile Up
+            Assert.Equal("VFO-B", vm.VfoBText);
         }
         finally { vm.Stop(); }
     }
@@ -452,6 +469,8 @@ public class SkimmerWindowTests
         public ContestCallState ContestStateOf(string call) => ContestCallState.None;
         public long? QsyMark;
         public bool QsyTo(long markRfHz, string? call) { QsyMark = markRfHz; return true; }
+        public long? VfoBMark { get; private set; }
+        public long? SetVfoB(long markRfHz) { VfoBMark = markRfHz; return markRfHz - 2125; }
         public Task<DeepRttyModel?> GetDeepModelAsync() => Task.FromResult<DeepRttyModel?>(null);
         public void OpenQrz(Callsign call) { }
         public string MyCall => "YO9VA";

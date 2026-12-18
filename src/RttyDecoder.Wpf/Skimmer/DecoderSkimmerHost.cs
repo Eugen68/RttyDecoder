@@ -12,6 +12,7 @@ public sealed class DecoderSkimmerHost(RttyDecoderViewModel decoder) : ISkimmerH
     public CallsignMatch? Recognize(string word) => decoder.RecognizeWord(word);
     public ContestCallState ContestStateOf(string call) => decoder.ContestStateOf(call);
     public bool QsyTo(long markRfHz, string? call) => decoder.QsyToMarkRf(markRfHz, call);
+    public long? SetVfoB(long markRfHz) => decoder.SetVfoBToMarkRf(markRfHz);
     public Task<DeepRttyModel?> GetDeepModelAsync() => decoder.Receiver.GetDeepModelAsync();
     public void OpenQrz(Callsign call) => decoder.OpenQrz(call);
     public string MyCall => decoder.MyCall;
