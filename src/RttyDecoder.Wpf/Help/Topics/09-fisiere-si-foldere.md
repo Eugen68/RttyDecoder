@@ -26,8 +26,8 @@ De obicei `C:\Users\<nume>\AppData\Roaming\YO9VA\RttyDecoder`. Se deschide din *
 | Fisier / folder | Ce contine |
 |---|---|
 | `settings.json` | Toate setarile: audio, decodor, waterfall, statie, transmisie, macro-uri, pozitia ferestrei principale si a ferestrei Contest; parolele QRZ/HamQTH criptate |
-| `UserDefinedContests\` | Definitiile de concurs `.udc` si macro-urile lor `.macros.json` |
-| `SupportFiles\` | Listele de sectiuni `.sec` |
+| `Contests\MyContests\` | Concursurile proprii `.json` (Fisiere > Concurs al meu) |
+| `Contests\Macros\` | Macro-urile F1-F7 ale fiecarui concurs `.macros.json` |
 | `Contests\Sessions\` | Jurnalele de concurs `.contest.json` |
 
 Folderele de concurs se deschid si din meniul **Contest**. Exporturile ADIF/Cabrillo se salveaza unde alegi (implicit sugerat `Documente\RttyDecoder\Logs`).

@@ -19,8 +19,8 @@ F5-F7 sunt mesaje libere: click dreapta pe buton = editare (variabilele `{MYCALL
 
 - **Mouse-ul deasupra** unui buton F arata textul care pleaca (serialul e estimat pana la fixare).
 - **Click dreapta** pe un buton F = editare, separat pentru Run si S&P.
-- Macro-urile se salveaza langa definitie (`nume.macros.json`); daca lipsesc, se creeaza cu seturile implicite.
-- Variabile: `{MYCALL}` indicativul sesiunii, `{CALL}` indicativul corespondentului, `{RST}` raportul trimis, `{EXCHANGE}` serialul plus schimbul fix.
+- Macro-urile se salveaza pe concurs (`Contests\Macros\<concurs>.macros.json`); daca lipsesc, se creeaza cu seturile implicite.
+- Variabile: `{MYCALL}` indicativul sesiunii, `{CALL}` indicativul corespondentului, `{RST}` raportul trimis, `{EXCHANGE}` serialul (la BARTG HF si ora UTC) plus schimbul fix.
 
 ## Enter (ESM)
 

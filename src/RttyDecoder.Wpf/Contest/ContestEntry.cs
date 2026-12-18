@@ -41,7 +41,7 @@ public sealed record ContestQsoRow(Qso Qso, bool IsDupe, int Points, ImmutableAr
     public string FrequencyKhz => (Qso.FrequencyHz / 1000m).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
     public string Sent => ExchangeText(Qso.Sent);
     public string Received => ExchangeText(Qso.Received);
-    public string Result => IsDupe ? "DUBLU" : string.Join(", ", Credits.Select(c => $"M{c.Group}: {c.Key}"));
+    public string Result => IsDupe ? "DUBLU" : string.Join(", ", Credits.Select(c => c.Key));
     private static string ExchangeText(Exchange e) => string.Join(" ", new[] { e.Report, e.Serial?.ToString("D3"), e.Value, e.Name, e.Misc, e.Section, e.Grid, e.Comment }.Where(s => !string.IsNullOrEmpty(s)));
 }
 

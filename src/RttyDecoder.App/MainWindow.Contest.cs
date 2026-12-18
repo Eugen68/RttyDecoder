@@ -105,8 +105,7 @@ public partial class MainWindow
         }
         catch (Exception error) { _vm.Message = "Contest: " + error.Message; }
     }
-    private void OnContestDefinitionsFolder(object sender, RoutedEventArgs e) => OpenFolder(Path.Combine(ContestFiles.DefaultRoot, "UserDefinedContests"));
-    private void OnContestSupportFolder(object sender, RoutedEventArgs e) => OpenFolder(Path.Combine(ContestFiles.DefaultRoot, "SupportFiles"));
+    private void OnContestDefinitionsFolder(object sender, RoutedEventArgs e) => OpenFolder(Path.Combine(ContestFiles.DefaultRoot, "Contests", "MyContests"));
     private void OnContestSessionsFolder(object sender, RoutedEventArgs e) => OpenFolder(Path.Combine(ContestFiles.DefaultRoot, "Contests", "Sessions"));
 
     /// <summary>CI uses an isolated data root and a host that cannot transmit or touch CAT/PTT.</summary>
@@ -124,9 +123,10 @@ public partial class MainWindow
             if (!IsEnabled || !firstWindow.IsVisible || firstWindow.Owner != this || !firstWindow.KeepAboveDecoder || firstWindow.Topmost) throw new InvalidOperationException("Contest must be a separate modeless owned window.");
             ShowContestWindow();
             if (_contestWindow != firstWindow) throw new InvalidOperationException("Duplicate contest window.");
+            _contestModel.SelectedContest = _contestModel.Contests.First(c => c.Definition.Id == "CQ-WPX-RTTY");
             _contestModel.CreateSession();
             _contestModel.Entry.UseCat = false; _contestModel.Entry.FrequencyKhz = "14080";
-            _contestModel.SelectCallsign("YO3ABC"); _contestModel.Entry.Serial = "12"; _contestModel.Entry.Exchange = "BU";
+            _contestModel.SelectCallsign("YO3ABC"); _contestModel.Entry.Serial = "12";
             _contestModel.ReserveSerial(); _contestModel.LogContact();
             _contestModel.CabrilloHeaders = "CATEGORY-OPERATOR: SINGLE-OP\nCATEGORY-BAND: ALL\nCATEGORY-POWER: LOW\nCATEGORY-ASSISTED: NON-ASSISTED\nCATEGORY-TRANSMITTER: ONE";
             File.WriteAllText(Path.Combine(directory, "contest.adi"), _contestModel.ExportAdif());

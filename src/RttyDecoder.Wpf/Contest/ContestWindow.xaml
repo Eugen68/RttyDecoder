@@ -24,11 +24,13 @@
                 <MenuItem Header="_Nou..." Click="OnNew" />
                 <MenuItem Header="_Deschide sesiune..." Click="OnOpen" />
                 <MenuItem Header="_Reia ultima sesiune" Click="OnResume" />
-                <MenuItem Header="_Importă UDC / SEC..." Click="OnImport" />
+                <Separator />
+                <MenuItem Header="Concurs al _meu..." Click="OnCustomContest" IsEnabled="{Binding IsSetup}"
+                          ToolTip="Un concurs care nu e in lista: schimbul, dublele si numele Cabrillo. Cu concursul propriu ales in lista: il modifica." />
             </MenuItem>
             <MenuItem Header="_Setări">
-                <MenuItem Header="Folder _UDC" Click="OnDefinitionsFolder" />
-                <MenuItem Header="Folder _SEC" Click="OnSupportFolder" />
+                <MenuItem Header="Folder concursuri _proprii" Click="OnMyContestsFolder" />
+                <MenuItem Header="Folder _sesiuni" Click="OnSessionsFolder" />
             </MenuItem>
             <MenuItem x:Name="KeepAboveDecoderItem" Header="_Deasupra decodorului"
                       IsCheckable="True" IsChecked="True"
@@ -51,20 +53,15 @@
             <GroupBox Grid.Row="0" Header="Sesiune noua" Visibility="{Binding IsSetup, Converter={StaticResource Visible}}">
                 <StackPanel Margin="8">
                     <WrapPanel>
-                        <TextBlock Text="Concurs UDC:" VerticalAlignment="Center" />
-                        <ComboBox x:Name="DefinitionBox" Width="240" ItemsSource="{Binding Definitions}" SelectedItem="{Binding SelectedDefinition}" />
+                        <TextBlock Text="Concurs:" VerticalAlignment="Center" />
+                        <ComboBox x:Name="ContestBox" Width="280" ItemsSource="{Binding Contests}" SelectedItem="{Binding SelectedContest}" />
                         <TextBlock Text="Indicativ propriu:" VerticalAlignment="Center" Margin="10,0,0,0" />
                         <TextBox Width="120" Text="{Binding OwnCall, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" />
                         <TextBlock Text="Primul serial:" VerticalAlignment="Center" />
                         <TextBox Width="65" Text="{Binding FirstSerial, UpdateSourceTrigger=PropertyChanged}" />
                         <Button Content="Incepe sesiunea" Command="{Binding CreateCommand}" Style="{StaticResource Rtty.PrimaryButton}" />
                     </WrapPanel>
-                    <WrapPanel Margin="0,4,0,0">
-                        <TextBlock Text="Sectiunea proprie:" VerticalAlignment="Center" /><TextBox Width="90" Text="{Binding OwnSection, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Text="Locator propriu:" VerticalAlignment="Center" /><TextBox Width="95" Text="{Binding OwnGrid, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Text="WPX propriu (optional):" VerticalAlignment="Center" /><TextBox Width="85" Text="{Binding OwnWpx, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Text="Tara si zonele se rezolva din cty.dat. DEMO este numai pentru exercitiu." Foreground="{StaticResource Rtty.Muted}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    </WrapPanel>
+                    <TextBlock Text="{Binding ContestInfo}" Foreground="{StaticResource Rtty.Muted}" TextWrapping="Wrap" Margin="2,6,0,0" />
                 </StackPanel>
             </GroupBox>
 
@@ -78,8 +75,9 @@
                 <WrapPanel>
                     <TextBlock Text="Transmis · RST:" VerticalAlignment="Center" />
                     <TextBox Width="55" Text="{Binding SentReport, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanChangeSent}" />
-                    <TextBlock Text="Schimb fix (fara serial):" VerticalAlignment="Center" />
-                    <TextBox Width="210" Text="{Binding SentExchange, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanChangeSent}" ToolTip="Introduceti schimbul real cerut de regulament: zona, an, nume/QTH etc. Serialul se adauga separat." />
+                    <TextBlock Text="{Binding SentExchangeLabel}" VerticalAlignment="Center" Visibility="{Binding ShowSentExchange, Converter={StaticResource Visible}}" />
+                    <TextBox Width="210" Text="{Binding SentExchange, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanChangeSent}" Visibility="{Binding ShowSentExchange, Converter={StaticResource Visible}}"
+                             ToolTip="Partea fixa a schimbului (zona, nume...), completata din Setari &gt; Statia mea. Serialul se adauga separat." />
                     <Button Content="Fixeaza QSO / serial" Command="{Binding ReserveCommand}" />
                     <Button Content="Anuleaza / iesi din editare" Command="{Binding CancelContactCommand}" />
                 </WrapPanel>
@@ -91,7 +89,7 @@
                     <CheckBox Content="CAT" IsChecked="{Binding Entry.UseCat}" VerticalAlignment="Center" Margin="0,15,12,0" ToolTip="Citeste frecventa statiei conectate; fara CAT, debifati si introduceti frecventa manual" />
                     <StackPanel Visibility="{Binding ShowReport, Converter={StaticResource Visible}}"><TextBlock Text="RST primit" /><TextBox x:Name="ReportBox" Width="65" Text="{Binding Entry.Report, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                     <StackPanel Visibility="{Binding ShowSerial, Converter={StaticResource Visible}}"><TextBlock Text="Nr. primit" /><TextBox x:Name="SerialBox" Width="75" Text="{Binding Entry.Serial, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-                    <StackPanel Visibility="{Binding ShowExchange, Converter={StaticResource Visible}}"><TextBlock Text="Schimb primit" /><TextBox x:Name="ExchangeBox" Width="135" Text="{Binding Entry.Exchange, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                    <StackPanel Visibility="{Binding ShowExchange, Converter={StaticResource Visible}}"><TextBlock Text="{Binding ExchangeLabel}" /><TextBox x:Name="ExchangeBox" Width="135" Text="{Binding Entry.Exchange, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                     <StackPanel><TextBlock Text="Ora UTC (gol = acum)" />
                         <Grid Width="160">
                             <TextBox x:Name="TimeBox" Text="{Binding Entry.TimeUtc, UpdateSourceTrigger=PropertyChanged}" ToolTip="yyyy-MM-dd HH:mm:ss. Gol = ora logarii (cea gri)." />
@@ -100,20 +98,16 @@
                         </Grid>
                     </StackPanel>
                 </WrapPanel>
-                <Expander Header="Schimb suplimentar (dupa definitia UDC)" IsExpanded="True" Visibility="{Binding ShowExtra, Converter={StaticResource Visible}}">
+                <Expander Header="Schimb suplimentar" IsExpanded="True" Visibility="{Binding ShowExtra, Converter={StaticResource Visible}}">
                     <WrapPanel Margin="0,5,0,0">
                         <StackPanel Visibility="{Binding ShowName, Converter={StaticResource Visible}}"><TextBlock Text="Nume" /><TextBox x:Name="NameBox" Width="100" Text="{Binding Entry.Name, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
-                        <StackPanel Visibility="{Binding ShowMisc, Converter={StaticResource Visible}}"><TextBlock Text="Diverse / Misc" /><TextBox x:Name="MiscBox" Width="110" Text="{Binding Entry.Misc, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                        <StackPanel Visibility="{Binding ShowMisc, Converter={StaticResource Visible}}"><TextBlock Text="{Binding MiscLabel}" /><TextBox x:Name="MiscBox" Width="110" Text="{Binding Entry.Misc, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                         <StackPanel Visibility="{Binding ShowSection, Converter={StaticResource Visible}}"><TextBlock Text="Sectiune" /><TextBox x:Name="SectionBox" Width="85" Text="{Binding Entry.Section, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                         <StackPanel Visibility="{Binding ShowGrid, Converter={StaticResource Visible}}"><TextBlock Text="Locator" /><TextBox x:Name="GridBox" Width="90" Text="{Binding Entry.Grid, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                         <StackPanel Visibility="{Binding ShowWpx, Converter={StaticResource Visible}}"><TextBlock Text="Prefix WPX" /><TextBox Width="85" Text="{Binding Entry.Wpx, UpdateSourceTrigger=PropertyChanged}" ToolTip="Pentru indicative portabile introduceti explicit prefixul WPX; indicativul simplu se poate completa automat la selectare" /></StackPanel>
                         <StackPanel Visibility="{Binding ShowComment, Converter={StaticResource Visible}}"><TextBlock Text="Comentariu" /><TextBox x:Name="CommentBox" Width="260" Text="{Binding Entry.Comment, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                     </WrapPanel>
                 </Expander>
-                <WrapPanel Visibility="{Binding HasHistorySuggestion, Converter={StaticResource Visible}}" Margin="0,2,0,0">
-                    <TextBlock Text="{Binding HistorySuggestion}" VerticalAlignment="Center" Foreground="{StaticResource Rtty.Muted}" Margin="2,0,6,0" />
-                    <Button Content="Preia anul" Command="{Binding ApplyHistoryCommand}" />
-                </WrapPanel>
                 <TextBlock Text="{Binding Preview}" Foreground="#FFD166" TextWrapping="Wrap" Margin="0,4" MaxHeight="52" />
                 <WrapPanel Margin="0,2,0,8">
                     <Button Content="{Binding LogButtonText}" Command="{Binding LogCommand}" Style="{StaticResource Rtty.PrimaryButton}" />
@@ -183,18 +177,15 @@
                         <DataGridTextColumn Header="UTC" Binding="{Binding Utc}" Width="135" /><DataGridTextColumn Header="Indicativ" Binding="{Binding Call}" Width="100" />
                         <DataGridTextColumn Header="Banda" Binding="{Binding Band}" Width="50" /><DataGridTextColumn Header="kHz" Binding="{Binding FrequencyKhz}" Width="80" />
                         <DataGridTextColumn Header="Transmis" Binding="{Binding Sent}" Width="155" /><DataGridTextColumn Header="Primit" Binding="{Binding Received}" Width="180" />
-                        <DataGridTextColumn Header="Pct." Binding="{Binding Points}" Width="45" /><DataGridTextColumn Header="Duble / multiplicatori noi" Binding="{Binding Result}" Width="*" MinWidth="160" />
+                        <DataGridTextColumn Header="Duble / multiplicatori noi" Binding="{Binding Result}" Width="*" MinWidth="160" />
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
 
             <StackPanel Grid.Row="4">
-                <Expander x:Name="HeadersExpander" Header="Antete Cabrillo · completati categoria inainte de export" Expanded="OnDetailsExpanded">
+                <Expander x:Name="HeadersExpander" Header="Antete Cabrillo · completati categoria inainte de export">
                     <TextBox Text="{Binding CabrilloHeaders, UpdateSourceTrigger=PropertyChanged}" Height="115" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
                              ToolTip="CHEIE: valoare. Exemplu: CATEGORY-OPERATOR: SINGLE-OP; CATEGORY-BAND: ALL; CATEGORY-POWER: LOW; CATEGORY-ASSISTED: NON-ASSISTED; CATEGORY-TRANSMITTER: ONE. Verificati categoria si antetele cerute de organizator." />
-                </Expander>
-                <Expander x:Name="DiagnosticsExpander" Header="Definitie UDC · diagnostice" Expanded="OnDetailsExpanded">
-                    <TextBox Text="{Binding Diagnostics, Mode=OneWay}" Height="110" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
                 </Expander>
             </StackPanel>
             <StackPanel Grid.Row="5" Margin="0,4,0,0">

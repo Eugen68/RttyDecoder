@@ -1,66 +1,38 @@
 using HamContest;
-using HamContest.Udc;
 
 namespace RttyDecoder.Wpf.Contest;
 
 /// <summary>
-/// Campurile primite pe care le cere definitia UDC: ce se vede in formular (EntryWindowInfo, plus campurile
-/// obligatorii din verificarile schimbului) si unde merge un cuvant preluat din text.
+/// Campurile primite pe care le cere concursul (pentru indicativul din formular, daca e cunoscut): ce se vede
+/// in formular, cum se numesc si unde merge un cuvant preluat din text.
 /// </summary>
 public sealed partial class ContestViewModel
 {
     /// <summary>Un camp primit din formular.</summary>
     internal enum ReceivedField { Report, Serial, Exchange, Name, Misc, Section, Grid, Comment }
 
-    private IReadOnlyList<ReceivedField>? _fields;
+    private IReadOnlyList<HamContest.ReceivedField>? _fields;
+
+    /// <summary>Campurile primite ale concursului, in ordinea din regulament. Null = fara sesiune (se arata tot).</summary>
+    internal IReadOnlyList<ReceivedField>? Fields => _fields?.Select(f => (ReceivedField)(int)f.Field).ToList();
 
     /// <summary>
-    /// Campurile primite ale concursului, in ordinea din fereastra N1MM (EntryWindowInfo), apoi cele obligatorii
-    /// care lipsesc de acolo. Null = fara sesiune sau definitie fara EntryWindowInfo (se arata tot).
+    /// Campurile cerute de la <paramref name="station"/> (de exemplu W/VE dau statul, DX numarul); fara statie
+    /// cunoscuta: toate campurile concursului.
     /// </summary>
-    internal IReadOnlyList<ReceivedField>? Fields => _fields;
-
-    internal static IReadOnlyList<ReceivedField>? FieldsOf(UdcContestRules rules, StationInfo own)
-    {
-        // fara EntryWindowInfo definitia nu spune ce camp arata N1MM: se arata tot, ca pana acum
-        if (rules.EntryFields.IsEmpty) return null;
-        var list = new List<ReceivedField>();
-        void Add(ReceivedField f) { if (!list.Contains(f)) list.Add(f); }
-        foreach (var f in rules.EntryFields)
-            if (FromName(f.Name) is { } field) Add(field);
-        // campurile obligatorii: o legatura cu schimbul primit gol arata ce cere definitia
-        var probe = new Qso
-        {
-            Time = DateTimeOffset.UtcNow, FrequencyHz = 14_080_000, Mode = ContactMode.RTTY, Station = new("K1ABC"),
-            Sent = new() { Serial = rules.UsesSerialNumbers ? 1 : null },
-            Received = new() { Report = "" },
-        };
-        try
-        {
-            foreach (var issue in rules.Validate(probe, own))
-                if (FromName(issue.Field) is { } field) Add(field);
-        }
-        catch (Exception) { /* definitia nu se poate verifica fara date reale: raman campurile din fereastra */ }
-        if (rules.UsesSerialNumbers) Add(ReceivedField.Serial);
-        return list.Count == 0 ? null : list;
-    }
-
-    private static ReceivedField? FromName(string name) => name.ToUpperInvariant() switch
-    {
-        "RCVTEXT" => ReceivedField.Report,
-        "RCVNRTEXT" => ReceivedField.Serial,
-        "EXCHANGE1TEXT" => ReceivedField.Exchange,
-        "NAMETEXT" => ReceivedField.Name,
-        "MISCTEXT" => ReceivedField.Misc,
-        "SECTTEXT" or "SECTION" => ReceivedField.Section,
-        "GRIDSQUARETEXT" or "RECEIVED.GRID" => ReceivedField.Grid,
-        "COMMENTTEXT" => ReceivedField.Comment,
-        _ => null,
-    };
+    internal static IReadOnlyList<HamContest.ReceivedField> FieldsOf(ContestRules rules, StationInfo? station) =>
+        station == null ? rules.AllFields : rules.VariantFor(station).Fields;
 
     private void UpdateFields()
     {
-        _fields = _session?.Rules is UdcContestRules rules ? FieldsOf(rules, _session.OwnStation) : null;
+        if (_session?.Rules is ContestRules rules)
+        {
+            StationInfo? station = null;
+            if (Entry.Callsign.Trim().Length >= 3)
+                try { station = _resolver.Resolve(Entry.Callsign, CountryIdentityKind.Dxcc); } catch (ArgumentException) { }
+            _fields = FieldsOf(rules, station);
+        }
+        else _fields = null;
         NotifyFields();
     }
 
@@ -69,12 +41,20 @@ public sealed partial class ContestViewModel
         foreach (string p in new[] { nameof(ShowReport), nameof(ShowSerial), nameof(ShowExchange), nameof(ShowName), nameof(ShowMisc),
                      nameof(ShowSection), nameof(ShowGrid), nameof(ShowComment), nameof(ShowWpx), nameof(ShowExtra) })
             OnPropertyChanged(p);
+        OnPropertyChanged(nameof(ExchangeLabel)); OnPropertyChanged(nameof(MiscLabel));
     }
 
-    // un camp se vede daca il cere definitia sau daca are deja ceva (QSO corectat dintr-un jurnal mai vechi)
-    private bool Shows(ReceivedField field, string value) => _fields == null || _fields.Contains(field) || value.Trim().Length != 0;
+    private string LabelOf(ReceivedField field, string fallback) =>
+        (_fields ?? (_session?.Rules as ContestRules)?.AllFields)?.FirstOrDefault(f => (int)f.Field == (int)field)?.Label is { Length: > 0 } label ? label : fallback;
+    /// <summary>Eticheta schimbului primit (Zona CQ, Stat/prov., District...).</summary>
+    public string ExchangeLabel => LabelOf(ReceivedField.Exchange, "Schimb primit");
+    public string MiscLabel => LabelOf(ReceivedField.Misc, "Diverse / Misc");
 
-    public bool ShowReport => Shows(ReceivedField.Report, Entry.Report);
+    // un camp se vede daca il cere definitia sau daca are deja ceva (QSO corectat dintr-un jurnal mai vechi)
+    private bool Shows(ReceivedField field, string value) => _fields == null || _fields.Any(f => (int)f.Field == (int)field) || value.Trim().Length != 0;
+
+    // 599 e valoarea implicita, nu o valoare primita: nu arata RST-ul la concursurile fara raport
+    public bool ShowReport => Shows(ReceivedField.Report, Entry.Report == "599" ? "" : Entry.Report);
     public bool ShowSerial => Shows(ReceivedField.Serial, Entry.Serial);
     public bool ShowExchange => Shows(ReceivedField.Exchange, Entry.Exchange);
     public bool ShowName => Shows(ReceivedField.Name, Entry.Name);
@@ -84,12 +64,10 @@ public sealed partial class ContestViewModel
     public bool ShowComment => Shows(ReceivedField.Comment, Entry.Comment);
 
     /// <summary>
-    /// Prefixul WPX: doar la concursurile cu prefix in definitie. Nu dupa valoare: la selectarea unui indicativ
+    /// Prefixul WPX: doar la concursurile cu multiplicator WPX. Nu dupa valoare: la selectarea unui indicativ
     /// prefixul se completeaza singur, deci ar aparea mereu.
     /// </summary>
-    public bool ShowWpx => _fields == null
-        || _definition?.Text.Contains("WPX", StringComparison.OrdinalIgnoreCase) == true
-        || _definition?.Text.Contains("Prefix", StringComparison.OrdinalIgnoreCase) == true;
+    public bool ShowWpx => _session?.Rules is ContestRules rules && rules.Definition.Multipliers.Any(m => m.Kind == MultiplierKind.Wpx);
 
     /// <summary>Randul cu schimbul suplimentar are macar un camp de aratat.</summary>
     public bool ShowExtra => ShowName || ShowMisc || ShowSection || ShowGrid || ShowComment || ShowWpx;
@@ -134,9 +112,9 @@ public sealed partial class ContestViewModel
     internal ReceivedField ReceivedFocus()
     {
         if (ReceivesSerial && Entry.Serial.Trim().Length == 0) return ReceivedField.Serial;
-        foreach (var f in _fields ?? new[] { ReceivedField.Exchange })
+        foreach (var f in Fields ?? new[] { ReceivedField.Exchange })
             if (f is not (ReceivedField.Report or ReceivedField.Serial) && Value(f).Trim().Length == 0) return f;
-        return _fields?.FirstOrDefault(f => f is not (ReceivedField.Report or ReceivedField.Serial), ReceivedField.Exchange) ?? ReceivedField.Exchange;
+        return Fields?.FirstOrDefault(f => f is not (ReceivedField.Report or ReceivedField.Serial), ReceivedField.Exchange) ?? ReceivedField.Exchange;
     }
 
     /// <summary>
@@ -145,7 +123,7 @@ public sealed partial class ContestViewModel
     /// </summary>
     internal ReceivedField GrabTarget(string w)
     {
-        var text = (_fields ?? new[] { ReceivedField.Exchange })
+        var text = (Fields ?? new[] { ReceivedField.Exchange })
             .Where(f => f is not (ReceivedField.Report or ReceivedField.Serial or ReceivedField.Comment)).ToList();
         if (text.Count == 0) return ReceivedField.Exchange;
         if (LooksLikeGrid(w) && text.Contains(ReceivedField.Grid)) return ReceivedField.Grid;
