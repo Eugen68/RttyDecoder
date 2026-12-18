@@ -419,8 +419,33 @@ public sealed partial class ContestViewModel : ObservableObject
         NotifyMacros();
     }
 
+    /// <summary>Macro-urile F1-F7 s-au schimbat (concurs, Run/S&amp;P, editare): decodorul le reia pe butoanele lui.</summary>
+    public event Action? MacrosChanged;
+
+    /// <summary>Macro-urile F1-F7 ale modului curent (Run sau S&amp;P), cu numele si textul lor.</summary>
+    public IReadOnlyList<MacroSettings> CurrentMacros
+    {
+        get
+        {
+            var macros = _macros ?? ContestMacros.Defaults();
+            return Enumerable.Range(0, ContestMacros.Count).Select(slot => macros.Get(SearchAndPounce, slot))
+                .Select(m => new MacroSettings { Name = m.Name, Text = m.Text }).ToList();
+        }
+    }
+
+    /// <summary>
+    /// F1-F7 apasat in decodor cat e deschisa fereastra Contest: acelasi lucru ca in fereastra Contest
+    /// (serialul se fixeaza la F2). False = nu s-a trimis; motivul e in <see cref="Status"/>.
+    /// </summary>
+    public bool SendSlot(int slot) => Run(() => Send(slot switch
+    {
+        0 => "CQ", 1 => "REPORT", 2 => "AGN", 3 => "TU", 4 => "F5", 5 => "F6", 6 => "F7",
+        _ => throw new ArgumentOutOfRangeException(nameof(slot))
+    }));
+
     private void NotifyMacros()
     {
+        MacrosChanged?.Invoke();
         OnPropertyChanged(nameof(F1Label));
         OnPropertyChanged(nameof(F2Label));
         OnPropertyChanged(nameof(F3Label));

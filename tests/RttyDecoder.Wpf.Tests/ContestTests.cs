@@ -627,6 +627,47 @@ public class ContestTests
     });
 
     [Fact]
+    public Task ContestMacrosCoverTheDecoderKeysAndComeBackOnClose() => Sta(() =>
+    {
+        using var rx = new RttyReceiver(() => null!);
+        using var decoder = new RttyDecoderViewModel(rx);
+        var own = decoder.ExportMacros().Select(m => m.Name + "|" + m.Text).ToArray();
+        var contest = Enumerable.Range(1, 7).Select(i => new MacroSettings { Name = "C" + i, Text = "CONTEST " + i }).ToList();
+        var sent = new List<int>();
+        decoder.UseContestMacros(contest, slot => { sent.Add(slot); return true; });
+        Assert.True(decoder.ContestMacrosActive);
+        Assert.Equal("C1", decoder.Macros[0].Name); Assert.Equal("CONTEST 7", decoder.Macros[6].Text);
+        Assert.Equal(own[7], decoder.Macros[7].Name + "|" + decoder.Macros[7].Text);  // F8 ramane al decodorului
+        Assert.True(decoder.IsContestMacro(1)); Assert.False(decoder.IsContestMacro(7));
+        Assert.Equal(own, decoder.ExportMacros().Select(m => m.Name + "|" + m.Text));  // settings.json nu se schimba
+        decoder.SendMacro(1);
+        Assert.Equal(new[] { 1 }, sent); Assert.False(decoder.Tx.IsTransmitting);
+        contest[0].Name = "CQ2";
+        decoder.UseContestMacros(contest, slot => true);                               // S&P / editare: se reiau
+        Assert.Equal("CQ2", decoder.Macros[0].Name);
+        decoder.RestoreOwnMacros();
+        Assert.False(decoder.ContestMacrosActive); Assert.False(decoder.IsContestMacro(0));
+        Assert.Equal(own, decoder.Macros.Select(m => m.Name + "|" + m.Text));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task ContestMacroListFollowsRunAndSearchAndPounce() => Sta(() =>
+    {
+        using var work = new Workspace(); work.Start();
+        int changes = 0; work.Model.MacrosChanged += () => changes++;
+        var run = work.Model.CurrentMacros;
+        Assert.Equal(7, run.Count);
+        work.Model.SearchAndPounce = true;
+        Assert.True(changes > 0);
+        var sp = work.Model.CurrentMacros;
+        Assert.NotEqual(run[0].Text, sp[0].Text);                                       // F1: CQ vs indicativul meu
+        Assert.True(work.Model.SendSlot(0));                                            // F1 in S&P = indicativul meu, prin concurs
+        Assert.NotEmpty(work.Host.Sent);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task FixedExchangeMustBeFilledBeforeReportOrLog()
         => Sta(() =>
     {

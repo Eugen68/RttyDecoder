@@ -35,7 +35,7 @@
             <MenuItem x:Name="KeepAboveDecoderItem" Header="_Deasupra decodorului"
                       IsCheckable="True" IsChecked="True"
                       Checked="OnKeepAboveDecoderChanged" Unchecked="OnKeepAboveDecoderChanged"
-                      ToolTip="Bifat: Contest rămâne deasupra decodorului. Debifat: ferestrele se pot suprapune liber." />
+                      ToolTip="Bifat: când decodorul vine în față, Contest e adusă peste el. Ferestrele se minimizează independent." />
             <MenuItem Header="_Unelte">
                 <MenuItem Header="Export _ADIF..." Click="OnAdif" IsEnabled="{Binding HasSession}" />
                 <MenuItem Header="Export _Cabrillo..." Click="OnCabrillo" IsEnabled="{Binding HasSession}" />

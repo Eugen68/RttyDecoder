@@ -297,6 +297,12 @@ public partial class RttyDecoderView : UserControl
     private void OnEditMacro(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: MacroItem m }) return;
+        if (_vm?.IsContestMacro(m.Index) == true)
+        {
+            _vm.Message = $"{m.Key} e macro-ul concursului: se editeaza in fereastra Contest (click dreapta pe {m.Key} acolo).";
+            e.Handled = true;
+            return;
+        }
         var dlg = new MacroEditWindow(m.Key, m.Name, m.Text) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() == true)
         {

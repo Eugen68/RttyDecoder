@@ -4,11 +4,18 @@
 nemodala. Decodorul ramane disponibil. O singura fereastra Contest este deschisa la un moment
 dat; repetarea comenzii o aduce in fata. Inchiderea ei salveaza formularul si nu opreste receptia.
 
-Opțiunea **Deasupra decodorului** este bifată implicit. Debifați-o pentru a aduce decodorul
-în față și pentru a permite ferestrei Contest să rămână în spate. **Ctrl+Shift+C** readuce
+Fereastra Contest este **independentă**: se minimizează singură, iar minimizarea decodorului
+nu o ascunde (la fel și Skimmer). Opțiunea **Deasupra decodorului** este bifată implicit: când
+decodorul vine în față, Contest este adusă peste el (fără să-i ia focusul). Debifați-o pentru a
+permite ferestrei Contest să rămână în spate. **Ctrl+Shift+C** readuce
 Contest în față. Alegerea se păstrează dacă închideți și redeschideți Contest cât timp
 aplicația rămâne pornită. **Poziția și mărimea** ferestrei Contest se salvează în `settings.json`
 și se refac la următoarea deschidere. Deasupra jurnalului sunt ceasurile **UTC** și **LOCAL**.
+
+Cât timp fereastra Contest este deschisă, butoanele **F1–F7 ale decodorului** arată macro-urile
+concursului (Run sau S&P, după bifă) și trimit prin concurs, exact ca în fereastra Contest
+(serialul se fixează la F2). F8 rămâne al decodorului. La închiderea ferestrei Contest,
+macro-urile decodorului revin la conținutul lor; ele nu sunt modificate nici în `settings.json`.
 
 Biblioteca [HamContest](https://github.com/Eugen68/HamContest) este un submodul (ramura
 `concursuri-simple`, versiunea 0.2: concursuri incluse, fara import UDC si fara punctaj). Clonati cu submodule:

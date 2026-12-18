@@ -44,12 +44,8 @@ public partial class MainWindow
             _settings.Skimmer ??= new SkimmerSettings();
             _skimmerModel ??= new SkimmerViewModel(new DecoderSkimmerHost(_vm), _settings.Skimmer);
             var window = new SkimmerWindow(_skimmerModel);
-            window.Owner = _settings.Skimmer.KeepAboveDecoder ? this : null;
-            window.KeepAboveDecoderChanged += (_, _) =>
-            {
-                window.Owner = window.KeepAboveDecoder ? this : null;
-                if (!window.KeepAboveDecoder) Activate();
-            };
+            // fara Owner: fereastra se minimizeaza independent de decodor (vezi KeepToolWindowsAbove)
+            window.KeepAboveDecoderChanged += (_, _) => { if (!window.KeepAboveDecoder) Activate(); };
             RestorePlacement(window, _settings.SkimmerWindow);
             window.HelpRequested += ShowHelp;
             window.StationSettingsRequested += OpenStationSettings;

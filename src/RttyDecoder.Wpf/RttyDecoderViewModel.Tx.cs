@@ -232,7 +232,8 @@ public sealed partial class RttyDecoderViewModel
     internal void RefreshMacroPreviews()
     {
         if (Macros.Count == 0) return;
-        foreach (var m in Macros) m.Preview = Preview(m.Text);
+        foreach (var m in Macros)
+            m.Preview = IsContestMacro(m.Index) ? "Contest: " + m.Text + "\n(se editeaza in fereastra Contest)" : Preview(m.Text);
     }
 
     private string Preview(string text)
@@ -289,13 +290,56 @@ public sealed partial class RttyDecoderViewModel
         RefreshMacroPreviews();
     }
 
-    public List<MacroSettings> ExportMacros() =>
-        Macros.Select(m => new MacroSettings { Name = m.Name, Text = m.Text }).ToList();
+    /// <summary>Macro-urile proprii ale decodorului (si cat e deschisa fereastra Contest: cele de dinainte).</summary>
+    public List<MacroSettings> ExportMacros() => _ownMacros?.Select(m => new MacroSettings { Name = m.Name, Text = m.Text }).ToList()
+        ?? Macros.Select(m => new MacroSettings { Name = m.Name, Text = m.Text }).ToList();
+
+    // cat e deschisa fereastra Contest: macro-urile decodorului de dinainte si trimiterea prin concurs
+    private List<MacroSettings>? _ownMacros;
+    private Func<int, bool>? _contestSend;
+
+    /// <summary>F1..F(n) sunt acum macro-urile ferestrei Contest (<see cref="UseContestMacros"/>).</summary>
+    public bool ContestMacrosActive => _contestSend != null;
+    public int ContestMacroCount { get; private set; }
+
+    /// <summary>
+    /// Fereastra Contest deschisa: butoanele F1..F(n) ale decodorului arata macro-urile concursului (Run sau S&amp;P),
+    /// iar F1..F(n) trimit prin concurs (<paramref name="send"/>: serialul, {EXCHANGE}...). Apelat din nou la
+    /// schimbarea lor. Macro-urile decodorului se pastreaza si revin la <see cref="RestoreOwnMacros"/>.
+    /// </summary>
+    public void UseContestMacros(IReadOnlyList<MacroSettings> contest, Func<int, bool> send)
+    {
+        _ownMacros ??= Macros.Select(m => new MacroSettings { Name = m.Name, Text = m.Text }).ToList();
+        _contestSend = send;
+        ContestMacroCount = Math.Min(contest.Count, Macros.Count);
+        for (int i = 0; i < Macros.Count; i++)
+        {
+            var source = i < ContestMacroCount ? contest[i] : _ownMacros[i];
+            Macros[i].Name = source.Name; Macros[i].Text = source.Text;
+        }
+        RefreshMacroPreviews();
+        OnPropertyChanged(nameof(ContestMacrosActive));
+    }
+
+    /// <summary>Fereastra Contest inchisa: macro-urile decodorului revin cum erau.</summary>
+    public void RestoreOwnMacros()
+    {
+        if (_ownMacros == null) return;
+        var own = _ownMacros;
+        _ownMacros = null; _contestSend = null; ContestMacroCount = 0;
+        for (int i = 0; i < Macros.Count && i < own.Count; i++) { Macros[i].Name = own[i].Name; Macros[i].Text = own[i].Text; }
+        RefreshMacroPreviews();
+        OnPropertyChanged(nameof(ContestMacrosActive));
+    }
+
+    /// <summary>Macro-ul F(index+1) vine acum din fereastra Contest (se editeaza acolo).</summary>
+    public bool IsContestMacro(int index) => _contestSend != null && index < ContestMacroCount;
 
     /// <summary>Trimite macro-ul F(index+1). Daca nu incepe cu CQ e un raspuns (QSY automat, daca e pornit).</summary>
     public void SendMacro(int index)
     {
         if (index < 0 || index >= Macros.Count) return;
+        if (IsContestMacro(index)) { _contestSend!(index); return; }
         if (Expand(Macros[index].Text) is not { } text || !CanTransmit()) return;
         Transmit(text);
     }

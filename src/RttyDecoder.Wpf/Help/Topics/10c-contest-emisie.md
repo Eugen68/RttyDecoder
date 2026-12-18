@@ -20,6 +20,7 @@ F5-F7 sunt mesaje libere: click dreapta pe buton = editare (variabilele `{MYCALL
 - **Mouse-ul deasupra** unui buton F arata textul care pleaca (serialul e estimat pana la fixare).
 - **Click dreapta** pe un buton F = editare, separat pentru Run si S&P.
 - Macro-urile se salveaza pe concurs (`Contests\Macros\<concurs>.macros.json`); daca lipsesc, se creeaza cu seturile implicite.
+- **In decodor**: cat timp fereastra Contest e deschisa, butoanele F1-F7 ale decodorului arata aceleasi macro-uri (Run sau S&P) si trimit prin concurs, cu serialul fixat la F2. Se editeaza doar din fereastra Contest. F8 ramane al decodorului. La inchiderea ferestrei Contest, macro-urile decodorului revin neschimbate.
 - Variabile: `{MYCALL}` indicativul sesiunii, `{CALL}` indicativul corespondentului, `{RST}` raportul trimis, `{EXCHANGE}` serialul (la BARTG HF si ora UTC) plus schimbul fix.
 
 ## Enter (ESM)

@@ -13,7 +13,9 @@ Subiectele urmatoare dau detaliile: **concursuri si sesiuni**, **logare si jurna
 
 ## Fereastra
 
-- **Deasupra decodorului** (meniu, bifat implicit): Contest ramane deasupra decodorului. Debifat, decodorul poate veni in fata; **Ctrl+Shift+C** readuce Contest.
+- Fereastra e **independenta**: se minimizeaza singura, iar minimizarea decodorului nu o ascunde.
+- **Deasupra decodorului** (meniu, bifat implicit): cand decodorul vine in fata, Contest e adusa peste el (fara sa-i ia focusul). Debifat, decodorul o poate acoperi; **Ctrl+Shift+C** readuce Contest.
+- **F1-F7 din decodor** = macro-urile concursului cat timp Contest e deschisa (vezi *Contest: macro-uri*). La inchidere revin macro-urile decodorului.
 - **Pozitia si marimea** ferestrei se pastreaza intre porniri.
 - Deasupra jurnalului: ceasurile **UTC** (ora din jurnal) si **LOCAL**.
 - **Click dreapta pe un QSO** din jurnal: Look-up QRZ.com, Corecteaza selectat..., Sterge selectat...

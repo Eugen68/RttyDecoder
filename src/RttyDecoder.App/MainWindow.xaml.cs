@@ -455,7 +455,8 @@ public partial class MainWindow : Window
         _settings.Save();
         // fereastra dispare imediat; oprirea continua in spate, cu termen limita
         Hide();
-        if (_skimmerWindow != null) _skimmerWindow.Hide();
+        _skimmerWindow?.Hide();
+        _contestWindow?.Hide();
         ExitGuard.Arm(TimeSpan.FromSeconds(6), 0);
         // emisia oprita prima (PTT, FSK), apoi skimmer-ul (foloseste acelasi model DeepRTTY), statia si decodorul
         if (_vm.IsTransmitting || _vm.Tx.IsTransmitting) _vm.StopTx();
