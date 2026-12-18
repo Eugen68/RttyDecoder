@@ -8,6 +8,8 @@ using RttyDecoder.Wpf.Skimmer;
 namespace RttyDecoder.Wpf.Tests;
 
 /// <summary>Fereastra skimmer-ului: indicativul statiei, QSY-ul pe ea, urmarirea VFO-ului, lista.</summary>
+// SkimmerIqTap e static: testele care publica sau asculta IQ nu ruleaza in paralel
+[Collection("SkimmerIqTap")]
 public class SkimmerWindowTests
 {
     private static readonly CallsignRecognizer Recognizer = new() { MyCall = "YO9VA" };
