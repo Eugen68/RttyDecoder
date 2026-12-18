@@ -45,12 +45,15 @@ public partial class RigSettingsWindow : Window
         }
         OmniRigBox.Items.Add("Rig 1");
         OmniRigBox.Items.Add("Rig 2");
+        OmniDigBox.Items.Add("RTTY (FSK) - statia pe RTTY-L / RTTY-U");
+        OmniDigBox.Items.Add("DATA (AFSK) - statia pe DATA-L / DATA-U");
         FillPorts();
 
         CatPortBox.Text = settings.CatPort ?? (CatPortBox.Items.Count > 0 ? (string)CatPortBox.Items[0]! : "");
         BaudBox.SelectedItem = Bauds.Contains(settings.CatBaud) ? settings.CatBaud : 38400;
         CatPttBox.SelectedIndex = Index(settings.CatPttPin);
         OmniRigBox.SelectedIndex = settings.OmniRigNumber == 2 ? 1 : 0;
+        OmniDigBox.SelectedIndex = settings.OmniRigDigitalIsRtty ? 0 : 1;
         KeyPortBox.Text = settings.KeyPort ?? "";
         KeyBaudBox.SelectedItem = Bauds.Contains(settings.KeyBaud) ? settings.KeyBaud : 4800;
         KeyPttBox.SelectedIndex = Index(settings.KeyPortPttPin);
@@ -123,6 +126,7 @@ public partial class RigSettingsWindow : Window
         // la OmniRig portul CAT e al lui OmniRig: pinul lui nu se foloseste
         CatPttPin = Kind == RigKind.YaesuCat ? Pin(CatPttBox) : SerialPin.None,
         OmniRigNumber = OmniRigBox.SelectedIndex == 1 ? 2 : 1,
+        OmniRigDigitalIsRtty = OmniDigBox.SelectedIndex != 1,
         KeyPort = Port(KeyPortBox),
         KeyBaud = KeyBaudBox.SelectedItem is int kb ? kb : 4800,
         KeyPortPttPin = Pin(KeyPttBox),

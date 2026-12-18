@@ -95,8 +95,17 @@
                     <TextBlock Text="OmniRig:" VerticalAlignment="Center" />
                     <ComboBox x:Name="OmniRigBox" Grid.Column="1" />
                 </Grid>
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Modul DIG:" VerticalAlignment="Center" />
+                    <ComboBox x:Name="OmniDigBox" Grid.Column="1" Width="300"
+                              ToolTip="OmniRig nu deosebeste RTTY de DATA (amandoua apar ca DIG). Alege modul pe care il pui pe statie, altfel frecventa Mark-ului iese decalata cu ~2 kHz si emisia pleaca gresit (AFSK in loc de FSK)." />
+                </Grid>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
-                           Text="OmniRig trebuie instalat si configurat pentru statie (tipul statiei, portul, viteza). Prin OmniRig se citesc si se schimba frecventa si modul; PTT-ul si manipularea se fac doar pe portul de mai jos." />
+                           Text="OmniRig trebuie instalat si configurat pentru statie (tipul statiei, portul, viteza). Prin OmniRig se citesc si se schimba frecventa si modul; PTT-ul si manipularea se fac doar pe portul de mai jos. OmniRig arata RTTY si DATA la fel (DIG): Modul DIG spune care e pe statie." />
             </StackPanel>
         </Border>
 
