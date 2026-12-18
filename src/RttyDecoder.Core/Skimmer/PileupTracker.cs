@@ -31,7 +31,17 @@ public sealed record PileupState(
     long? LastHz,
     long? NextHz,
     double StepHz,
-    IReadOnlyList<PileupReport> Reports);
+    IReadOnlyList<PileupReport> Reports)
+{
+    /// <summary>
+    /// Unde e bine sa emiti (Mark-ul pe RF; null fara niciun 599): la tiparul fix putin alaturi de grămada de pe
+    /// frecventa ascultata (<see cref="PileupTracker.BesideHz"/>), la urca / coboara / zigzag unde va asculta DX-ul
+    /// la urmatorul QSO, altfel unde a ascultat ultima oara.
+    /// </summary>
+    public long? SuggestHz => LastHz is not { } last ? null
+        : Pattern == PileupPattern.Fixed ? last + (long)PileupTracker.BesideHz
+        : NextHz ?? last;
+}
 
 /// <summary>
 /// Modul Pile Up: un DX lucreaza split si asculta deasupra lui. Apelantul lucrat raspunde cu 599 de pe frecventa lui,
@@ -74,6 +84,11 @@ public sealed class PileupTracker
     public const int Keep = 8;
     /// <summary>Din cate ultime 599 se strange fereastra.</summary>
     public const int WindowReports = 4;
+    /// <summary>
+    /// La tiparul fix: cat de alaturi de frecventa ascultata se recomanda emisia - acolo cheama toti, iar filtrul
+    /// DX-ului (250-300 Hz) prinde si putin alaturi, unde apelantul se aude mai curat.
+    /// </summary>
+    public const double BesideHz = 60;
 
     private readonly object _lock = new();
     private readonly List<PileupReport> _reports = new();

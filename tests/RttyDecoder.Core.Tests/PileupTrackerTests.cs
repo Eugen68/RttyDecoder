@@ -215,4 +215,50 @@ public class PileupTrackerTests
         }
         Assert.True(inside >= 0.8 * total, $"{inside}/{total}");
     }
+
+    [Fact]
+    public void UndeSaEmiti()
+    {
+        var empty = new PileupTracker(Dx, "3Y0K", T0);
+        Assert.Null(empty.State(At(5)).SuggestHz);                     // nimeni n-a dat 599: nu se stie
+
+        var fixedDx = Feed(1800, 1810, 1795);                          // fix: putin alaturi de gramada
+        Assert.Equal(Dx + 1795 + (long)PileupTracker.BesideHz, fixedDx.State(After(3)).SuggestHz);
+
+        var up = Feed(1000, 1300, 1600);                               // urca: unde va asculta la urmatorul QSO
+        var s = up.State(After(3));
+        Assert.Equal(s.NextHz, s.SuggestHz);
+        Assert.Equal(Dx + 1900, s.SuggestHz);
+
+        var random = Feed(1200, 3500, 1900, 3900, 1100);               // aleator: unde a ascultat ultima oara
+        s = random.State(After(5));
+        Assert.Equal(PileupPattern.Random, s.Pattern);
+        Assert.Equal(Dx + 1100, s.SuggestHz);
+    }
+}
+
+/// <summary>Indicativul propriu scris gresit de DX (sau decodat gresit de noi).</summary>
+public class CallLikenessTests
+{
+    [Theory]
+    [InlineData("YO9VA", true)]
+    [InlineData("yo9va", true)]
+    [InlineData("YO9UA", true)]      // o litera schimbata
+    [InlineData("YO9VAE", true)]     // una in plus
+    [InlineData("O9VA", true)]       // una lipsa
+    [InlineData("YO8VA", true)]
+    [InlineData("YO9UB", false)]     // doua schimbate
+    [InlineData("YO9", false)]
+    [InlineData("599", false)]
+    [InlineData("DL2LDE", false)]
+    [InlineData("VA", false)]
+    public void SeamanaCuYo9va(string word, bool near) => Assert.Equal(near, CallLikeness.Near(word, "YO9VA"));
+
+    [Fact]
+    public void IndicativeLungiAcceptaDouaGreseli()
+    {
+        Assert.True(CallLikeness.Near("YO9VA/P", "YO9VA/QRP"));        // 9 caractere: doua
+        Assert.False(CallLikeness.Near("YO9UB/P", "YO9VA/QRP"));
+        Assert.False(CallLikeness.Near("YO9VA", ""));
+    }
 }

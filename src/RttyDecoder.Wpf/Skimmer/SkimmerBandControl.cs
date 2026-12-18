@@ -804,7 +804,24 @@ public sealed class SkimmerBandControl : FrameworkElement
                 dc.DrawText(t, new Point(lx, sr.Top + 28));
             }
         }
+
+        // unde e bine sa emiti (butonul VFO-B): triunghi galben sus, "TX"
+        if (p.SuggestHz is { } tx)
+        {
+            double xt = X(tx);
+            if (xt >= 0 && xt <= w)
+            {
+                dc.DrawGeometry(PileupTxBrush, null, DownTriangle(xt, top, 5, 8));
+                var t = new FormattedText("TX", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 10, PileupTxBrush, dpi);
+                double lx = xt + 6 + t.Width > w ? xt - 6 - t.Width : xt + 6;
+                dc.DrawText(t, new Point(lx, top - 1));
+            }
+        }
     }
+
+    private static readonly Brush PileupTxBrush = FreezeTx(new SolidColorBrush(Color.FromRgb(0xFF, 0xEB, 0x3B)));
+
+    private static Brush FreezeTx(Brush b) { b.Freeze(); return b; }
 
     private static StreamGeometry DownTriangle(double x, double top, double half, double height)
     {

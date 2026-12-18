@@ -96,6 +96,9 @@
                         </Style>
                     </Button.Style>
                 </Button>
+                <Button x:Name="VfoBButton" Content="{Binding VfoBText}" Click="OnVfoB" MinWidth="70" Margin="0,0,10,0"
+                        Visibility="{Binding PileupOn, Converter={StaticResource Visible}}"
+                        ToolTip="Pune VFO-B (emisia la split) unde e bine sa chemi acum: la tiparul fix putin alaturi (60 Hz) de frecventa pe care asculta DX-ul, la urca / coboara / zigzag unde va asculta la urmatorul QSO (urm?), altfel unde a ascultat ultima oara. Receptia (VFO-A) si split-ul raman cum sunt: porneste SPLIT pe statie." />
                 <CheckBox Content="doar segmente RTTY" IsChecked="{Binding BandPlanOnly}"
                           ToolTip="Cauta statii doar in segmentele RTTY: 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul)" />
                 <CheckBox Content="doar CQ" IsChecked="{Binding OnlyCq}"

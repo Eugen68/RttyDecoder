@@ -178,6 +178,8 @@ public partial class SkimmerWindow : Window
         if (_vm.Pileup is { } p) Band.ScrollTo(p.DxMarkHz + 2500);
     }
 
+    private void OnVfoB(object sender, RoutedEventArgs e) => _vm.SetVfoBToSuggest();
+
     private void OnPileupHere(object sender, RoutedEventArgs e)
     {
         if ((_menuRow ?? Selected) is not { } row) return;

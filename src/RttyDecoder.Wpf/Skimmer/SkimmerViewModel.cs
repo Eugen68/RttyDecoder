@@ -25,6 +25,9 @@ public interface ISkimmerHost
     /// <summary>Statia (si decodorul principal) pe statia gasita. True daca s-a facut QSY.</summary>
     bool QsyTo(long markRfHz, string? call);
 
+    /// <summary>Pile Up: VFO-B (emisia la split) cu Mark-ul pe <paramref name="markRfHz"/>; frecventa VFO-B sau null.</summary>
+    long? SetVfoB(long markRfHz);
+
     /// <summary>Modelul DeepRTTY al decodorului (acelasi, o singura copie in memorie).</summary>
     Task<DeepRttyModel?> GetDeepModelAsync();
 

@@ -28,6 +28,28 @@ public sealed partial class SkimmerViewModel
     internal bool IsPileupDx(SkimmerRow r) => _pileup is { } p &&
         (Math.Abs(r.MarkHz - p.DxMarkHz) <= PileupTracker.DxGuardHz || p.DxCall.Length > 0 && r.Call == p.DxCall);
 
+    /// <summary>Unde e bine sa emiti acum (Mark-ul pe RF; null fara niciun 599).</summary>
+    public long? PileupSuggestHz => _pileupState?.SuggestHz;
+
+    /// <summary>Butonul VFO-B: frecventa recomandata (Mark), sau doar "VFO-B" cat inca nu se stie.</summary>
+    public string VfoBText => PileupSuggestHz is { } s ? $"VFO-B \u2192 {Khz(s)}" : "VFO-B";
+
+    /// <summary>VFO-B (emisia la split) pe frecventa recomandata. True daca s-a trimis statiei.</summary>
+    public bool SetVfoBToSuggest()
+    {
+        if (_pileup == null) { Message = "VFO-B: porneste intai PILE UP."; return false; }
+        if (PileupSuggestHz is not { } mark) { Message = "VFO-B: inca n-a dat nimeni 599 - nu se stie unde asculta DX-ul."; return false; }
+        if (_host.SetVfoB(mark) is not { } dial)
+        {
+            Message = "VFO-B: doar cu statia conectata si decodorul acordat.";
+            return false;
+        }
+        Message = $"VFO-B pe {Khz(dial)}: emisia cu Mark-ul pe {Khz(mark)}" +
+                  (_host.RigState.Split ? "." : " - porneste SPLIT pe statie.");
+        Journal("PILEUP", $"VFO-B pe {Khz(dial)} (Mark {Khz(mark)}, {PileupTracker.Name(_pileupState!.Pattern)})");
+        return true;
+    }
+
     public string PileupButtonText => _pileup is { } p ? "■ PILE UP " + DxName(p) : "PILE UP";
 
     private static string DxName(PileupTracker p) => p.DxCall.Length > 0 ? p.DxCall : (p.DxMarkHz / 1000.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
@@ -84,6 +106,7 @@ public sealed partial class SkimmerViewModel
         OnPropertyChanged(nameof(PileupOn));
         OnPropertyChanged(nameof(PileupButtonText));
         OnPropertyChanged(nameof(Pileup));
+        OnPropertyChanged(nameof(VfoBText));
     }
 
     public void TogglePileup(SkimmerRow? dx)
@@ -148,6 +171,7 @@ public sealed partial class SkimmerViewModel
                               (s.NextHz is { } n ? $", urmatorul ~{Khz(n)}" : ""));
         Message = PileupSummary(s);
         OnPropertyChanged(nameof(Pileup));
+        OnPropertyChanged(nameof(VfoBText));
         return true;
     }
 
