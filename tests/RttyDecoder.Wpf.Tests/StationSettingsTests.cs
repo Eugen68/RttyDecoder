@@ -94,6 +94,14 @@ public class StationSettingsTests
                 var m = Model();
                 var w = new StationSettingsWindow(m);
                 Assert.Same(m, w.DataContext);
+                // sectiunile loggerelor pornesc stranse; o eroare intr-una o deschide
+                Assert.False(w.Log4OmSection.IsExpanded);
+                Assert.False(w.N1mmSection.IsExpanded);
+                m.Log4OmQsoPort = "x";
+                typeof(StationSettingsWindow).GetMethod("OnSave", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .Invoke(w, new object?[] { null, new System.Windows.RoutedEventArgs() });
+                Assert.True(w.Log4OmSection.IsExpanded);
+                Assert.False(w.N1mmSection.IsExpanded);
             }
             catch (Exception e) { error = e; }
         });
