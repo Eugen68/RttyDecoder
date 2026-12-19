@@ -281,7 +281,8 @@ public sealed class DeepRttyReceiver : IDisposable
                     }
                     else if (_queue.Count > 0) flush = (TaskCompletionSource<bool>)_queue.Dequeue();
                     preview = audio == null && flush == null && clock.ElapsedMilliseconds >= session.NextPreviewMs;
-                    if (preview) session.NextPreviewMs = clock.ElapsedMilliseconds + 1000;
+                    // textul provizoriu la fiecare secunda, sau la fiecare pas daca pasul e mai mic (Turbo: 0,5 s)
+                    if (preview) session.NextPreviewMs = clock.ElapsedMilliseconds + Math.Min(1000, session.Stream.Hop * 1000L / DeepRttyConst.SampleRate);
                 }
                 try
                 {

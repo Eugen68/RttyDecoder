@@ -16,10 +16,11 @@ Programul are trei decodoare, alese din lista **Decodor**:
 
 | Alegere | Confirmare (mediana) | Cand |
 |---|---|---|
+| **Turbo** | ~1,3 s | Pasul 0,5 s; textul gri se reface la fiecare 0,5 s. De ~4 ori mai mult procesor decat Rapid (pe un PC obisnuit, cateva procente) |
 | **Rapid** (implicit) | ~3,5 s | Pasul ferestrelor 2 s |
 | Normal | ~6,5 s | Pasul 4 s, ca in referinta autorului |
 
-Cu modelul actual, precizia e aceeasi la ambele (masurat pe W6IWI si pe QRN); Normal ramane pentru cine prefera textul mai rar actualizat. Setarea veche "Precis" trece pe Normal.
+Cu modelul actual, precizia e practic aceeasi la toate trei (masurat pe W6IWI: 0,19% / 0,16% erori la Turbo / Rapid; pe QRN 11,5% / 10,9%, cu aceleasi mesaje intregi; pe inregistrarile de concurs textul Turbo coincide ~99% cu cel Rapid); Normal ramane pentru cine prefera textul mai rar actualizat. Setarea veche "Precis" trece pe Normal.
 
 Schimbarea in timpul decodarii reporneste DeepRTTY (textul gri de atunci se pierde).
 - Modelul primeste **audio-ul original**, prin propriul front-end. NB, DNR si latimea filtrului schimba doar masurarea SNR si urmarirea AFC/PLL, nu intrarea modelului.

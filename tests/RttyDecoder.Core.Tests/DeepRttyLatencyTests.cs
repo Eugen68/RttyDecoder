@@ -58,7 +58,20 @@ public class DeepRttyLatencyTests : IClassFixture<DeepRttyModelFixture>
         Assert.True(normal.MedianLatency < 8, normal.MedianLatency.ToString());
     }
 
+    [Fact]
+    public void TurboConfirmsInAboutASecondWithTheSameText()
+    {
+        string text = Synthetic.Text + Synthetic.Text;
+        var pcm = Generate(text, new Options { SnrDb = 0, Seed = 7 });
+        var turbo = Decode(pcm, DeepRttyLatency.Turbo);
+        Assert.True(Cer(text, turbo.Text) < 0.01, turbo.Text);
+        // masurat: ~1,3 s (pas 0,5 s), fata de ~3,5 s la Rapid
+        Assert.True(turbo.MedianLatency < 2, turbo.MedianLatency.ToString());
+        Assert.Equal(DeepRttyConst.HopFor(0.5), DeepRttyConst.HopFor(DeepRttyLatency.Turbo));
+    }
+
     [Theory]
+    [InlineData(0.5)]
     [InlineData(2.0)]
     [InlineData(3.0)]
     [InlineData(4.0)]
