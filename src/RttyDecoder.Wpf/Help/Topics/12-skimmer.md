@@ -157,7 +157,7 @@ Jurnalul ajuta la proba pe un WAV: arata ce statie a lipsit, cand a aparut, si d
 Fiecare statie decodata foloseste DeepRTTY (acelasi model ca decodorul, o singura copie in memorie). **Decodoare** limiteaza cate statii se decodeaza simultan (cele mai puternice); **Prag dB** cat de mult peste zgomot trebuie sa fie un semnal ca sa fie gasit (implicit 6; la 8 statiile slabe dintr-o banda plina se pierd). **Pas** alege cat de des decodeaza DeepRTTY celelalte statii, toate deodata, in paralel pe toate nucleele (si o statie aparuta mai tarziu e pusa pe acelasi ceas):
 
 - *Rapid* (implicit): o data la 2 s, textul confirmat apare la ~3,5 s dupa ce a fost transmis;
-- *Normal*: o data la 4 s, ~6,5 s; tine de doua ori mai multe statii pe acelasi procesor.
+- *Normal*: o data la 4 s, ~6,5 s; tine de doua ori mai multe statii pe acelasi procesor. Alege-l cand bara de jos (CPU / Skimmer) trece de ~80% pe Rapid.
 
 Statia pe care ai facut QSY (kHz galben) si statiile din fereastra **Pile Up** se decodeaza mereu pe **Turbo** (o data la 0,5 s, text confirmat in ~1,3 s), ca in decodorul principal. Cand treci pe alta statie, cea veche revine la pas fara sa piarda sau sa dubleze text. Intre doua decodari, coada textului apare **gri** (provizorie, din ultima fereastra, fara calcul in plus) si se inlocuieste cu textul confirmat; un cuvant gri se poate lua si el cu click in Contest.
 

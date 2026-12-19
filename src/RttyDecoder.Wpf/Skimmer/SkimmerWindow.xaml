@@ -130,7 +130,7 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Foreground="#9A9A9A" />
                 <TextBlock x:Name="CpuLabel" DockPanel.Dock="Right" Text="{Binding CpuText}" Margin="0,0,16,0"
-                           ToolTip="CPU: tot programul (fereastra, waterfall, skimmer), din toate nucleele.&#10;Skimmer: cat din timpul real ia procesarea IQ-ului si decodarea statiilor. Sub 100% tine pasul; peste 80% (portocaliu) e aproape de limita: scade Decodoare sau inchide alte programe.">
+                           ToolTip="CPU: tot programul (fereastra, waterfall, skimmer), din toate nucleele.&#10;Skimmer: cat din timpul real ia procesarea IQ-ului si decodarea statiilor. Sub 100% tine pasul; peste 80% (portocaliu) e aproape de limita: pune Pas pe Normal, scade Decodoare sau inchide alte programe.">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="#9A9A9A" />
