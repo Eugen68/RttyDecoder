@@ -35,6 +35,12 @@ public interface ISkimmerHost
 
     /// <summary>Indicativul propriu (semnatura spoturilor: "YO9VA-#").</summary>
     string MyCall { get; }
+
+    /// <summary>
+    /// Click pe un cuvant din textul unei statii: un indicativ merge in campul Indicativ al formularului Contest,
+    /// restul (numar, zona, nume...) in campul potrivit, ca la click in terminalul decodorului. False = nimic preluat.
+    /// </summary>
+    bool TakeWord(string word, CallsignMatch? call) => false;
 }
 
 /// <summary>Skimmer-ul RTTY: receptorul IQ, statiile gasite si decodate, urmarirea VFO-ului.</summary>
@@ -1165,6 +1171,16 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     // ------------------------------------------------------------------
     // Actiuni pe o statie
     // ------------------------------------------------------------------
+
+    /// <summary>Click pe un cuvant din textul statiei <paramref name="row"/>: in formularul Contest (prin gazda).</summary>
+    public void TakeWord(SkimmerRow? row, string word)
+    {
+        word = word.Trim().Trim('/');
+        if (word.Length == 0) return;
+        var call = _host.Recognize(word) is { } m && m.Length == word.Length ? m : null;
+        if (_host.TakeWord(word, call))
+            Message = $"{(call != null ? "Indicativ" : "Cuvant")} preluat in Contest: {word.ToUpperInvariant()}" + (row != null ? $" (de la {row.FrequencyText} kHz)" : "");
+    }
 
     public void Qsy(SkimmerRow? row)
     {

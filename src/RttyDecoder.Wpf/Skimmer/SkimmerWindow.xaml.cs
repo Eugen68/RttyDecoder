@@ -25,6 +25,7 @@ public partial class SkimmerWindow : Window
         vm.SpectrumUpdated += OnSpectrum;
         vm.RowsChanged += OnRowsChanged;
         Band.FrequencyClicked += OnBandClick;
+        Grid.AddHandler(SkimmerTextBlock.WordClickedEvent, new EventHandler<WordClickedEventArgs>(OnWordClicked));
         Band.SegmentResized += (i, low, hz) => { _vm.ResizeSegment(i, low, hz); ShowSegments(); };
         Band.SegmentMoved += (i, lowHz) => { _vm.MoveSegment(i, lowHz); ShowSegments(); };
         Band.SetRows(vm.Rows);
@@ -98,6 +99,13 @@ public partial class SkimmerWindow : Window
     private void OnSaveSegments(object sender, RoutedEventArgs e) => _vm.SaveSegments();
     private void OnCancelSegments(object sender, RoutedEventArgs e) => _vm.CancelSegmentEdit();
     private void OnDefaultSegments(object sender, RoutedEventArgs e) { _vm.DefaultSegments(); ShowSegments(); }
+
+    /// <summary>Click pe un cuvant din textul unei statii: indicativul sau schimbul in formularul Contest.</summary>
+    private void OnWordClicked(object? sender, WordClickedEventArgs e)
+    {
+        var row = (e.OriginalSource as FrameworkElement)?.DataContext as SkimmerRow;
+        _vm.TakeWord(row, e.Word);
+    }
 
     /// <summary>Mouse-ul pe lista: randurile stau pe loc (vezi <see cref="SkimmerViewModel.HoldRows"/>).</summary>
     private void OnGridMouseEnter(object sender, MouseEventArgs e) => _vm.HoldRows = true;

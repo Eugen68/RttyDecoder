@@ -208,6 +208,15 @@ public class SkimmerWindowTests
         finally { vm.Stop(); }
     }
 
+    [Theory]
+    [InlineData("CQ TEST DE YO3ABC YO3ABC", 13, "YO3ABC")]
+    [InlineData("TU 599 0123 BU", 9, "0123")]
+    [InlineData("TU 599 0123 BU", 11, "0123")]                // chiar la capatul cuvantului
+    [InlineData("TU 599 DL/YO9VA/P", 10, "DL/YO9VA/P")]
+    [InlineData("TU 599 ", 7, null)]                         // pe spatiu
+    public void ClickPeTextulStatieiAlegeCuvantul(string text, int index, string? word) =>
+        Assert.Equal(word, SkimmerTextBlock.WordAround(text, index));
+
     [Fact]
     public async Task ListaRamaneLaSegmenteSiStaPeLocSubMouse()
     {
