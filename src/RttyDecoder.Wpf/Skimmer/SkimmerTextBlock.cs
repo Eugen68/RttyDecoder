@@ -25,6 +25,12 @@ public sealed class SkimmerTextBlock : TextBlock
     public static readonly DependencyProperty CallProperty = DependencyProperty.Register(
         nameof(Call), typeof(string), typeof(SkimmerTextBlock), new PropertyMetadata("", (d, _) => ((SkimmerTextBlock)d).Rebuild()));
 
+    public static readonly DependencyProperty PendingProperty = DependencyProperty.Register(
+        nameof(Pending), typeof(string), typeof(SkimmerTextBlock), new PropertyMetadata("", (d, _) => ((SkimmerTextBlock)d).Rebuild()));
+
+    /// <summary>Textul provizoriu (gri, dupa textul confirmat).</summary>
+    public string Pending { get => (string)GetValue(PendingProperty); set => SetValue(PendingProperty, value); }
+
     public static readonly DependencyProperty MyCallProperty = DependencyProperty.Register(
         nameof(MyCall), typeof(string), typeof(SkimmerTextBlock), new PropertyMetadata("", (d, _) => ((SkimmerTextBlock)d).Rebuild()));
 
@@ -61,7 +67,7 @@ public sealed class SkimmerTextBlock : TextBlock
         var pos = GetPositionFromPoint(p, false);
         if (pos == null) return null;
         int i = new TextRange(ContentStart, pos).Text.Length;
-        return WordAround(Source ?? "", i);
+        return WordAround((Source ?? "") + (Pending ?? ""), i);
     }
 
     /// <summary>Cuvantul din <paramref name="text"/> care contine pozitia <paramref name="i"/> (sau se termina la ea).</summary>
@@ -133,6 +139,7 @@ public sealed class SkimmerTextBlock : TextBlock
             }
             Inlines.Add(run);
         }
+        if (!string.IsNullOrEmpty(Pending)) Inlines.Add(new Run(Pending) { Foreground = PendingBrush });
     }
 
     /// <summary>Fundal care clipeste de 3 ori (stins - aprins), apoi ramane aprins.</summary>
@@ -149,6 +156,7 @@ public sealed class SkimmerTextBlock : TextBlock
         return brush;
     }
 
+    private static readonly Brush PendingBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80)));
     private static readonly Brush ReportBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xD1, 0x66)));
     private static readonly Brush CallBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x69, 0xF0, 0xAE)));
     private static readonly Color MyCallColor = Color.FromRgb(0xC6, 0x28, 0x28);

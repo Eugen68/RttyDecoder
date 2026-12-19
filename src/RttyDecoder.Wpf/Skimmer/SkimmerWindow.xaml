@@ -120,6 +120,9 @@
                 <TextBox Width="34" Text="{Binding DetectDb, UpdateSourceTrigger=LostFocus}" ToolTip="Cat de mult peste zgomot trebuie sa fie o statie ca sa fie gasita (implicit 6)" />
                 <TextBlock Text="Decodoare" Style="{StaticResource Lbl}" />
                 <TextBox Width="34" Text="{Binding MaxDecoders, UpdateSourceTrigger=LostFocus}" ToolTip="Cate statii se decodeaza simultan (cele mai puternice). Fiecare foloseste DeepRTTY." />
+                <TextBlock Text="Pas" Style="{StaticResource Lbl}" />
+                <ComboBox Width="72" ItemsSource="{Binding DeepLatencies}" SelectedItem="{Binding DeepLatency}"
+                          ToolTip="Cat de repede se confirma textul statiilor: Rapid ~3,5 s (implicit) sau Normal ~6,5 s (jumatate din procesor). Statia pe care esti acordat si cele din fereastra Pile Up merg mereu pe Turbo (~1,3 s). Textul gri de la coada randului e provizoriu." />
             </WrapPanel>
         </Border>
 
@@ -261,7 +264,7 @@
                     <DataGridTemplateColumn Header="Text" Width="*" SortMemberPath="Text">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <sk:SkimmerTextBlock Source="{Binding Text}" Call="{Binding Call}"
+                                <sk:SkimmerTextBlock Source="{Binding Text}" Pending="{Binding Provisional}" Call="{Binding Call}"
                                                      MyCall="{Binding DataContext.MyCall, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>

@@ -115,6 +115,9 @@ public sealed class SkimmerSettings
     /// <summary>Cate statii se decodeaza simultan (DeepRTTY pe fiecare).</summary>
     public int MaxDecoders { get; set; } = 48;
 
+    /// <summary>Pasul DeepRTTY al statiilor obisnuite: Rapid (implicit) sau Normal. Statia acordata si Pile Up: Turbo.</summary>
+    public RttyDecoder.Core.DeepRttyLatency DeepLatency { get; set; } = RttyDecoder.Core.DeepRttyLatency.Rapid;
+
     /// <summary>Serverul de spoturi (telnet, format DX cluster) pentru loggere.</summary>
     public bool SpotServer { get; set; }
 
@@ -157,6 +160,7 @@ public sealed class SkimmerSettings
     public void Sanitize()
     {
         if (Array.IndexOf(SampleRates, SampleRate) < 0) SampleRate = 96000;
+        if (DeepLatency != RttyDecoder.Core.DeepRttyLatency.Normal) DeepLatency = RttyDecoder.Core.DeepRttyLatency.Rapid;
         Lna = Math.Clamp(Lna, 0, 27);
         GainReductionDb = Math.Clamp(GainReductionDb, 20, 59);
         if (!double.IsFinite(Ppm)) Ppm = 0;

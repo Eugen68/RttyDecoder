@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using HamCallsign;
 using HamRig;
 using HamSdr;
+using RttyDecoder.Core;
 using RttyDecoder.Core.DeepRtty;
 using RttyDecoder.Core.Skimmer;
 
@@ -305,6 +306,32 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         set { value = Math.Clamp(value, 4, 30); if (Settings.DetectDb == value) return; Settings.DetectDb = value; OnPropertyChanged(); if (_skimmer != null) _skimmer.DetectDb = value; }
     }
 
+    /// <summary>Pasii DeepRTTY pentru statiile obisnuite (cea acordata si Pile Up merg mereu pe Turbo).</summary>
+    public IReadOnlyList<DeepRttyLatency> DeepLatencies { get; } = [DeepRttyLatency.Rapid, DeepRttyLatency.Normal];
+
+    /// <summary>Pasul DeepRTTY al statiilor obisnuite: Rapid (~3,5 s, implicit) sau Normal (~6,5 s, jumatate din procesor).</summary>
+    public DeepRttyLatency DeepLatency
+    {
+        get => Settings.DeepLatency;
+        set
+        {
+            if (value != DeepRttyLatency.Normal) value = DeepRttyLatency.Rapid;
+            if (Settings.DeepLatency == value) return;
+            Settings.DeepLatency = value;
+            OnPropertyChanged();
+            if (_skimmer != null) _skimmer.DeepHop = DeepRttyConst.HopFor(value);   // decodoarele trec pe noul pas din mers
+        }
+    }
+
+    // Mark-ul statiei pe care e acordat decodorul (0 = niciuna), pentru firul skimmer-ului: ea merge pe Turbo
+    private long _priorityMark;
+
+    private bool IsPriority(long markHz)
+    {
+        long m = Volatile.Read(ref _priorityMark);
+        return m != 0 && Math.Abs(markHz - m) <= 60;
+    }
+
     public int MaxDecoders
     {
         get => Settings.MaxDecoders;
@@ -523,6 +550,8 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
                 DetectDb = Settings.DetectDb,
                 MaxDecoders = Settings.MaxDecoders,
                 Allowed = Settings.BandPlanOnly ? InPlan : null,
+                DeepHop = DeepRttyConst.HopFor(Settings.DeepLatency),
+                Priority = IsPriority,
             };
             skimmer.SetCenter(source.CenterHz);
             skimmer.SpectrumRow += row => _spectrum = row;
@@ -1052,6 +1081,8 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         }
         changed |= UpdateReportMarks(DateTime.UtcNow);
         changed |= UpdatePileup();
+        Volatile.Write(ref _priorityMark, Rows.FirstOrDefault(r => r.Tuning == SkimmerTuning.Exact)?.MarkHz
+                                          ?? Rows.FirstOrDefault(r => r.Tuning == SkimmerTuning.Near)?.MarkHz ?? 0);
         if (!hold) changed |= ApplyFilters();   // un filtru ar ascunde randuri de sub mouse
         if (HeldChanges != waiting) { HeldChanges = waiting; OnPropertyChanged(nameof(HeldChanges)); OnPropertyChanged(nameof(HoldText)); }
         if (changed) RowsChanged?.Invoke();

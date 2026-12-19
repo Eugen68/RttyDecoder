@@ -128,6 +128,7 @@ In fereastra principala, la **Intrare**, alege **SDR: receptor din skimmer**: de
   - *Rapid* (implicit): imun la impulsuri; o pocnitura (QRN) nu-l face sa taca, un semnal puternic nou ajunge la nivel in ~0,2 s, iar dupa el castigul urca inapoi in ~1,5 s;
   - *Lent*: la fel, dar de ~5 ori mai incet; nivelul variaza mai putin intre statii;
   - *Oprit*: castig fix, dupa zgomotul de fond din ultimele ~10 s; statiile se aud cu nivelurile lor din banda, cele tari trec printr-un limitator;
+- **doar statia** (langa AGC SDR) ingusteaza receptorul la ~500 Hz in jurul Mark/Space-ului pe care e acordat decodorul (centrul se muta cu el, si la AFC): o statie vecina la 300 Hz si mai departe scade cu peste 30 dB inainte de AGC si de decodor, deci nu mai trage castigul in jos si nu mai intra in fereastra DeepRTTY. Waterfall-ul arata atunci doar fereastra aceasta; pentru cautat statii lasa-l debifat sau foloseste skimmer-ul;
 - pauzele dintre emisii (CQ, raspuns, schimb) sunt liniste si in receptor, si la decodor: intr-un program SDR care asculta toata banda le acopera celelalte statii, in receptorul de 3 kHz nu;
 - tooltip-ul butonului Monitor numara golurile de redare, momentele fara frecventa si iesirile frecventei din banda IQ;
 - cu IQ-ul de pe un cablu virtual / placa de sunet, linia de stare a skimmer-ului spune cand din cablu vine liniste exacta in mijlocul semnalului (sursa sau cablul a sarit date) sau cand lipsesc date;
@@ -153,6 +154,13 @@ Jurnalul ajuta la proba pe un WAV: arata ce statie a lipsit, cand a aparut, si d
 
 ## Procesorul
 
-Fiecare statie decodata foloseste DeepRTTY (acelasi model ca decodorul, o singura copie in memorie). **Decodoare** limiteaza cate statii se decodeaza simultan (cele mai puternice); **Prag dB** cat de mult peste zgomot trebuie sa fie un semnal ca sa fie gasit (implicit 6; la 8 statiile slabe dintr-o banda plina se pierd). Textul unei statii apare la ~4 s dupa ce a fost transmis: DeepRTTY decodeaza toate statiile o data la 4 s, toate deodata, in paralel pe toate nucleele (si o statie aparuta mai tarziu e pusa pe acelasi ceas), ceea ce tine de doua ori mai multe statii decat la 2 s. Daca procesorul nu tine pasul (intarzierea nu scade sub 1,5 s nici intre doua decodari), skimmer-ul renunta singur la decodarea celor mai slabe statii, ca celelalte sa ramana corecte; bara de jos arata "max N: procesorul nu tine pasul". Cand procesorul isi revine, statiile se adauga inapoi treptat. IQ-ul se arunca doar daca intarzierea trece totusi de 5 s ("s IQ pierdut").
+Fiecare statie decodata foloseste DeepRTTY (acelasi model ca decodorul, o singura copie in memorie). **Decodoare** limiteaza cate statii se decodeaza simultan (cele mai puternice); **Prag dB** cat de mult peste zgomot trebuie sa fie un semnal ca sa fie gasit (implicit 6; la 8 statiile slabe dintr-o banda plina se pierd). **Pas** alege cat de des decodeaza DeepRTTY celelalte statii, toate deodata, in paralel pe toate nucleele (si o statie aparuta mai tarziu e pusa pe acelasi ceas):
+
+- *Rapid* (implicit): o data la 2 s, textul confirmat apare la ~3,5 s dupa ce a fost transmis;
+- *Normal*: o data la 4 s, ~6,5 s; tine de doua ori mai multe statii pe acelasi procesor.
+
+Statia pe care ai facut QSY (kHz galben) si statiile din fereastra **Pile Up** se decodeaza mereu pe **Turbo** (o data la 0,5 s, text confirmat in ~1,3 s), ca in decodorul principal. Cand treci pe alta statie, cea veche revine la pas fara sa piarda sau sa dubleze text. Intre doua decodari, coada textului apare **gri** (provizorie, din ultima fereastra, fara calcul in plus) si se inlocuieste cu textul confirmat; un cuvant gri se poate lua si el cu click in Contest.
+
+ Daca procesorul nu tine pasul (intarzierea nu scade sub 1,5 s nici intre doua decodari), skimmer-ul renunta singur la decodarea celor mai slabe statii, ca celelalte sa ramana corecte; bara de jos arata "max N: procesorul nu tine pasul". Cand procesorul isi revine, statiile se adauga inapoi treptat. IQ-ul se arunca doar daca intarzierea trece totusi de 5 s ("s IQ pierdut").
 
 In bara de jos, la dreapta, langa numarul de statii: **CPU** e procesorul folosit de tot programul (fereastra, waterfall, skimmer), din toate nucleele; **skimmer N% din timp real** e cat din fiecare secunda de IQ ia procesarea si decodarea statiilor (media pe ~8 s). Sub 100% skimmer-ul tine pasul; peste 80% textul devine portocaliu: esti aproape de limita, scade **Decodoare** sau inchide alte programe grele.

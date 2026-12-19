@@ -45,6 +45,9 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
 
     private volatile int _agc;
     /// <summary>AGC-ul receptorului (se aplica din mers).</summary>
+    /// <summary>Filtrul ingust: mijlocul Mark/Space al decodorului (audio, Hz), sau null = banda intreaga.</summary>
+    public Func<double?>? NarrowCenter { get; set; }
+
     public RttyDecoder.Core.Skimmer.SdrAgcMode Agc
     {
         get => (RttyDecoder.Core.Skimmer.SdrAgcMode)_agc;
@@ -119,6 +122,7 @@ public sealed class SdrAudioSource(Func<(double RfAtZeroAudio, int Sign)?> tunin
         _lastIq = arrived;
         if (_out == null || _out.IqRate != rate) _out = new IqAudioOut(rate);   // alta rata: alt filtru
         _out.Agc = Agc;
+        _out.NarrowCenterAudioHz = NarrowCenter?.Invoke() ?? double.NaN;
         long now = Environment.TickCount64;
         var t = tuning();
         if (t != null) { _held = t; _heldAt = now; }

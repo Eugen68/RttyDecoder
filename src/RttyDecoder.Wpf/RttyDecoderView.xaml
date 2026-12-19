@@ -196,6 +196,8 @@
             <TextBlock Text="AGC SDR:" VerticalAlignment="Center" Margin="12,0,4,0" />
             <ComboBox Width="72" ItemsSource="{Binding SdrAgcModes}" SelectedItem="{Binding SdrAgc}"
                       ToolTip="AGC-ul receptorului SDR din skimmer (intrarea &quot;SDR: receptor din skimmer&quot;), ca la statie. Rapid: un semnal tare coboara castigul in ~0,1 s, revine in ~1,5 s. Lent: schimbari mai line. Oprit: castig fix dupa zgomotul de fond, semnalele tari limitate lin - sunetul ramane ca in banda, fara coborari cand intra si ies statiile tari." />
+            <CheckBox Content="doar statia" IsChecked="{Binding SdrNarrow}" VerticalAlignment="Center" Margin="8,0,0,0"
+                      ToolTip="Intrarea &quot;SDR: receptor din skimmer&quot;: trece doar statia pe care e acordat decodorul (Mark si Space, +-250 Hz in jurul mijlocului lor), nu toata banda de 3 kHz. Vecinele tari nu mai trag AGC-ul si nu mai ajung la decodor. Waterfall-ul decodorului arata atunci doar aceasta fasie; pentru a cauta alte statii in audio, debifeaza. Urmeaza acordul decodorului (si AFC-ul)." />
         </WrapPanel>
 
         <!-- REGLAJE -->

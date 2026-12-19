@@ -209,6 +209,16 @@ public sealed class DeepRttyStream
         return rezultat;
     }
 
+    /// <summary>
+    /// Textul provizoriu fara inferenta noua: tokenii ultimei ferestre complete inca neconfirmati (dupa textul
+    /// confirmat). Pentru skimmer, unde o inferenta in plus pe fiecare statie ar costa prea mult.
+    /// </summary>
+    public List<CtcToken> PendingTokens()
+    {
+        double dupa = Math.Max(_merger.CommittedUntil, _ultimulConfirmat + DeepRttyConst.Tolerance);
+        return _merger.Pending.Where(t => t.Sample > dupa).ToList();
+    }
+
     /// <summary>Sfarsitul unei surse finite: intoarce tot textul inca neconfirmat si reseteaza.</summary>
     public List<CtcToken> Finish()
     {
