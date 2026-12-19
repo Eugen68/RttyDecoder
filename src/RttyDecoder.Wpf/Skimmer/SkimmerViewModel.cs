@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using HamCallsign;
 using HamRig;
 using HamSdr;
+using RttyDecoder.Audio;
 using RttyDecoder.Core;
 using RttyDecoder.Core.DeepRtty;
 using RttyDecoder.Core.Skimmer;
@@ -561,13 +562,24 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
             // receptorul acordat de program isi stie centrul; la WAV / cablu virtual il da utilizatorul (si il poate
             // corecta din mers, cand muta LO-ul in programul SDR)
             Interlocked.Exchange(ref _manualCenter, Settings.CenterHz);
-            source.Iq += (iq, pairs, rate) =>
+            void Deliver(float[] iq, int pairs, int rate)
             {
                 long c = src is ITunableIqSource ? src.CenterHz : Interlocked.Read(ref _manualCenter);
                 s.Feed(iq, pairs, c);
                 Record(iq, pairs, rate, c);
                 if (SkimmerIqTap.HasListeners) SkimmerIqTap.Publish(iq, pairs, rate, c, Settings.Mirror);
-            };
+            }
+            // SDRplay: firul driverului doar copiaza IQ-ul; skimmer-ul, inregistrarea, receptorul SDR al decodorului,
+            // decodorul si Monitor-ul lucreaza pe firul predarii (prioritate peste normal). O intarziere a lor (GC,
+            // procesor ocupat) nu mai tine pe loc driverul, care altfel arunca esantioane: goluri in sunet.
+            // (Cablul virtual are deja predarea lui.)
+            if (source is RspIqSource)
+            {
+                var handoff = _handoff = new IqHandoff(source.SampleRate, Deliver,
+                    text => _dispatcher.BeginInvoke(() => Message = text), label: "SDRplay");
+                source.Iq += (iq, pairs, rate) => handoff.Write(iq.AsSpan(0, 2 * pairs), pairs);
+            }
+            else source.Iq += Deliver;
             source.Log += text => _dispatcher.BeginInvoke(() => Message = text);
             if (source is WavIqSource wav)
                 wav.Finished += () => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(_source, src)) WavFinished(); });
@@ -611,6 +623,8 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
 
     private string? _lastJournal;
 
+    private IqHandoff? _handoff;
+
     public void Stop() => Stop("oprit");
 
     private void Stop(string why)
@@ -625,6 +639,9 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         _skimmer = null;
         try { source?.Stop(); } catch { }
         try { source?.Dispose(); } catch { }
+        var handoff = _handoff;
+        _handoff = null;
+        try { handoff?.Dispose(); } catch { }
         skimmer?.Dispose();
         if (IsRunning) Message = "Skimmer oprit (receptorul eliberat).";
         StopRecording();   // dupa sursa: tot IQ-ul primit ajunge in fisier; mesajul arata unde

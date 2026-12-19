@@ -133,6 +133,7 @@ In fereastra principala, la **Intrare**, alege **SDR: receptor din skimmer**: de
 - tooltip-ul butonului Monitor numara golurile de redare, momentele fara frecventa si iesirile frecventei din banda IQ;
 - cu IQ-ul de pe un cablu virtual / placa de sunet, linia de stare a skimmer-ului spune cand din cablu vine liniste exacta in mijlocul semnalului (sursa sau cablul a sarit date) sau cand lipsesc date;
 - o **cadere a audio-ului SDR** (iesirea scade cu peste 12 dB, desi semnalul din banda nu a scazut la fel - deci nu e o pauza intre emisii) apare pe linia de stare, cu ora, durata si cauza: receptorul fara frecventa, frecventa in afara IQ-ului, IQ-ul de la skimmer a cazut, sau AGC-ul;
+- IQ-ul de la SDRplay e preluat de un fir separat, cu prioritate peste normal, care tine pana la 2 s in asteptare: o clipa in care programul e ocupat (procesorul, memoria) intarzie sunetul, nu il intrerupe. Daca receptorul / USB-ul pierde totusi date, linia de stare a skimmer-ului spune "SDRplay: ~N ms lipsa de la sursa"; "ms pierdute - prelucrarea nu tine pasul" inseamna ca programul a ramas in urma cu peste 2 s;
 - cu **Urmareste VFO-ul** din Setari > SDR receptorul se muta singur cand VFO-ul iese din banda IQ;
 - in timpul emisiei decodorul sta, ca la audio-ul statiei.
 

@@ -72,7 +72,7 @@ public sealed class IqHandoff : IDisposable
         if (dropped > 0)
         {
             Losses++;
-            Say($"{_label}: {1000.0 * dropped / _rate:0} ms pierdute - prelucrarea nu tine pasul cu cablul.");
+            Say($"{_label}: {1000.0 * dropped / _rate:0} ms pierdute - prelucrarea nu tine pasul cu sursa.");
         }
         _signal.Set();
     }
@@ -111,7 +111,7 @@ public sealed class IqHandoff : IDisposable
         if (deficit - _baseDeficit > 0.03)
         {
             Losses++;
-            Say($"{_label}: ~{1000 * (deficit - _baseDeficit):0} ms lipsa din cablu (placa / cablul a pierdut date).");
+            Say($"{_label}: ~{1000 * (deficit - _baseDeficit):0} ms lipsa de la sursa (placa, cablul sau receptorul a pierdut date).");
             _baseDeficit = deficit;
         }
         else _baseDeficit += (deficit - _baseDeficit) * 0.01;   // ceasurile difera putin: urmareste lent
