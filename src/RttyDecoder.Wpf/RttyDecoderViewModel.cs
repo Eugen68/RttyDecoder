@@ -398,10 +398,10 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
 
     public bool IsDeepRtty => Decoder == RttyDecoderType.DeepRtty;
 
-    public IReadOnlyList<DeepRttyLatency> DeepLatencies { get; } = [DeepRttyLatency.Rapid, DeepRttyLatency.Normal];
+    public IReadOnlyList<DeepRttyLatency> DeepLatencies { get; } = [DeepRttyLatency.Turbo, DeepRttyLatency.Rapid, DeepRttyLatency.Normal];
 
     private DeepRttyLatency _deepLatency = DeepRttyLatency.Rapid;
-    /// <summary>DeepRTTY: Rapid (~3,5 s, implicit) sau Normal (~6,5 s) pana la textul confirmat.</summary>
+    /// <summary>DeepRTTY: Turbo (~1,3 s), Rapid (~3,5 s, implicit) sau Normal (~6,5 s) pana la textul confirmat.</summary>
     public DeepRttyLatency DeepLatency
     {
         get => _deepLatency;

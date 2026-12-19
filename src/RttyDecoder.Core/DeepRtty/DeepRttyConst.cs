@@ -55,8 +55,13 @@ public static class DeepRttyConst
     /// <summary>Pasul implicit al ferestrelor: 4 s (Normal), ca in referinta Python actuala.</summary>
     public static readonly int Hop = HopFor(4);
 
-    /// <summary>Pasul pentru alegerea din interfata: Rapid 2 s, Normal 4 s (Precis, din setari vechi, = Normal).</summary>
-    public static int HopFor(DeepRttyLatency latency) => HopFor(latency == DeepRttyLatency.Rapid ? 2 : 4);
+    /// <summary>Pasul pentru alegerea din interfata: Turbo 0,5 s, Rapid 2 s, Normal 4 s (Precis, din setari vechi, = Normal).</summary>
+    public static int HopFor(DeepRttyLatency latency) => HopFor(latency switch
+    {
+        DeepRttyLatency.Turbo => 0.5,
+        DeepRttyLatency.Rapid => 2,
+        _ => 4,
+    });
 
     /// <summary>Pasul de <paramref name="seconds"/> secunde, rotunjit la grila cadrelor de iesire (48 esantioane), cel mult <see cref="MaxHop"/>.</summary>
     public static int HopFor(double seconds) =>

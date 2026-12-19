@@ -2,11 +2,13 @@ namespace RttyDecoder.Core;
 
 /// <summary>
 /// DeepRTTY: pasul dintre ferestrele de 6 s (vezi <see cref="DeepRtty.DeepRttyConst.HopFor(DeepRttyLatency)"/>).
-/// Un caracter se confirma dupa ~1,5-2 pasi: Rapid (pas 2 s) ~3,5 s, Normal (pas 4 s) ~6,5 s. Cu modelul
+/// Un caracter se confirma dupa ~1,5-2 pasi: Turbo (pas 0,5 s) ~1,3 s, Rapid (pas 2 s) ~3,5 s, Normal (pas 4 s) ~6,5 s. Cu modelul
 /// din decembrie 2026, masurat pe W6IWI si QRN: aceeasi precizie la ambele, deci implicit Rapid.
 /// </summary>
 public enum DeepRttyLatency
 {
+    /// <summary>Pas 0,5 s: textul confirmat dupa ~1,3 s, provizoriul la fiecare 0,5 s; de ~4 ori mai mult calcul decat Rapid.</summary>
+    Turbo = 1,
     Rapid = 2,
     Normal = 4,
     /// <summary>Doar pentru setarile salvate de versiunea cu modelul vechi (pas 8 s); se trateaza ca Normal.</summary>

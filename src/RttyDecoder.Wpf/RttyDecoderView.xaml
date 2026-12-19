@@ -166,7 +166,7 @@
                       ToolTip="Chebyshev (implicit, bun si la flutter), Matched Filter (cel mai bun clasic pe semnal slab si fading lent) sau DeepRTTY (model neural, cel mai bun; text provizoriu cu gri, confirmat dupa cateva secunde - vezi alegerea de alaturi)" />
             <ComboBox Width="75" Margin="4,0,0,0" ItemsSource="{Binding DeepLatencies}" SelectedItem="{Binding DeepLatency}"
                       Visibility="{Binding IsDeepRtty, Converter={StaticResource BoolToVis}}"
-                      ToolTip="DeepRTTY: cat de repede se confirma textul. Rapid ~3,5 s (implicit), Normal ~6,5 s - aceeasi precizie in teste, si pe QRN. Textul gri provizoriu apare oricum la fiecare secunda." />
+                      ToolTip="DeepRTTY: cat de repede se confirma textul. Turbo ~1,3 s (textul gri la fiecare 0,5 s; de ~4 ori mai mult procesor), Rapid ~3,5 s (implicit), Normal ~6,5 s - aceeasi precizie in teste, si pe QRN. Textul gri provizoriu apare oricum la fiecare secunda." />
             <TextBlock Text="Profil:" VerticalAlignment="Center" Margin="12,0,4,0" />
             <ComboBox Width="195" ItemsSource="{Binding ReceptionProfiles}" DisplayMemberPath="Name"
                       SelectedItem="{Binding SelectedReceptionProfile}" ToolTip="{Binding SelectedReceptionProfile.Description}" />
