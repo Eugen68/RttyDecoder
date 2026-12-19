@@ -166,7 +166,7 @@
                       ToolTip="Chebyshev (implicit, bun si la flutter), Matched Filter (cel mai bun clasic pe semnal slab si fading lent) sau DeepRTTY (model neural, cel mai bun; text provizoriu cu gri, confirmat dupa cateva secunde - vezi alegerea de alaturi)" />
             <ComboBox Width="75" Margin="4,0,0,0" ItemsSource="{Binding DeepLatencies}" SelectedItem="{Binding DeepLatency}"
                       Visibility="{Binding IsDeepRtty, Converter={StaticResource BoolToVis}}"
-                      ToolTip="DeepRTTY: cat de repede se confirma textul. Rapid ~3,5 s (implicit), Normal ~6,5 s - aceeasi precizie in teste, si pe QRN. Textul gri provizoriu apare oricum la fiecare secunda." />
+                      ToolTip="DeepRTTY: cat de repede se confirma textul. Turbo ~1,3 s (textul gri la fiecare 0,5 s; de ~4 ori mai mult procesor), Rapid ~3,5 s (implicit), Normal ~6,5 s - aceeasi precizie in teste, si pe QRN. Textul gri provizoriu apare oricum la fiecare secunda." />
             <TextBlock Text="Profil:" VerticalAlignment="Center" Margin="12,0,4,0" />
             <ComboBox Width="195" ItemsSource="{Binding ReceptionProfiles}" DisplayMemberPath="Name"
                       SelectedItem="{Binding SelectedReceptionProfile}" ToolTip="{Binding SelectedReceptionProfile.Description}" />
@@ -196,6 +196,8 @@
             <TextBlock Text="AGC SDR:" VerticalAlignment="Center" Margin="12,0,4,0" />
             <ComboBox Width="72" ItemsSource="{Binding SdrAgcModes}" SelectedItem="{Binding SdrAgc}"
                       ToolTip="AGC-ul receptorului SDR din skimmer (intrarea &quot;SDR: receptor din skimmer&quot;), ca la statie. Rapid: un semnal tare coboara castigul in ~0,1 s, revine in ~1,5 s. Lent: schimbari mai line. Oprit: castig fix dupa zgomotul de fond, semnalele tari limitate lin - sunetul ramane ca in banda, fara coborari cand intra si ies statiile tari." />
+            <CheckBox Content="doar statia" IsChecked="{Binding SdrNarrow}" VerticalAlignment="Center" Margin="8,0,0,0"
+                      ToolTip="Intrarea &quot;SDR: receptor din skimmer&quot;: trece doar statia pe care e acordat decodorul (Mark si Space, +-250 Hz in jurul mijlocului lor), nu toata banda de 3 kHz. Vecinele tari nu mai trag AGC-ul si nu mai ajung la decodor. Waterfall-ul decodorului arata atunci doar aceasta fasie; pentru a cauta alte statii in audio, debifeaza. Urmeaza acordul decodorului (si AFC-ul)." />
         </WrapPanel>
 
         <!-- REGLAJE -->

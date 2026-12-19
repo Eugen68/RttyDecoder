@@ -242,6 +242,17 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
             if (_source is SdrAudioSource sdr) sdr.Agc = value;
         }
     }
+    private bool _sdrNarrow;
+    /// <summary>
+    /// Intrarea "SDR": doar statia pe care e acordat decodorul (+-250 Hz in jurul Mark/Space), nu toti cei 3 kHz:
+    /// AGC-ul si decodorul nu mai sunt deranjate de vecine. Se aplica din mers.
+    /// </summary>
+    public bool SdrNarrow { get => _sdrNarrow; set => Set(ref _sdrNarrow, value); }
+
+    /// <summary>Mijlocul dintre Mark si Space (audio), pentru filtrul ingust; null cu filtrul oprit.</summary>
+    private double? SdrNarrowCenter() =>
+        _sdrNarrow ? _markFrequencyHz + (_reverse ? -RttySettings.ShiftHz / 2 : RttySettings.ShiftHz / 2) : null;
+
     private const string MonitorHelp =
         "Clic: se aude receptia (ce intra in decodor, si de la receptorul SDR). Clic dreapta: alegi unde se aude " +
         "(difuzoare, casti, cablu virtual). Atentie: daca intrarea e chiar iesirea aleasa (Stereo Mix, acelasi cablu), apare reactie.";
@@ -398,10 +409,10 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
 
     public bool IsDeepRtty => Decoder == RttyDecoderType.DeepRtty;
 
-    public IReadOnlyList<DeepRttyLatency> DeepLatencies { get; } = [DeepRttyLatency.Rapid, DeepRttyLatency.Normal];
+    public IReadOnlyList<DeepRttyLatency> DeepLatencies { get; } = [DeepRttyLatency.Turbo, DeepRttyLatency.Rapid, DeepRttyLatency.Normal];
 
     private DeepRttyLatency _deepLatency = DeepRttyLatency.Rapid;
-    /// <summary>DeepRTTY: Rapid (~3,5 s, implicit) sau Normal (~6,5 s) pana la textul confirmat.</summary>
+    /// <summary>DeepRTTY: Turbo (~1,3 s), Rapid (~3,5 s, implicit) sau Normal (~6,5 s) pana la textul confirmat.</summary>
     public DeepRttyLatency DeepLatency
     {
         get => _deepLatency;
@@ -544,7 +555,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
         IAudioSource src = SelectedDevice?.Id == SdrAudioSource.DeviceId
             ? new SdrAudioSource(SdrTuning)
             : new WasapiInputSource(SelectedDevice?.Id, Channel);
-        if (src is SdrAudioSource sdr) sdr.Agc = SdrAgc;
+        if (src is SdrAudioSource sdr) { sdr.Agc = SdrAgc; sdr.NarrowCenter = SdrNarrowCenter; }
         if (src is WasapiInputSource card)
             card.Log += text => _dispatcher.BeginInvoke(() =>
             {

@@ -110,6 +110,38 @@ public class IqAudioOutTests
         Assert.InRange(rms, 0.05, 0.2);
     }
 
+    [Theory]
+    [InlineData(96000)]
+    [InlineData(48000)]
+    public void DoarStatiaTaieVecinaSiPastreazaMarkSiSpace(int rate)
+    {
+        // RTTY-L, Mark pe 2125 / Space pe 2295 (mijloc 2210); o vecina de 20 dB mai tare pe 1600 Hz audio
+        long dial = 14_081_000;
+        IqAudioOut Make(bool narrow)
+        {
+            var o = new IqAudioOut(rate) { Agc = SdrAgcMode.Oprit };
+            o.Tune(dial + 2125, -1);
+            if (narrow) o.NarrowCenterAudioHz = 2210;
+            return o;
+        }
+        var mark = Tone(rate, dial, 3, amp: 0.001f);
+        var space = Tone(rate, dial - 170, 3, amp: 0.001f);
+        var vecina = Tone(rate, dial + 2125 - 1600, 3, amp: 0.01f);
+        var iq = new float[mark.Length];
+        for (int k = 0; k < iq.Length; k++) iq[k] = mark[k] + space[k] + vecina[k];
+        var lat = Run(Make(false), iq);
+        var ingust = Run(Make(true), iq);
+        int ar = Make(false).AudioRate;
+        // banda intreaga: vecina e cu ~20 dB peste Mark
+        Assert.True(Db(Power(lat, ar, 1600), Power(lat, ar, 2125)) > 15, $"lat {Db(Power(lat, ar, 1600), Power(lat, ar, 2125)):F1} dB");
+        // doar statia: vecina taiata, Mark si Space raman (si la acelasi nivel intre ele)
+        Assert.True(Db(Power(ingust, ar, 2125), Power(ingust, ar, 1600)) > 30, $"{Db(Power(ingust, ar, 2125), Power(ingust, ar, 1600)):F1} dB");
+        Assert.True(Math.Abs(Db(Power(ingust, ar, 2125), Power(ingust, ar, 2295))) < 1, $"mark/space {Db(Power(ingust, ar, 2125), Power(ingust, ar, 2295)):F1} dB");
+        // oprit din nou: banda intreaga
+        var o2 = Make(true); o2.NarrowCenterAudioHz = double.NaN;
+        Assert.True(double.IsNaN(o2.NarrowCenterAudioHz));
+    }
+
     [Fact]
     public void AgcOpritStatiaTareNuInmoaieCeaSlaba()
     {

@@ -209,6 +209,71 @@ public class SkimmerWindowTests
     }
 
     [Theory]
+    [InlineData("CQ TEST DE YO3ABC YO3ABC", 13, "YO3ABC")]
+    [InlineData("TU 599 0123 BU", 9, "0123")]
+    [InlineData("TU 599 0123 BU", 11, "0123")]                // chiar la capatul cuvantului
+    [InlineData("TU 599 DL/YO9VA/P", 10, "DL/YO9VA/P")]
+    [InlineData("TU 599 ", 7, null)]                         // pe spatiu
+    public void ClickPeTextulStatieiAlegeCuvantul(string text, int index, string? word) =>
+        Assert.Equal(word, SkimmerTextBlock.WordAround(text, index));
+
+    [Fact]
+    public async Task ListaRamaneLaSegmenteSiStaPeLocSubMouse()
+    {
+        const int rate = 48000;
+        const long center = 14_080_000;
+        FakeSource? source = null;
+        var settings = new SkimmerSettings { Source = SkimmerSourceKind.Wav, CenterHz = center, BandPlanOnly = false };
+        var vm = new SkimmerViewModel(new FakeHost(), settings, (s, c) => source = new FakeSource(rate, c));
+        await vm.StartAsync();
+        try
+        {
+            var iq = TwoStations(rate, 8, -9000, 3000);              // 14.071 (in afara segmentului) si 14.083
+            for (int i = 0; i < iq.Length; i += 2 * 960) source!.Push(iq[i..Math.Min(iq.Length, i + 2 * 960)]);
+            for (int wait = 0; wait < 300 && vm.Rows.Count < 2; wait++) { await Task.Delay(50); vm.SyncRows(); }
+            Assert.Equal(2, vm.Rows.Count);
+            var inside = vm.Rows.Single(r => r.MarkHz > center);
+
+            // mouse-ul pe lista: bifa scoate statia de pe 14.071 din skimmer, dar randul ramane pe loc
+            vm.HoldRows = true;
+            vm.BandPlanOnly = true;
+            Assert.Equal(2, vm.Rows.Count);
+            Assert.Equal(1, vm.HeldChanges);
+            Assert.Contains("tinuta", vm.HoldText);
+            vm.HoldRows = false;                                      // mouse-ul pleaca: lista la zi
+            Assert.Same(inside, Assert.Single(vm.Rows));              // aceeasi statie, nu decodarea de la capat
+
+            vm.BandPlanOnly = false;                                  // debifat: nu pleaca nimic
+            Assert.Same(inside, Assert.Single(vm.Rows));
+
+            // segmentele: marginea de jos a celui de 20 m trasa, salvata, apoi inapoi la implicit
+            int s20 = vm.Segments.ToList().FindIndex(x => x.LowHz == 14_080_000);
+            vm.BeginSegmentEdit();
+            vm.ResizeSegment(s20, lowEdge: true, 14_070_000);
+            Assert.True(vm.SegmentsDirty);
+            Assert.Equal(14_080_000, vm.Segments[s20].LowHz);          // inca nesalvat: se cauta cu cele vechi
+            vm.SaveSegments();
+            Assert.False(vm.EditingSegments);
+            Assert.Equal(14_070_000, vm.Segments[s20].LowHz);
+            Assert.NotNull(settings.Segments);
+            Assert.False(vm.SegmentsAreDefault);
+            Assert.Contains("14.0700", vm.SegmentsToolTip);
+
+            vm.BeginSegmentEdit();
+            vm.MoveSegment(s20, 14_060_000);
+            vm.CancelSegmentEdit();                                   // renunta: ramane cel salvat
+            Assert.Equal(14_070_000, vm.Segments[s20].LowHz);
+
+            vm.BeginSegmentEdit();
+            vm.DefaultSegments();
+            vm.SaveSegments();
+            Assert.True(vm.SegmentsAreDefault);
+            Assert.Null(settings.Segments);
+        }
+        finally { vm.Stop(); }
+    }
+
+    [Theory]
     [InlineData(900, 1000)]
     [InlineData(1500, 2000)]
     [InlineData(4100, 5000)]

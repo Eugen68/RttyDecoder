@@ -16,4 +16,13 @@ public sealed class DecoderSkimmerHost(RttyDecoderViewModel decoder) : ISkimmerH
     public Task<DeepRttyModel?> GetDeepModelAsync() => decoder.Receiver.GetDeepModelAsync();
     public void OpenQrz(Callsign call) => decoder.OpenQrz(call);
     public string MyCall => decoder.MyCall;
+
+    public bool TakeWord(string word, CallsignMatch? call)
+    {
+        // fara fereastra Contest deschisa: doar indicativul (in clipboard, ca la click in terminal)
+        if (call != null) { decoder.SelectCallsign(call.Callsign); return true; }
+        if (!decoder.CanGrabWord(word)) return false;
+        decoder.SelectWord(word);
+        return true;
+    }
 }

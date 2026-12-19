@@ -40,6 +40,9 @@ public sealed class AppSettings
     /// <summary>AGC-ul receptorului SDR din skimmer: Rapid, Lent sau Oprit.</summary>
     public string? SdrAgc { get; set; }
 
+    /// <summary>Intrarea SDR: doar statia acordata (filtrul ingust).</summary>
+    public bool SdrNarrow { get; set; }
+
     /// <summary>Indicativul propriu (evidentiat altfel, neinclus in lista statiilor).</summary>
     public string? MyCall { get; set; }
 

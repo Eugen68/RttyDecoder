@@ -46,6 +46,16 @@ public sealed class SkimmerStation
     internal long SeenTick, TextTick;
     /// <summary>Decodor nou: primeste intai istoricul IQ (inceputul transmisiei, de dinainte de detectie).</summary>
     internal bool NeedsHistory;
+    /// <summary>Tic-ul ultimului caracter decodat; dupa schimbarea pasului, decodorul nou sare peste ce era deja.</summary>
+    internal long LastTokenTick = long.MinValue, SkipUntilTick = long.MinValue;
+
+    private volatile string _provisional = "";
+
+    /// <summary>Textul provizoriu (inca neconfirmat de DeepRTTY), de dupa <see cref="Text"/>; se inlocuieste mereu.</summary>
+    public string ProvisionalText { get => _provisional; internal set => _provisional = value; }
+
+    /// <summary>Pasul DeepRTTY al statiei acum (esantioane la 3200 Hz); 0 fara decodor.</summary>
+    public int Hop => Deep?.Hop ?? 0;
     internal double Level;
 
     /// <summary>
@@ -224,7 +234,21 @@ public sealed class RttySkimmer : IDisposable
     /// Pasul DeepRTTY (esantioane la 3200 Hz); implicit 4 s. Fata de 2 s, jumatate din inferente (procesorul
     /// tine de doua ori mai multe statii) cu aceeasi decodare; textul apare cu ~2 s mai tarziu.
     /// </summary>
-    public int DeepHop { get; set; } = DeepRttyConst.HopFor(DeepRttyLatency.Normal);
+    public int DeepHop { get; set; } = DeepRttyConst.HopFor(DeepRttyLatency.Rapid);
+
+    /// <summary>
+    /// Pasul statiilor prioritare (<see cref="Priority"/> si fereastra <see cref="Focus"/>): implicit Turbo (0,5 s),
+    /// ca textul statiei lucrate sa apara repede; celelalte merg pe <see cref="DeepHop"/>.
+    /// </summary>
+    public int FastHop { get; set; } = DeepRttyConst.HopFor(DeepRttyLatency.Turbo);
+
+    /// <summary>Statiile cu Mark-ul aici (de obicei cea pe care e acordat decodorul) se decodeaza cu <see cref="FastHop"/>.</summary>
+    public Func<long, bool>? Priority { get; set; }
+
+    private bool InPriority(SkimmerStation s) => Priority is { } p && p(s.MarkHz);
+
+    /// <summary>Pasul DeepRTTY potrivit statiei acum.</summary>
+    private int HopOf(SkimmerStation s) => InFocus(s) || InPriority(s) ? Math.Min(FastHop, DeepHop) : DeepHop;
 
     /// <summary>Tabelul FIGS US-TTY in loc de ITA2.</summary>
     public bool UsTty { get; set; }
@@ -327,6 +351,29 @@ public sealed class RttySkimmer : IDisposable
 
     public void Clear() => Clear("lista golita");
 
+    /// <summary>
+    /// Scoate doar statiile cu Mark-ul unde nu mai e permis (<see cref="Allowed"/> schimbat); celelalte raman in lista,
+    /// cu textul si decodorul lor. Fara <see cref="Allowed"/> nu scoate nimic.
+    /// </summary>
+    public void RemoveOutsideAllowed(string reason)
+    {
+        if (Allowed is not { } allowed) return;
+        List<SkimmerStation> removed;
+        List<SkimmerEvent>? events = null;
+        lock (_lock)
+        {
+            removed = _stations.Where(s => !allowed(s.MarkHz)).ToList();
+            if (removed.Count == 0) return;
+            if (Event != null) events = removed.Select(s => Ev(SkimmerEventKind.Removed, s, reason, text: true)).ToList();
+            var gone = removed.ToHashSet();
+            _stations.RemoveAll(gone.Contains);
+            _candidates.RemoveAll(c => !allowed(CenterHz + (long)Math.Round(c.OffsetHz + ShiftHz / 2)));
+            _decoding = _decoding.Where(s => !gone.Contains(s)).ToArray();
+        }
+        Raise(events);
+        foreach (var s in removed) if (s.Verified) try { StationRemoved?.Invoke(s); } catch { }
+    }
+
     private void Clear(string reason)
     {
         SkimmerStation[] removed;
@@ -413,12 +460,15 @@ public sealed class RttySkimmer : IDisposable
             {
                 if (_worker == null)
                 {
-                    _worker = new Thread(Loop) { IsBackground = true, Name = "RTTY skimmer" };
+                    _worker = new Thread(Loop) { IsBackground = true, Name = "RTTY skimmer", Priority = ThreadPriority.BelowNormal };
                     _worker.Start();
                 }
             }
         }
     }
+
+    /// <summary>Cate statii se decodeaza deodata: toate nucleele mai putin unul (pentru restul programului).</summary>
+    public static int Workers { get; } = Math.Max(1, Environment.ProcessorCount - 1);
 
     private void Loop()
     {
@@ -508,7 +558,8 @@ public sealed class RttySkimmer : IDisposable
 
         var snap = _decoding;
         float[]? history = null;
-        int historyPairs = 0, pad = 0;
+        int historyPairs = 0;
+        long first = 0;
         long blockStart = _inPairs;
         _inPairs += pairs;
         if (snap.Any(s => s.NeedsHistory))
@@ -522,8 +573,7 @@ public sealed class RttySkimmer : IDisposable
             int d = SampleRate / ChannelMixer.OutRate;
             int cut = (int)(((blockStart - historyPairs) % d + d) % d);
             if (cut > 0) { historyPairs -= cut; history = history.AsSpan(2 * cut).ToArray(); }
-            long first = (blockStart - historyPairs) / d;   // primul esantion al statiei pe ceasul comun
-            pad = (int)(((first % DeepHop) + DeepHop) % DeepHop);
+            first = (blockStart - historyPairs) / d;   // primul esantion al statiei pe ceasul comun
         }
         void One(SkimmerStation st)
         {
@@ -532,6 +582,9 @@ public sealed class RttySkimmer : IDisposable
             if (st.NeedsHistory)
             {
                 st.NeedsHistory = false;
+                // pasii (Turbo / Rapid / Normal) sunt multipli unul altuia: aliniat pe pasul propriu, e aliniat si pe ceilalti
+                int hop = deep?.Hop ?? DeepHop;
+                int pad = (int)(((first % hop) + hop) % hop);
                 st.DeepStartTick = Interlocked.Read(ref _tick)
                     - (long)Math.Round(((double)historyPairs / SampleRate + (double)pad / DeepRttyConst.SampleRate) / TickSeconds);
                 if (deep != null && pad > 0)
@@ -550,10 +603,20 @@ public sealed class RttySkimmer : IDisposable
             }
             var audio = mixer.Process(iq, pairs).ToArray();
             if (!st.Verified) st.Verifier.Push(audio);
-            if (deep != null) lock (deep) { Decoded(st, deep.Push(audio, audio.Length)); Probe(st, mixer); }
+            if (deep != null) lock (deep) { Decoded(st, deep.Push(audio, audio.Length)); Probe(st, mixer); Provisional(st, deep); }
         }
-        if (snap.Length == 1) One(snap[0]);
-        else if (snap.Length > 1) Parallel.ForEach(snap, One);
+        // sub prioritatea normala si cu un nucleu liber: receptorul SDR al decodorului, decodorul, redarea (Monitor)
+        // si fereastra au intaietate; cand nu ajunge, skimmer-ul intarzie si renunta la statii (AdaptLoad), nu ele
+        void Low(SkimmerStation st)
+        {
+            var th = Thread.CurrentThread;
+            var was = th.Priority;
+            if (was != ThreadPriority.BelowNormal) try { th.Priority = ThreadPriority.BelowNormal; } catch { }
+            try { One(st); }
+            finally { if (was != ThreadPriority.BelowNormal) try { th.Priority = was; } catch { } }
+        }
+        if (snap.Length == 1) Low(snap[0]);
+        else if (snap.Length > 1) Parallel.ForEach(snap, new ParallelOptions { MaxDegreeOfParallelism = Workers }, Low);
         Remember(iq, pairs);
     }
 
@@ -718,12 +781,34 @@ public sealed class RttySkimmer : IDisposable
         var sb = new StringBuilder();
         foreach (var t in tokens)
         {
+            long tt = TokenTick(st, t);
+            if (tt <= st.SkipUntilTick) continue;   // decodat deja de decodorul de dinainte (alt pas)
+            st.LastTokenTick = Math.Max(st.LastTokenTick, tt);
             char c = st.Codec.Decode(t.Index);   // si cele aruncate trec prin codec (LTRS/FIGS)
-            if (!st.Transmitting(TokenTick(st, t), now)) continue;
+            if (!st.Transmitting(tt, now)) continue;
             if (st.Probe != null) { st.NormalTokens++; st.NormalScore += t.Score; }
             if (c != '\0') sb.Append(c);
         }
         if (sb.Length > 0) AddText(st, sb.ToString());
+    }
+
+    /// <summary>Textul provizoriu al statiei: tokenii neconfirmati ai ultimei ferestre, pe o copie a codecului.</summary>
+    private void Provisional(SkimmerStation st, DeepRttyStream deep)
+    {
+        var pending = deep.PendingTokens();
+        if (pending.Count == 0) { st.ProvisionalText = ""; return; }
+        long now = Interlocked.Read(ref _tick);
+        var codec = st.Codec.Copy();
+        var sb = new StringBuilder();
+        foreach (var t in pending)
+        {
+            long tt = TokenTick(st, t);
+            if (tt <= st.SkipUntilTick) continue;
+            char c = codec.Decode(t.Index);
+            if (c == '\0' || !st.Transmitting(tt, now)) continue;
+            sb.Append(c);
+        }
+        st.ProvisionalText = sb.ToString();
     }
 
     private void AddText(SkimmerStation st, string t)
@@ -1117,25 +1202,46 @@ public sealed class RttySkimmer : IDisposable
         int have = _stations.Count(s => s.Mixer != null);
         if (have < max)
         {
-            foreach (var s in _stations.Where(s => s.Mixer == null && !s.Idle).OrderByDescending(InFocus).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level))
+            foreach (var s in _stations.Where(s => s.Mixer == null && !s.Idle).OrderByDescending(InFocus).ThenByDescending(InPriority).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level))
             {
                 if (have >= max) break;
                 s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz) { Invert = s.Inverted };
                 if (_inference != null)
                 {
-                    s.Deep = new DeepRttyStream(_inference, DeepHop);
+                    s.Deep = new DeepRttyStream(_inference, HopOf(s));
                     s.DecoderTick = _tick;
                     s.NormalTokens = 0; s.NormalScore = 0;
                     s.Probe = s.PolarityKnown ? null : new PolarityProbe
                     {
-                        Deep = new DeepRttyStream(_inference, DeepHop), Codec = { UsTty = UsTty },
+                        Deep = new DeepRttyStream(_inference, s.Deep.Hop), Codec = { UsTty = UsTty },
                     };
                 }
                 s.NeedsHistory = true;
                 have++;
             }
         }
+        // statia lucrata (sau iesita din prioritate): alt pas, iar proba de polaritate (daca mai e) trece si ea pe el
+        if (_inference != null)
+            foreach (var s in _stations)
+                if (s.Deep is { } d && !s.NeedsHistory && d.Hop != HopOf(s)) Rehop(s, d);
         _decoding = _stations.Where(s => s.Mixer != null).ToArray();
+    }
+
+    /// <summary>
+    /// Decodorul statiei pe alt pas: textul neconfirmat al celui vechi se ia asa cum e, iar cel nou primeste istoricul
+    /// (ca la orice decodor nou) si sare peste caracterele deja decodate.
+    /// </summary>
+    private void Rehop(SkimmerStation s, DeepRttyStream old)
+    {
+        List<CtcToken> rest;
+        lock (old) rest = old.Finish();
+        Decoded(s, rest);
+        s.SkipUntilTick = s.LastTokenTick + 1;
+        s.ProvisionalText = "";
+        s.Deep = new DeepRttyStream(_inference!, HopOf(s));
+        // proba o ia de la capat pe acelasi istoric
+        if (s.Probe != null) s.Probe = new PolarityProbe { Deep = new DeepRttyStream(_inference!, s.Deep.Hop), Codec = { UsTty = UsTty } };
+        s.NeedsHistory = true;
     }
 
     // ------------------------------------------------------------------
@@ -1214,7 +1320,7 @@ public sealed class RttySkimmer : IDisposable
                 if (active <= 2) return;
                 _loadLimit = Math.Max(2, active * 3 / 4);
                 // pastreaza statiile confirmate si cele mai puternice
-                var keep = _decoding.OrderByDescending(InFocus).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level).Take(_loadLimit).ToHashSet();
+                var keep = _decoding.OrderByDescending(InFocus).ThenByDescending(InPriority).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level).Take(_loadLimit).ToHashSet();
                 foreach (var s in _decoding) if (!keep.Contains(s)) { s.Mixer = null; s.Deep = null; s.Probe = null; }
                 _decoding = _stations.Where(s => s.Mixer != null).ToArray();
             }

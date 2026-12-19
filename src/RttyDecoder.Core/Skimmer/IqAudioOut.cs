@@ -20,9 +20,12 @@ public sealed class IqAudioOut
 
     // treapta 1: la rata IQ, filtru lejer + decimare; treapta 2: la rata audio, filtru abrupt (nimic peste
     // +-CenterAudioHz, altfel s-ar intoarce in oglinda sub 0 Hz audio)
-    private readonly float[] _taps, _taps2;
-    private readonly float[] _histI, _histQ, _h2I, _h2Q;
-    private int _pos, _pos2, _phaseIn;
+    private readonly float[] _taps, _taps2, _taps3;
+    private readonly float[] _histI, _histQ, _h2I, _h2Q, _h3I, _h3Q;
+    private int _pos, _pos2, _pos3, _phaseIn;
+    // filtrul ingust: mutarea statiei pe 0 Hz si intoarcerea ei pe tonurile ei
+    private double _nco3, _out3;
+    private double _narrow = double.NaN;
     private readonly int _decim;
     private double _nco, _out;
     private double _ms = 1e-6;
@@ -49,6 +52,24 @@ public sealed class IqAudioOut
         _histQ = new float[2 * _taps.Length];
         _h2I = new float[2 * _taps2.Length];
         _h2Q = new float[2 * _taps2.Length];
+        _taps3 = LowPass(AudioRate, NarrowHalfWidthHz, NarrowHalfWidthHz + 150);
+        _h3I = new float[2 * _taps3.Length];
+        _h3Q = new float[2 * _taps3.Length];
+    }
+
+    /// <summary>Filtrul ingust: jumatate din latime (Hz) in jurul mijlocului dintre Mark si Space (170 Hz + ~80 Hz dezacord).</summary>
+    public const double NarrowHalfWidthHz = 250;
+
+    /// <summary>
+    /// Filtrul ingust: mijlocul dintre Mark si Space al statiei ascultate, in audio (Hz); NaN = banda intreaga
+    /// (~150-3050 Hz). Ingust trece doar statia (+-<see cref="NarrowHalfWidthHz"/>), deci AGC-ul nu mai e tras de
+    /// vecinele tari. Se poate schimba de pe orice fir.
+    /// </summary>
+    public double NarrowCenterAudioHz
+    {
+        get => Volatile.Read(ref _narrow);
+        set => Volatile.Write(ref _narrow, double.IsNaN(value) ? double.NaN
+            : Math.Clamp(value, CenterAudioHz - HalfWidthHz + NarrowHalfWidthHz, CenterAudioHz + HalfWidthHz - NarrowHalfWidthHz));
     }
 
     /// <summary>FIR trece-jos (fereastra Blackman), castig 1.</summary>
@@ -131,6 +152,10 @@ public sealed class IqAudioOut
         LastInside = inside;
         double step = -2 * Math.PI * mid / IqRate;
         double outStep = 2 * Math.PI * CenterAudioHz / AudioRate;
+        double narrow = NarrowCenterAudioHz;
+        bool isNarrow = !double.IsNaN(narrow);
+        double step3 = isNarrow ? -2 * Math.PI * (narrow - CenterAudioHz) / AudioRate : 0;
+        double outStep3 = isNarrow ? 2 * Math.PI * narrow / AudioRate : 0;
         double preSum = 0;
         float lastG = LastGain;
         for (int k = 0; k < pairs; k++)
@@ -161,11 +186,34 @@ public sealed class IqAudioOut
             for (int j = 0; j < n2; j++) { yi += _taps2[j] * gi[j]; yq += _taps2[j] * gq[j]; }
             if (!inside) { audio[count++] = 0; continue; }
             if (t!.Sign < 0) yq = -yq;   // LSB: tonul mai sus e RF mai jos
-            // inapoi la audio real: mijlocul benzii pe CenterAudioHz
-            double oc = Math.Cos(_out), os = Math.Sin(_out);
-            _out += outStep;
-            if (_out > Math.PI) _out -= 2 * Math.PI;
-            float a = (float)(yi * oc - yq * os);
+            float a;
+            if (isNarrow)
+            {
+                // statia pe 0 Hz, filtru +-250 Hz, apoi inapoi pe tonurile ei
+                double c3 = Math.Cos(_nco3), s3 = Math.Sin(_nco3);
+                _nco3 += step3;
+                if (_nco3 > Math.PI) _nco3 -= 2 * Math.PI; else if (_nco3 < -Math.PI) _nco3 += 2 * Math.PI;
+                int n3 = _taps3.Length;
+                _h3I[_pos3] = _h3I[_pos3 + n3] = (float)(yi * c3 - yq * s3);
+                _h3Q[_pos3] = _h3Q[_pos3 + n3] = (float)(yi * s3 + yq * c3);
+                if (++_pos3 == n3) _pos3 = 0;
+                float zi = 0, zq = 0;
+                var fi = _h3I.AsSpan(_pos3, n3);
+                var fq = _h3Q.AsSpan(_pos3, n3);
+                for (int j = 0; j < n3; j++) { zi += _taps3[j] * fi[j]; zq += _taps3[j] * fq[j]; }
+                double oc3 = Math.Cos(_out3), os3 = Math.Sin(_out3);
+                _out3 += outStep3;
+                if (_out3 > Math.PI) _out3 -= 2 * Math.PI;
+                a = (float)(zi * oc3 - zq * os3);
+            }
+            else
+            {
+                // inapoi la audio real: mijlocul benzii pe CenterAudioHz
+                double oc = Math.Cos(_out), os = Math.Sin(_out);
+                _out += outStep;
+                if (_out > Math.PI) _out -= 2 * Math.PI;
+                a = (float)(yi * oc - yq * os);
+            }
             // AGC imun la impulsuri: un esantion conteaza cel mult de 4 ori nivelul de acum, coboara in ~100 ms (un
             // semnal puternic nou ajunge la nivel in ~0,2 s; o pocnitura de cativa ms schimba castigul sub 1 dB) si
             // urca inapoi in ~1,5 s la 20 dB. Inainte coboara in 20 ms si urca in 2 s: dupa fiecare pocnitura

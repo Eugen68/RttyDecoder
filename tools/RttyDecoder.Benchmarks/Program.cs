@@ -32,7 +32,7 @@ public static class Program
         PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter() }
     };
-    public static readonly string[] Profiles = ["Chebyshev", "MatchedFilter", "DeepRTTY", "Chebyshev-ATC", "Chebyshev-NB-ATC"];
+    public static readonly string[] Profiles = ["Chebyshev", "MatchedFilter", "DeepRTTY", "DeepRTTY-Turbo", "Chebyshev-ATC", "Chebyshev-NB-ATC"];
 
     public static async Task<int> Main(string[] args)
     {
@@ -113,6 +113,7 @@ public static class Program
             case "Chebyshev": break;
             case "MatchedFilter": s.Decoder = RttyDecoderType.MatchedFilter; break;
             case "DeepRTTY": s.Decoder = RttyDecoderType.DeepRtty; break;
+            case "DeepRTTY-Turbo": s.Decoder = RttyDecoderType.DeepRtty; s.DeepLatency = DeepRttyLatency.Turbo; break;
             case "Chebyshev-ATC": s.Atc = true; break;
             case "Chebyshev-NB-ATC": s.Atc = true; s.NoiseBlanker = true; break;
             case "Chebyshev-no-SQL": s.Squelch = false; break;

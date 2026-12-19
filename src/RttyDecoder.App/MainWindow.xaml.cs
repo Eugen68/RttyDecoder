@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         _vm.MonitorVolume = _settings.MonitorVolume;
         _vm.MonitorDeviceId = _settings.MonitorDeviceId ?? "";
         if (Enum.TryParse<RttyDecoder.Core.Skimmer.SdrAgcMode>(_settings.SdrAgc, out var agc)) _vm.SdrAgc = agc;
+        _vm.SdrNarrow = _settings.SdrNarrow;
         _vm.MyCall = _settings.MyCall ?? "";
         _settings.Station ??= new();
         _settings.Logger ??= new();
@@ -435,6 +436,7 @@ public partial class MainWindow : Window
         _settings.MonitorVolume = _vm.MonitorVolume;
         _settings.MonitorDeviceId = _vm.MonitorDeviceId;
         _settings.SdrAgc = _vm.SdrAgc.ToString();
+        _settings.SdrNarrow = _vm.SdrNarrow;
         _settings.MyCall = _vm.MyCall;
         _settings.Tx = _vm.TxSettings.Clone();
         _settings.Tx.InvertFsk = false;   // tine de statie (Rig.InvertFsk)
