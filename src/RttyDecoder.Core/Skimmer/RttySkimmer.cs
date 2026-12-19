@@ -460,12 +460,15 @@ public sealed class RttySkimmer : IDisposable
             {
                 if (_worker == null)
                 {
-                    _worker = new Thread(Loop) { IsBackground = true, Name = "RTTY skimmer" };
+                    _worker = new Thread(Loop) { IsBackground = true, Name = "RTTY skimmer", Priority = ThreadPriority.BelowNormal };
                     _worker.Start();
                 }
             }
         }
     }
+
+    /// <summary>Cate statii se decodeaza deodata: toate nucleele mai putin unul (pentru restul programului).</summary>
+    public static int Workers { get; } = Math.Max(1, Environment.ProcessorCount - 1);
 
     private void Loop()
     {
@@ -602,8 +605,18 @@ public sealed class RttySkimmer : IDisposable
             if (!st.Verified) st.Verifier.Push(audio);
             if (deep != null) lock (deep) { Decoded(st, deep.Push(audio, audio.Length)); Probe(st, mixer); Provisional(st, deep); }
         }
-        if (snap.Length == 1) One(snap[0]);
-        else if (snap.Length > 1) Parallel.ForEach(snap, One);
+        // sub prioritatea normala si cu un nucleu liber: receptorul SDR al decodorului, decodorul, redarea (Monitor)
+        // si fereastra au intaietate; cand nu ajunge, skimmer-ul intarzie si renunta la statii (AdaptLoad), nu ele
+        void Low(SkimmerStation st)
+        {
+            var th = Thread.CurrentThread;
+            var was = th.Priority;
+            if (was != ThreadPriority.BelowNormal) try { th.Priority = ThreadPriority.BelowNormal; } catch { }
+            try { One(st); }
+            finally { if (was != ThreadPriority.BelowNormal) try { th.Priority = was; } catch { } }
+        }
+        if (snap.Length == 1) Low(snap[0]);
+        else if (snap.Length > 1) Parallel.ForEach(snap, new ParallelOptions { MaxDegreeOfParallelism = Workers }, Low);
         Remember(iq, pairs);
     }
 
@@ -1189,7 +1202,7 @@ public sealed class RttySkimmer : IDisposable
         int have = _stations.Count(s => s.Mixer != null);
         if (have < max)
         {
-            foreach (var s in _stations.Where(s => s.Mixer == null && !s.Idle).OrderByDescending(InFocus).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level))
+            foreach (var s in _stations.Where(s => s.Mixer == null && !s.Idle).OrderByDescending(InFocus).ThenByDescending(InPriority).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level))
             {
                 if (have >= max) break;
                 s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz) { Invert = s.Inverted };
@@ -1307,7 +1320,7 @@ public sealed class RttySkimmer : IDisposable
                 if (active <= 2) return;
                 _loadLimit = Math.Max(2, active * 3 / 4);
                 // pastreaza statiile confirmate si cele mai puternice
-                var keep = _decoding.OrderByDescending(InFocus).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level).Take(_loadLimit).ToHashSet();
+                var keep = _decoding.OrderByDescending(InFocus).ThenByDescending(InPriority).ThenByDescending(s => s.Verified).ThenByDescending(s => s.Level).Take(_loadLimit).ToHashSet();
                 foreach (var s in _decoding) if (!keep.Contains(s)) { s.Mixer = null; s.Deep = null; s.Probe = null; }
                 _decoding = _stations.Where(s => s.Mixer != null).ToArray();
             }
