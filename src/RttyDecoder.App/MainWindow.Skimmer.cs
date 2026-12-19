@@ -42,7 +42,11 @@ public partial class MainWindow
                 return;
             }
             _settings.Skimmer ??= new SkimmerSettings();
-            _skimmerModel ??= new SkimmerViewModel(new DecoderSkimmerHost(_vm), _settings.Skimmer);
+            if (_skimmerModel == null)
+            {
+                _skimmerModel = new SkimmerViewModel(new DecoderSkimmerHost(_vm), _settings.Skimmer);
+                _skimmerModel.SegmentsSaved += () => { if (!IsSmoke) _settings.Save(); };
+            }
             var window = new SkimmerWindow(_skimmerModel);
             // fara Owner: fereastra se minimizeaza independent de decodor (vezi KeepToolWindowsAbove)
             window.KeepAboveDecoderChanged += (_, _) => { if (!window.KeepAboveDecoder) Activate(); };

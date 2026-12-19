@@ -327,6 +327,29 @@ public sealed class RttySkimmer : IDisposable
 
     public void Clear() => Clear("lista golita");
 
+    /// <summary>
+    /// Scoate doar statiile cu Mark-ul unde nu mai e permis (<see cref="Allowed"/> schimbat); celelalte raman in lista,
+    /// cu textul si decodorul lor. Fara <see cref="Allowed"/> nu scoate nimic.
+    /// </summary>
+    public void RemoveOutsideAllowed(string reason)
+    {
+        if (Allowed is not { } allowed) return;
+        List<SkimmerStation> removed;
+        List<SkimmerEvent>? events = null;
+        lock (_lock)
+        {
+            removed = _stations.Where(s => !allowed(s.MarkHz)).ToList();
+            if (removed.Count == 0) return;
+            if (Event != null) events = removed.Select(s => Ev(SkimmerEventKind.Removed, s, reason, text: true)).ToList();
+            var gone = removed.ToHashSet();
+            _stations.RemoveAll(gone.Contains);
+            _candidates.RemoveAll(c => !allowed(CenterHz + (long)Math.Round(c.OffsetHz + ShiftHz / 2)));
+            _decoding = _decoding.Where(s => !gone.Contains(s)).ToArray();
+        }
+        Raise(events);
+        foreach (var s in removed) if (s.Verified) try { StationRemoved?.Invoke(s); } catch { }
+    }
+
     private void Clear(string reason)
     {
         SkimmerStation[] removed;

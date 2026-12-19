@@ -25,6 +25,8 @@ public partial class SkimmerWindow : Window
         vm.SpectrumUpdated += OnSpectrum;
         vm.RowsChanged += OnRowsChanged;
         Band.FrequencyClicked += OnBandClick;
+        Band.SegmentResized += (i, low, hz) => { _vm.ResizeSegment(i, low, hz); ShowSegments(); };
+        Band.SegmentMoved += (i, lowHz) => { _vm.MoveSegment(i, lowHz); ShowSegments(); };
         Band.SetRows(vm.Rows);
         // filtrele: lista se reface singura cand se schimba Filtered pe un rand
         if (System.Windows.Data.CollectionViewSource.GetDefaultView(vm.Rows) is System.Windows.Data.ListCollectionView view)
@@ -42,13 +44,15 @@ public partial class SkimmerWindow : Window
         };
         Closed += (_, _) =>
         {
+            vm.HoldRows = false;
+            vm.CancelSegmentEdit();
             vm.SpectrumUpdated -= OnSpectrum;
             vm.RowsChanged -= OnRowsChanged;
             vm.PropertyChanged -= OnVmChanged;
         };
     }
 
-    /// <summary>"Deasupra decodorului" schimbat: gazda pune / scoate fereastra principala ca Owner.</summary>
+    /// <summary>"Deasupra decodorului" schimbat: gazda aduce sau nu fereastra peste decodor.</summary>
     public event EventHandler? KeepAboveDecoderChanged;
 
     /// <summary>Ajutorul skimmer-ului (gazda deschide subiectul).</summary>
@@ -70,7 +74,7 @@ public partial class SkimmerWindow : Window
     {
         Band.SetPending(_vm.PendingMarks);
         Band.AddSpectrum(row, center, rate);
-        Band.SetSegments(_vm.BandPlanOnly && !_vm.PileupOn ? _vm.VisibleSegments : null);
+        ShowSegments();
         Band.SetPileup(_vm.Pileup);
         Band.SetVfoA(_vm.VfoAHz);
         Band.SetVfoB(_vm.VfoBHz);
@@ -79,7 +83,24 @@ public partial class SkimmerWindow : Window
     private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SkimmerViewModel.ShowWaterfall)) ApplyBandHeight();
+        if (e.PropertyName is nameof(SkimmerViewModel.EditingSegments) or nameof(SkimmerViewModel.BandPlanOnly)) ShowSegments();
     }
+
+    /// <summary>Segmentele pe banda: in editare toate (cu marginile de tras), altfel cele salvate, daca se cauta doar in ele.</summary>
+    private void ShowSegments()
+    {
+        Band.EditSegments = _vm.EditingSegments;
+        EditSegmentsButton.Visibility = _vm.EditingSegments ? Visibility.Collapsed : Visibility.Visible;
+        Band.SetSegments(_vm.EditingSegments ? _vm.ShownSegments : _vm.BandPlanOnly && !_vm.PileupOn ? _vm.VisibleSegments : null);
+    }
+
+    private void OnEditSegments(object sender, RoutedEventArgs e) => _vm.BeginSegmentEdit();
+    private void OnSaveSegments(object sender, RoutedEventArgs e) => _vm.SaveSegments();
+    private void OnCancelSegments(object sender, RoutedEventArgs e) => _vm.CancelSegmentEdit();
+    private void OnDefaultSegments(object sender, RoutedEventArgs e) { _vm.DefaultSegments(); ShowSegments(); }
+
+    /// <summary>Mouse-ul pe lista: randurile stau pe loc (vezi <see cref="SkimmerViewModel.HoldRows"/>).</summary>
+    private void OnGridMouseEnter(object sender, MouseEventArgs e) => _vm.HoldRows = true;
 
     /// <summary>Fara waterfall banda se strange la spectru + scara; cu waterfall revine la inaltimea de dinainte.</summary>
     private void ApplyBandHeight()
@@ -131,7 +152,13 @@ public partial class SkimmerWindow : Window
     private void OnGridMouseMove(object sender, MouseEventArgs e) =>
         Band.SetPointer(e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row } ? row.MarkHz : null);
 
-    private void OnGridMouseLeave(object sender, MouseEventArgs e) => Band.SetPointer(null);
+    private void OnGridMouseLeave(object sender, MouseEventArgs e)
+    {
+        Band.SetPointer(null);
+        // meniul de click dreapta deschis: lista ramane tinuta pana se inchide
+        if (Grid.ContextMenu is { IsOpen: true }) return;
+        _vm.HoldRows = false;
+    }
 
     /// <summary>Click pe o statie din lista: daca banda marita nu o arata, se deruleaza la ea.</summary>
     private void OnRowClick(object sender, MouseButtonEventArgs e)
@@ -159,6 +186,11 @@ public partial class SkimmerWindow : Window
         // doar randul de sub mouse: cu o statie selectata inainte, SelectedItem ramanea pe aceea si QSY mergea acolo
         _menuRow = e.OriginalSource is DependencyObject d && FindParent<DataGridRow>(d) is { Item: SkimmerRow row } ? row : null;
         if (_menuRow != null) Grid.SelectedItem = _menuRow;
+    }
+
+    private void OnMenuClosed(object sender, RoutedEventArgs e)
+    {
+        if (!Grid.IsMouseOver) _vm.HoldRows = false;
     }
 
     private void OnMenuOpened(object sender, RoutedEventArgs e)

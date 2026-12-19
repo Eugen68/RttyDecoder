@@ -91,6 +91,9 @@ public sealed class SkimmerSettings
     /// <summary>Cauta doar in segmentele RTTY ale benzilor (<see cref="RttyDecoder.Core.Skimmer.RttyBandPlan"/>).</summary>
     public bool BandPlanOnly { get; set; } = true;
 
+    /// <summary>Segmentele RTTY modificate cu mouse-ul pe banda (null = cele implicite, <see cref="RttyDecoder.Core.Skimmer.RttyBandPlan.Segments"/>).</summary>
+    public List<RttyDecoder.Core.Skimmer.RttySegment>? Segments { get; set; }
+
     /// <summary>Filtrul listei: doar statiile care cheama CQ.</summary>
     public bool OnlyCq { get; set; }
 
@@ -146,6 +149,7 @@ public sealed class SkimmerSettings
     {
         var c = (SkimmerSettings)MemberwiseClone();
         c.BandGain = BandGain.ToDictionary(p => p.Key, p => (int[])p.Value.Clone());
+        c.Segments = Segments?.ToList();
         return c;
     }
 

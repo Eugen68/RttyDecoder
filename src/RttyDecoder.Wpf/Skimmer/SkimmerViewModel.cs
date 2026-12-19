@@ -63,6 +63,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         _host = host ?? throw new ArgumentNullException(nameof(host));
         Settings = settings ?? new SkimmerSettings();
         Settings.Sanitize();
+        _plan = PlanOf(Settings.Segments);
         _sourceFactory = sourceFactory ?? CreateSource;
         _dispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
         _timer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromMilliseconds(TickMs) };
@@ -402,8 +403,10 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
             OnPropertyChanged();
             if (_skimmer != null && !PileupOn)   // cu Pile Up se cauta oricum doar fereastra DX-ului
             {
+                // lista ramane: bifat pleaca doar statiile din afara segmentelor, debifat nu pleaca nimic
                 ApplyFilterZones();
-                _skimmer.Clear();
+                _skimmer.RemoveOutsideAllowed("in afara segmentelor RTTY");
+                SyncRows();
             }
             CheckBandPlan();
         }
@@ -427,9 +430,9 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     /// <summary>Frecventa de emisie la split (VFO-B, linia rosie punctata din banda); null fara split sau fara statie.</summary>
     public double? VfoBHz => _host.RigState is { Connected: true, Split: true, VfoBHz: > 0 } rig ? rig.TxFrequencyHz : null;
 
-    /// <summary>Segmentele RTTY din banda vazuta acum (pentru banda din fereastra).</summary>
+    /// <summary>Segmentele RTTY din banda vazuta acum (cele salvate; nu cele inca in editare).</summary>
     public IReadOnlyList<RttySegment> VisibleSegments =>
-        RttyBandPlan.Within(CenterHz - SampleRate / 2.0, CenterHz + SampleRate / 2.0).ToList();
+        RttyBandPlan.Within(_plan, CenterHz - SampleRate / 2.0, CenterHz + SampleRate / 2.0).ToList();
 
     private long _checkedCenter;
 
@@ -513,7 +516,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
                 Mirror = Settings.Mirror,
                 DetectDb = Settings.DetectDb,
                 MaxDecoders = Settings.MaxDecoders,
-                Allowed = Settings.BandPlanOnly ? RttyBandPlan.Contains : null,
+                Allowed = Settings.BandPlanOnly ? InPlan : null,
             };
             skimmer.SetCenter(source.CenterHz);
             skimmer.SpectrumRow += row => _spectrum = row;
@@ -1002,11 +1005,14 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         if (_skimmer == null) { if (Rows.Count > 0) ClearRows(); return; }
         var stations = _skimmer.Stations;
         bool changed = false;
+        bool hold = HoldRows;
         var alive = new HashSet<int>();
         foreach (var s in stations) alive.Add(s.Id);
+        int waiting = 0;
         for (int i = Rows.Count - 1; i >= 0; i--)
         {
             if (alive.Contains(Rows[i].Id)) continue;
+            if (hold) { waiting++; continue; }   // lista tinuta: randul ramane pe loc pana pleaca mouse-ul
             _rows.Remove(Rows[i].Id);
             Rows.RemoveAt(i);
             changed = true;
@@ -1017,6 +1023,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         {
             if (!_rows.TryGetValue(s.Id, out var row))
             {
+                if (hold) { if (s.Verified) waiting++; continue; }
                 row = new SkimmerRow(s);
                 _rows[s.Id] = row;
                 row.Refresh(_host.Recognize, rigMark);
@@ -1028,7 +1035,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
             }
             long before = row.MarkHz;
             bool callChanged = row.Refresh(_host.Recognize, rigMark);
-            if (row.MarkHz != before)
+            if (row.MarkHz != before && !hold && !InOrder(row))
             {
                 Rows.Remove(row);
                 Insert(row);
@@ -1039,8 +1046,41 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         }
         changed |= UpdateReportMarks(DateTime.UtcNow);
         changed |= UpdatePileup();
-        changed |= ApplyFilters();
+        if (!hold) changed |= ApplyFilters();   // un filtru ar ascunde randuri de sub mouse
+        if (HeldChanges != waiting) { HeldChanges = waiting; OnPropertyChanged(nameof(HeldChanges)); OnPropertyChanged(nameof(HoldText)); }
         if (changed) RowsChanged?.Invoke();
+    }
+
+    private bool _holdRows;
+
+    /// <summary>
+    /// Mouse-ul e pe lista: randurile nu se adauga, nu se scot si nu se reordoneaza (textul lor se actualizeaza), ca
+    /// statia pe care dai click sa nu fuga de sub mouse. La plecarea mouse-ului lista se pune la zi.
+    /// </summary>
+    public bool HoldRows
+    {
+        get => _holdRows;
+        set
+        {
+            if (_holdRows == value) return;
+            _holdRows = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HoldText));
+            if (!value) SyncRows();
+        }
+    }
+
+    /// <summary>Statii noi sau plecate care asteapta sa intre / sa iasa din lista tinuta.</summary>
+    public int HeldChanges { get; private set; }
+
+    /// <summary>"lista tinuta" in bara de jos cat sta mouse-ul pe lista.</summary>
+    public string HoldText => !_holdRows ? "" : HeldChanges > 0 ? $"lista tinuta pe loc ({HeldChanges} schimbari in asteptare)" : "lista tinuta pe loc";
+
+    /// <summary>Randul e tot intre vecinii lui (frecventa urmarita s-a miscat putin): nu se muta.</summary>
+    private bool InOrder(SkimmerRow row)
+    {
+        int i = Rows.IndexOf(row);
+        return i >= 0 && (i == 0 || Rows[i - 1].MarkHz <= row.MarkHz) && (i == Rows.Count - 1 || Rows[i + 1].MarkHz >= row.MarkHz);
     }
 
     // ------------------------------------------------------------------

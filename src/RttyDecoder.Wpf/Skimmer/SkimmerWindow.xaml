@@ -99,8 +99,15 @@
                 <Button x:Name="VfoBButton" Content="{Binding VfoBText}" Click="OnVfoB" MinWidth="70" Margin="0,0,10,0"
                         Visibility="{Binding PileupOn, Converter={StaticResource Visible}}"
                         ToolTip="Pune VFO-B (emisia la split) unde e bine sa chemi acum: la tiparul fix putin alaturi (60 Hz) de frecventa pe care asculta DX-ul, la urca / coboara / zigzag unde va asculta la urmatorul QSO (urm?), altfel unde a ascultat ultima oara. Receptia (VFO-A) si split-ul raman cum sunt: porneste SPLIT pe statie." />
-                <CheckBox Content="doar segmente RTTY" IsChecked="{Binding BandPlanOnly}"
-                          ToolTip="Cauta statii doar in segmentele RTTY: 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul)" />
+                <CheckBox Content="doar segmente RTTY" IsChecked="{Binding BandPlanOnly}" ToolTip="{Binding SegmentsToolTip}" />
+                <Button x:Name="EditSegmentsButton" Content="Segmente..." Click="OnEditSegments" Margin="0,0,10,0"
+                        ToolTip="Editeaza segmentele RTTY pe banda: trage de marginile lor (linia verde cu maner) sau de bara verde de pe scara ca sa muti tot segmentul, apoi SALVEAZA. IMPLICIT revine la segmentele implicite." />
+                <StackPanel x:Name="SegmentEditBar" Orientation="Horizontal" Margin="0,0,10,0"
+                            Visibility="{Binding EditingSegments, Converter={StaticResource Visible}}">
+                    <Button Content="Salveaza" Click="OnSaveSegments" FontWeight="Bold" ToolTip="Pastreaza segmentele trase (si la urmatoarea pornire)" />
+                    <Button Content="Renunta" Click="OnCancelSegments" ToolTip="Segmentele raman cum erau salvate" />
+                    <Button Content="Implicit" Click="OnDefaultSegments" ToolTip="Revine la segmentele implicite (apoi Salveaza)" />
+                </StackPanel>
                 <CheckBox Content="doar CQ" IsChecked="{Binding OnlyCq}"
                           ToolTip="Arata doar statiile care cheama CQ (in ultimul lor text). Statia pe care esti acordat ramane mereu." />
                 <CheckBox Content="doar noi" IsChecked="{Binding OnlyNew}"
@@ -132,6 +139,8 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding HoldText}" Foreground="#FFB74D" Margin="0,0,16,0"
+                           ToolTip="Cat sta mouse-ul pe lista, statiile nu se adauga, nu se scot si nu se muta, ca sa nimeresti randul dorit. La plecarea mouse-ului lista se pune la zi." />
                 <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
@@ -146,9 +155,9 @@
             <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{DynamicResource Rtty.Border}" />
             <DataGrid x:Name="Grid" Grid.Row="2" Style="{StaticResource Rtty.Grid}" ItemsSource="{Binding Rows}" FontSize="12" RowHeight="18" SelectionMode="Single"
                       MouseDoubleClick="OnRowDoubleClick" PreviewMouseRightButtonDown="OnRowRightButtonDown"
-                      MouseMove="OnGridMouseMove" MouseLeave="OnGridMouseLeave" PreviewMouseLeftButtonUp="OnRowClick">
+                      MouseMove="OnGridMouseMove" MouseEnter="OnGridMouseEnter" MouseLeave="OnGridMouseLeave" PreviewMouseLeftButtonUp="OnRowClick">
                 <DataGrid.ContextMenu>
-                    <ContextMenu Opened="OnMenuOpened">
+                    <ContextMenu Opened="OnMenuOpened" Closed="OnMenuClosed">
                         <MenuItem x:Name="QsyItem" Header="_QSY pe frecventa lui (copiaza indicativul)" Click="OnQsy" />
                         <MenuItem x:Name="QrzItem" Header="_Look-up QRZ.com" Click="OnQrz" />
                         <Separator />
