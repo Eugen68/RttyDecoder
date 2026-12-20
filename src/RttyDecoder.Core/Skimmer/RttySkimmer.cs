@@ -151,7 +151,10 @@ public sealed class RttySkimmer : IDisposable
     public const double TickSeconds = 0.1;
 
     /// <summary>Pauza (tic-uri) fara niciun caracter care desparte doua emisii in textul statiei.</summary>
-    public const int TransmissionGapTicks = 7;
+    public const int TransmissionGapTicks = 20;
+
+    /// <summary>Doar pentru analiza inregistrarilor: pauzele se marcheaza cu durata lor (\u001F + tic-uri), nu cu rand nou.</summary>
+    internal static bool DebugGapMarks;
 
     private readonly ComplexFft _fft;
     private readonly float[] _win, _re, _im, _avg, _floor, _sort, _ring;
@@ -794,7 +797,8 @@ public sealed class RttySkimmer : IDisposable
             if (st.Probe != null) { st.NormalTokens++; st.NormalScore += t.Score; }
             // o pauza fara niciun caracter (nici LTRS de asteptare): alta emisie, poate a altei statii (cel care
             // raspunde) - rand nou, ca "TU X CQ" sa nu se lipeasca de indicativul de dupa
-            if (st.LastCharTick > 0 && tt - st.LastCharTick > TransmissionGapTicks) sb.Append('\n');
+            if (st.LastCharTick > 0 && DebugGapMarks && tt - st.LastCharTick > 3) sb.Append('\u001F').Append(Math.Min(99, tt - st.LastCharTick).ToString("00"));
+            else if (st.LastCharTick > 0 && tt - st.LastCharTick > TransmissionGapTicks) sb.Append('\n');
             st.LastCharTick = Math.Max(st.LastCharTick, tt);
             if (c != '\0') sb.Append(c);
         }
