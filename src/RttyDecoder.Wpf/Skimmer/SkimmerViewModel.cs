@@ -402,14 +402,14 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// O statie se spoteaza cand indicativul ei e sigur (dupa DE / CQ, repetat) sau cunoscut si dat macar o data
-    /// clar, si statia chiar e decodata; acelasi indicativ pe aceeasi frecventa doar o data la 10 minute.
+    /// O statie se spoteaza cand indicativul ei e sigur (<see cref="RunnerCallLevel.Confirmed"/>: CQ cu indicativ
+    /// cunoscut, de doua ori, sau dupa "TU X CQ") si statia chiar e decodata; acelasi indicativ pe aceeasi frecventa doar o data la 10 minute.
     /// </summary>
     /// <summary>Spotul doar cu indicativul auzit de curand: dupa atatea secunde fara el in text nou, nu se mai trimite.</summary>
     public const double SpotFreshSeconds = 30;
 
     public static bool Spottable(SkimmerRow row, DateTime now) =>
-        row.Call.Length > 0 && row.Decoding && (row.CallScore >= SkimmerCalls.Sure || row.IsConfirmed && row.CallScore >= 3 * SkimmerCalls.Sure / 5) &&
+        row.Call.Length > 0 && row.Decoding && row.CallLevel == RunnerCallLevel.Confirmed &&
         row.CallInTail && (now - row.CallHeardUtc).TotalSeconds <= SpotFreshSeconds;
 
     private void SendSpots()
@@ -454,6 +454,18 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         {
             if (Settings.ShowWaterfall == value) return;
             Settings.ShowWaterfall = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Lista fara textul decodat (Setari > Ascunde textul decodat): doar indicativele pe frecventa.</summary>
+    public bool HideText
+    {
+        get => Settings.HideText;
+        set
+        {
+            if (Settings.HideText == value) return;
+            Settings.HideText = value;
             OnPropertyChanged();
         }
     }

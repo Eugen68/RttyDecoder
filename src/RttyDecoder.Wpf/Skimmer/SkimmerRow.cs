@@ -44,7 +44,20 @@ public sealed class SkimmerRow : ObservableObject
 
     public Callsign? Callsign { get; private set; }
 
-    public int CallScore { get; private set; }
+    private readonly RunnerCall _runner = new();
+
+    private RunnerCallLevel _callLevel;
+    /// <summary>
+    /// Cat de sigur e indicativul: candidat (doar "TU X CQ", gri), nesigur (un CQ, necunoscut), sigur (se spoteaza).
+    /// </summary>
+    public RunnerCallLevel CallLevel
+    {
+        get => _callLevel;
+        private set { if (Set(ref _callLevel, value)) OnPropertyChanged(nameof(IsCandidate)); }
+    }
+
+    /// <summary>Indicativ doar din "TU X CQ / TEST", inca fara CQ: gri.</summary>
+    public bool IsCandidate => CallLevel == RunnerCallLevel.Candidate;
 
     private bool _isConfirmed;
     /// <summary>Indicativ cunoscut (MASTER.SCP / LoTW): verde; altfel galben.</summary>
@@ -140,21 +153,16 @@ public sealed class SkimmerRow : ObservableObject
             string flat = text.Replace('\r', ' ').Replace('\n', ' ');
             Text = flat.Length > TextTail - 24 ? flat[^(TextTail - 24)..] : flat;   // loc si pentru textul provizoriu
             IsCq = SkimmerCalls.IsCalling(text);
-            if (SkimmerCalls.Best(text, recognize) is { } pick)
+            // indicativul statiei care cheama: CQ ... X, TU X CQ (gri); cei care raspund nu schimba nimic
+            if (_runner.Update(text, w => SkimmerCalls.Word(w, recognize)))
             {
-                if (pick.Match.Callsign.Full == Call) CallScore = pick.Score;
-                else if (CallScore < SkimmerCalls.Sure || pick.Score > CallScore)
+                if (_runner.Call != Call && recognize(_runner.Call) is { } m)
                 {
-                    // un indicativ sigur nu se schimba cu unul mai slab (un corespondent pomenit o data)
-                    SetCall(pick.Match, pick.Score);
+                    SetCall(m);
                     callChanged = true;
                 }
-            }
-            // alt run pe aceeasi frecventa: cel vechi are scor mare din tot textul, dar nu mai cheama CQ
-            if (Call.Length > 0 && SkimmerCalls.Handover(text, Call, recognize) is { } next)
-            {
-                SetCall(next.Match, Math.Max(next.Score, SkimmerCalls.Sure));
-                callChanged = true;
+                IsConfirmed = _runner.Known;
+                CallLevel = _runner.Level;
             }
             // indicativul auzit din nou: in textul nou de la sfarsit (spoturile doar cu indicativul proaspat)
             string tail = flat.Length > HeardTail ? flat[^HeardTail..] : flat;
@@ -164,11 +172,10 @@ public sealed class SkimmerRow : ObservableObject
         return callChanged;
     }
 
-    private void SetCall(CallsignMatch m, int score)
+    private void SetCall(CallsignMatch m)
     {
         Callsign = m.Callsign;
         Call = m.Callsign.Full;
-        CallScore = score;
         IsConfirmed = m.Status == CallsignStatus.Known;
         Country = m.Entity?.Name ?? "";
         Prefix = m.Entity?.PrimaryPrefix ?? "";

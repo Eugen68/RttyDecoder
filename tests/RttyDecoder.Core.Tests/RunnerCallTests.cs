@@ -1,0 +1,145 @@
+using System.Text.RegularExpressions;
+using RttyDecoder.Core.Skimmer;
+
+namespace RttyDecoder.Core.Tests;
+
+/// <summary>Indicativul statiei care cheama: CQ ... X, TU X CQ (candidat), cei care raspund nu conteaza.</summary>
+public class RunnerCallTests
+{
+    private static readonly HashSet<string> Known = ["IC8FKB", "OK2SLS", "DF8XC", "W1AW", "N4PAN"];
+
+    private static CallWord? Recognize(string w) =>
+        Regex.IsMatch(w, "^[A-Z0-9]{1,3}[0-9][A-Z]{1,4}$") ? new CallWord(w, Known.Contains(w)) : null;
+
+    private static RunnerCall Run(params string[] texts)
+    {
+        var r = new RunnerCall();
+        foreach (var t in texts) r.Update(t, Recognize);
+        return r;
+    }
+
+    [Theory]
+    [InlineData("CQ TEST DE IC8FKB IC8FKB K")]
+    [InlineData("CQ DE IC8FKB")]
+    [InlineData("CQ TEST IC8FKB")]
+    [InlineData("CQ IC8FKB")]
+    [InlineData("CQ CQ BARTG TEST IC8FKB")]
+    public void CqApoiPrimulIndicativ(string text)
+    {
+        var r = Run(text);
+        Assert.Equal("IC8FKB", r.Call);
+        Assert.Equal(RunnerCallLevel.Confirmed, r.Level);   // cunoscut: sigur de la primul CQ
+    }
+
+    [Fact]
+    public void NecunoscutulAsteaptaAlDoileaCq()
+    {
+        var r = Run("CQ TEST DE YO2XYZ YO2XYZ");
+        Assert.Equal("YO2XYZ", r.Call);
+        Assert.Equal(RunnerCallLevel.Unconfirmed, r.Level);
+        r.Update("CQ TEST DE YO2XYZ YO2XYZ\nDL1ABC DL1ABC\nCQ TEST YO2XYZ", Recognize);
+        Assert.Equal(RunnerCallLevel.Confirmed, r.Level);
+    }
+
+    [Fact]
+    public void TuDaDoarCandidatPanaLaCq()
+    {
+        var r = Run("599 15 15\nTU YO2XYZ TEST");
+        Assert.Equal("YO2XYZ", r.Call);
+        Assert.Equal(RunnerCallLevel.Candidate, r.Level);
+        // CQ dupa TU cu acelasi indicativ: sigur direct, chiar necunoscut
+        r.Update("599 15 15\nTU YO2XYZ TEST\nCQ TEST YO2XYZ", Recognize);
+        Assert.Equal(RunnerCallLevel.Confirmed, r.Level);
+    }
+
+    [Theory]
+    [InlineData("TU YO2XYZ CQ")]
+    [InlineData("TU YO2XYZ YO2XYZ TEST")]
+    [InlineData("TU DL1ABC YO2XYZ TEST")]      // cel lucrat intre TU si statie
+    [InlineData("QSL TU YO2XYZ TEST")]
+    public void FormeleTu(string text)
+    {
+        var r = Run(text);
+        Assert.Equal("YO2XYZ", r.Call);
+        Assert.Equal(RunnerCallLevel.Candidate, r.Level);
+    }
+
+    [Fact]
+    public void CqLaSfarsitDupaIndicativNuIaCorespondentul()
+    {
+        // fara pauza intre "TU IC8FKB CQ" si cel care raspunde: N4PAN nu e statia
+        var r = Run("TU IC8FKB CQ N4PAN N4PAN");
+        Assert.Equal("IC8FKB", r.Call);
+        Assert.Equal(RunnerCallLevel.Candidate, r.Level);
+    }
+
+    [Fact]
+    public void CeiCareRaspundNuSchimbaRandul()
+    {
+        var r = Run("CQ TEST DE OK2SLS OK2SLS K\nDE AE5T AE5T K\nAE5T TU 599 039 039 OK2SLS\nTU 599 018 018 AE5T\n" +
+                    "TU AE5T OK2SLS TEST\nDE PW2D PW2D K\nPW2D PW2D PW2D\nPW2D 599 040 040");
+        Assert.Equal("OK2SLS", r.Call);
+        Assert.Equal(RunnerCallLevel.Confirmed, r.Level);
+    }
+
+    [Fact]
+    public void AltRunIaLoculDoarSigur()
+    {
+        var r = Run("CQ TEST DF8XC");
+        // un CQ citit o data, necunoscut: nu muta un indicativ sigur
+        r.Update("CQ TEST DF8XC\nCQ TEST YO2XYZ", Recognize);
+        Assert.Equal("DF8XC", r.Call);
+        // al doilea CQ cu el: ia locul
+        r.Update("CQ TEST DF8XC\nCQ TEST YO2XYZ\nCQ TEST YO2XYZ", Recognize);
+        Assert.Equal("YO2XYZ", r.Call);
+        Assert.Equal(RunnerCallLevel.Confirmed, r.Level);
+        // unul cunoscut: imediat
+        r.Update("CQ TEST W1AW", Recognize);
+        Assert.Equal("W1AW", r.Call);
+    }
+
+    [Fact]
+    public void UnTuStrainNuSchimbaIndicativulDatCuCq()
+    {
+        var r = Run("CQ TEST DF8XC", "CQ TEST DF8XC\nTU YO2XYZ TEST");
+        Assert.Equal("DF8XC", r.Call);
+        // un candidat se inlocuieste cu alt candidat (alt TU)
+        r = Run("TU YO2XYZ TEST", "TU YO2XYZ TEST\nTU YO3ABC CQ");
+        Assert.Equal("YO3ABC", r.Call);
+        Assert.Equal(RunnerCallLevel.Candidate, r.Level);
+    }
+
+    [Fact]
+    public void RamaneSigurDupaCeCqIeseDinText()
+    {
+        var r = Run("CQ TEST YO2XYZ\nCQ TEST YO2XYZ", "DL1ABC 599 15\nTU");
+        Assert.Equal("YO2XYZ", r.Call);
+        Assert.Equal(RunnerCallLevel.Confirmed, r.Level);
+        // si unul nesigur nu coboara cand textul il pierde
+        r = Run("CQ TEST YO2XYZ\nCQ TEST YO2XYZ", "CQ TEST YO2XYZ");
+        Assert.Equal(RunnerCallLevel.Confirmed, r.Level);
+    }
+
+    [Fact]
+    public void StatiaPlecataLasaLoculCeleiNoi()
+    {
+        string old = "CQ TEST DF8XC\nDL1ABC DL1ABC\nTU DL1ABC DF8XC TEST\n";
+        var r = Run(old);
+        Assert.Equal("DF8XC", r.Call);
+        // alta statie pe frecventa, fara CQ decodat: doar TU ... YO2XYZ TEST; DF8XC nu mai apare
+        string now = old + string.Concat(Enumerable.Repeat("OK1AB OK1AB\nOK1AB 599 012 012\nTU OK1AB YO2XYZ TEST\n", 6));
+        r.Update(now, Recognize);
+        Assert.Equal("YO2XYZ", r.Call);
+        Assert.Equal(RunnerCallLevel.Candidate, r.Level);
+        // cat timp DF8XC mai apare in coada, ramane
+        r = Run(old, old + "OK1AB OK1AB\nTU OK1AB YO2XYZ TEST\nTU DF8XC TEST");
+        Assert.Equal("DF8XC", r.Call);
+    }
+
+    [Theory]
+    [InlineData("CQ 599 YO2XYZ")]           // intre CQ si indicativ doar cuvinte fara cifre
+    [InlineData("CQ TEST\nYO2XYZ")]          // alta emisie
+    [InlineData("DE YO2XYZ YO2XYZ K")]       // fara CQ: si cel care raspunde cheama asa
+    [InlineData("YO2XYZ 599 15 15 TU")]
+    public void FaraRegulaFaraIndicativ(string text) => Assert.Equal("", Run(text).Call);
+}

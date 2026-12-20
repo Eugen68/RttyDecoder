@@ -106,6 +106,9 @@ public sealed class SkimmerSettings
     /// <summary>Waterfall-ul deasupra spectrului (ascuns = doar linia spectrului).</summary>
     public bool ShowWaterfall { get; set; } = true;
 
+    /// <summary>Lista fara coloana cu textul decodat: doar frecventa, indicativul, tara, CQ si nivelul.</summary>
+    public bool HideText { get; set; }
+
     /// <summary>Inaltimea benzii cu waterfall (pixeli), pastrata cand waterfall-ul e ascuns.</summary>
     public double BandHeight { get; set; } = 250;
 

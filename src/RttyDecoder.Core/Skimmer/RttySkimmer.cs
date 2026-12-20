@@ -118,6 +118,8 @@ public sealed class SkimmerStation
         return false;
     }
     internal bool PolarityKnown;
+    /// <summary>Tic-ul ultimului caracter (si LTRS) al statiei, pentru pauzele dintre emisii.</summary>
+    internal long LastCharTick;
     internal int NormalTokens;
     internal double NormalScore;
 }
@@ -147,6 +149,9 @@ public sealed class RttySkimmer : IDisposable
     public const double ShiftHz = 170;
     /// <summary>Un pas de analiza: 100 ms.</summary>
     public const double TickSeconds = 0.1;
+
+    /// <summary>Pauza (tic-uri) fara niciun caracter care desparte doua emisii in textul statiei.</summary>
+    public const int TransmissionGapTicks = 7;
 
     private readonly ComplexFft _fft;
     private readonly float[] _win, _re, _im, _avg, _floor, _sort, _ring;
@@ -787,6 +792,10 @@ public sealed class RttySkimmer : IDisposable
             char c = st.Codec.Decode(t.Index);   // si cele aruncate trec prin codec (LTRS/FIGS)
             if (!st.Transmitting(tt, now)) continue;
             if (st.Probe != null) { st.NormalTokens++; st.NormalScore += t.Score; }
+            // o pauza fara niciun caracter (nici LTRS de asteptare): alta emisie, poate a altei statii (cel care
+            // raspunde) - rand nou, ca "TU X CQ" sa nu se lipeasca de indicativul de dupa
+            if (st.LastCharTick > 0 && tt - st.LastCharTick > TransmissionGapTicks) sb.Append('\n');
+            st.LastCharTick = Math.Max(st.LastCharTick, tt);
             if (c != '\0') sb.Append(c);
         }
         if (sb.Length > 0) AddText(st, sb.ToString());

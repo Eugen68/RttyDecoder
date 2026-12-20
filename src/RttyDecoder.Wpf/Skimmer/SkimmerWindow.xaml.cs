@@ -37,6 +37,7 @@ public partial class SkimmerWindow : Window
             view.LiveFilteringProperties.Add(nameof(SkimmerRow.Filtered));
         }
         ApplyBandHeight();
+        ApplyHideText();
         vm.PropertyChanged += OnVmChanged;
         // inaltimea trasa cu despartitorul se tine minte (doar cu waterfall)
         Band.SizeChanged += (_, _) =>
@@ -84,8 +85,12 @@ public partial class SkimmerWindow : Window
     private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SkimmerViewModel.ShowWaterfall)) ApplyBandHeight();
+        if (e.PropertyName == nameof(SkimmerViewModel.HideText)) ApplyHideText();
         if (e.PropertyName is nameof(SkimmerViewModel.EditingSegments) or nameof(SkimmerViewModel.BandPlanOnly)) ShowSegments();
     }
+
+    /// <summary>Coloana cu textul decodat (o coloana de DataGrid nu e in arborele vizual: se ascunde de aici).</summary>
+    private void ApplyHideText() => TextColumn.Visibility = _vm.HideText ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>Segmentele pe banda: in editare toate (cu marginile de tras), altfel cele salvate, daca se cauta doar in ele.</summary>
     private void ShowSegments()

@@ -1004,7 +1004,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         return 10 * p;
     }
 
-    private static Brush LabelBrush(SkimmerRow r) => r.Idle ? IdleBrush : r.ContestState switch
+    private static Brush LabelBrush(SkimmerRow r) => r.Idle || r.IsCandidate ? IdleBrush : r.ContestState switch
     {
         ContestCallState.NewMultiplier => NewMultBrush,
         ContestCallState.Dupe => DupeBrush,
