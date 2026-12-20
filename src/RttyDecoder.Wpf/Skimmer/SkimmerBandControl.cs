@@ -87,8 +87,96 @@ public sealed class SkimmerBandControl : FrameworkElement
     {
         base.OnMouseMove(e);
         _mouse = e.GetPosition(this);
+        if (_segDrag is { } drag)
+        {
+            DragSegment(drag, _mouse.X);
+            return;
+        }
         SetEdge(EdgeDirection(_mouse.X));
+        if (_edgeDir == 0 && _editSegments)
+        {
+            var hit = SegmentHit(_mouse);
+            Cursor = hit is { Part: SegmentPart.Move } ? Cursors.ScrollWE : hit != null ? Cursors.SizeWE : Cursors.Hand;
+            if (hit != null) { ShowTip(null); return; }
+        }
         ShowTip(_edgeDir == 0 ? RowAt(_mouse) : null);
+    }
+
+    // ------------------------------------------------------------------
+    // Editarea segmentelor: marginile trase cu mouse-ul, bara de pe scara muta tot segmentul
+    // ------------------------------------------------------------------
+
+    internal enum SegmentPart { Low, High, Move }
+
+    private bool _editSegments;
+    private (int Index, SegmentPart Part, double StartX, long StartLow)? _segDrag;
+
+    /// <summary>Distanta (px) de la o margine de segment la care aceasta se poate trage.</summary>
+    public const double SegmentGrip = 6;
+
+    /// <summary>Segmentele se editeaza: marginile lor se trag cu mouse-ul (click-ul pe ele nu mai face acord).</summary>
+    public bool EditSegments
+    {
+        get => _editSegments;
+        set
+        {
+            if (_editSegments == value) return;
+            _editSegments = value;
+            if (!value) { _segDrag = null; if (IsMouseCaptured) ReleaseMouseCapture(); Cursor = Cursors.Hand; }
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Marginea unui segment trasa: indexul, marginea de jos (true) sau de sus, Mark-ul nou (Hz).</summary>
+    public event Action<int, bool, long>? SegmentResized;
+
+    /// <summary>Un segment mutat intreg: indexul si marginea de jos noua (Hz).</summary>
+    public event Action<int, long>? SegmentMoved;
+
+    /// <summary>Marginea sau bara segmentului de sub punctul <paramref name="p"/> (doar in editare).</summary>
+    internal (int Index, SegmentPart Part)? SegmentHit(Point p)
+    {
+        if (!_editSegments || _segments == null || _rate <= 0) return null;
+        double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2;
+        (int Index, SegmentPart Part)? best = null;
+        double bestD = SegmentGrip;
+        for (int i = 0; i < _segments.Count; i++)
+        {
+            double x0 = HzToX(_segments[i].LowHz - half), x1 = HzToX(_segments[i].HighHz - half);
+            double d0 = Math.Abs(p.X - x0), d1 = Math.Abs(p.X - x1);
+            if (d0 <= bestD) { bestD = d0; best = (i, SegmentPart.Low); }
+            if (d1 <= bestD) { bestD = d1; best = (i, SegmentPart.High); }
+        }
+        if (best != null) return best;
+        // bara de pe scara (si putin deasupra ei): tot segmentul
+        if (p.Y >= ActualHeight - PointerLane - ScaleHeight - 10)
+            for (int i = 0; i < _segments.Count; i++)
+                if (p.X > HzToX(_segments[i].LowHz - half) && p.X < HzToX(_segments[i].HighHz - half)) return (i, SegmentPart.Move);
+        return null;
+    }
+
+    private void DragSegment((int Index, SegmentPart Part, double StartX, long StartLow) drag, double x)
+    {
+        double half = RttyDecoder.Core.Skimmer.RttySkimmer.ShiftHz / 2;
+        if (drag.Part == SegmentPart.Move)
+            SegmentMoved?.Invoke(drag.Index, drag.StartLow + (long)Math.Round(XToHz(x) - XToHz(drag.StartX)));
+        else
+            SegmentResized?.Invoke(drag.Index, drag.Part == SegmentPart.Low, (long)Math.Round(XToHz(Math.Clamp(x, 0, ActualWidth)) + half));
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (_segDrag == null) return;
+        _segDrag = null;
+        ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _segDrag = null;
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -96,6 +184,7 @@ public sealed class SkimmerBandControl : FrameworkElement
         base.OnMouseLeave(e);
         SetEdge(0);
         ShowTip(null);
+        if (_segDrag == null) Cursor = Cursors.Hand;
     }
 
     // ------------------------------------------------------------------
@@ -393,8 +482,38 @@ public sealed class SkimmerBandControl : FrameworkElement
     {
         base.OnMouseLeftButtonDown(e);
         if (_rate <= 0) return;
+        if (SegmentHit(e.GetPosition(this)) is { } hit)
+        {
+            _segDrag = (hit.Index, hit.Part, e.GetPosition(this).X, _segments![hit.Index].LowHz);
+            SetEdge(0);
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         FrequencyClicked?.Invoke(XToHz(e.GetPosition(this).X), e.ClickCount);
         e.Handled = true;
+    }
+
+    /// <summary>In editare: marginile segmentelor ca linii verzi cu maner si frecventa lor (kHz, Mark-ul).</summary>
+    private void DrawSegmentEdges(DrawingContext dc, double top, double bottom, double half, double dpi)
+    {
+        double w = ActualWidth;
+        foreach (var seg in _segments!)
+        {
+            foreach (var (hz, low) in new[] { (seg.LowHz, true), (seg.HighHz, false) })
+            {
+                double x = HzToX(hz - half);
+                if (x < -1 || x > w + 1) continue;
+                dc.DrawLine(SegmentEdgePen, new Point(x, top), new Point(x, bottom));
+                double mid = (top + bottom) / 2;
+                dc.DrawRectangle(SegmentBrush, null, new Rect(x - 3, mid - 10, 6, 20));
+                var t = new FormattedText((hz / 1000.0).ToString("0.0", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight, ScaleFace, 10, SegmentBrush, dpi);
+                double tx = low ? x + 4 : x - 4 - t.Width;
+                dc.DrawRectangle(SegmentLabelBack, null, new Rect(tx - 2, top + 2, t.Width + 4, t.Height));
+                dc.DrawText(t, new Point(tx, top + 2));
+            }
+        }
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -425,9 +544,12 @@ public sealed class SkimmerBandControl : FrameworkElement
             {
                 if (x0 > from) dc.DrawRectangle(OutsideShade, null, new Rect(from, top, x0 - from, sr.Bottom - top));
                 from = Math.Max(from, x1);
-                dc.DrawRectangle(SegmentBrush, null, new Rect(x0, h - PointerLane - ScaleHeight - 3, x1 - x0, 3));
+                dc.DrawRectangle(SegmentBrush, null, _editSegments
+                    ? new Rect(x0, h - PointerLane - ScaleHeight - 6, x1 - x0, 6)
+                    : new Rect(x0, h - PointerLane - ScaleHeight - 3, x1 - x0, 3));
             }
             if (from < w) dc.DrawRectangle(OutsideShade, null, new Rect(from, top, w - from, sr.Bottom - top));
+            if (_editSegments) DrawSegmentEdges(dc, top, sr.Bottom, half, dpi);
         }
 
         // statiile: pe waterfall linie punctata si eticheta inclinata la 45 de grade deasupra (orizontal, intr-o banda
@@ -935,6 +1057,8 @@ public sealed class SkimmerBandControl : FrameworkElement
     private static readonly Pen PointerPen = FrozenPen(Frozen(0x69, 0xF0, 0xAE, 0x90), 1);
     private static readonly Brush OutsideShade = Frozen(0x00, 0x00, 0x00, 0x90);
     private static readonly Brush SegmentBrush = Frozen(0x69, 0xF0, 0xAE);
+    private static readonly Pen SegmentEdgePen = FrozenPen(Frozen(0x69, 0xF0, 0xAE, 0xD0), 1.5);
+    private static readonly Brush SegmentLabelBack = Frozen(0x10, 0x14, 0x18, 0xC0);
     private static readonly Pen VfoAPen = FrozenDashPen(Frozen(0xFF, 0xE0, 0x40), 1.2);
     private static readonly Brush PileupDxBrush = Frozen(0x00, 0xE5, 0xFF);
     private static readonly Pen PileupDxPen = FrozenPen(Frozen(0x00, 0xE5, 0xFF, 0xC0), 1.4);

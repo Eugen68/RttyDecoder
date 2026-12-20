@@ -191,11 +191,42 @@ public class SkimmerTests : IClassFixture<DeepRttyModelFixture>
         foreach (var st in stations)
         {
             var s = Assert.Single(sk.Stations, f => Math.Abs(f.MarkHz - (Center + (long)st.OffsetHz + 85)) <= 5);
-            Assert.True(s.Decoding);
+            // pe Rapid textul se confirma mai devreme: o statie care a terminat poate fi deja in pauza (decodorul eliberat)
+            Assert.True(s.Decoding || s.Idle, $"{st.OffsetHz}: idle {s.Idle} hop {s.Hop} txt '{s.Text}'");
             string text = Synthetic.Normalize(s.Text);
             Assert.Contains(Synthetic.Normalize(st.Text).Split(' ')[2], text);
             Assert.True(Synthetic.Cer(st.Text, s.Text) < 0.1, $"{st.OffsetHz}: {s.Text}");
         }
+    }
+
+    [Fact]
+    public void StatiaAcordataTrecepeTurboFaraTextDublat()
+    {
+        var stations = new[] { new Station(-12_000, Texts[0], 0.04), new Station(3_300, Texts[1], 0.02) };
+        var sk = new RttySkimmer(Rate, _model.RunConcurrent);
+        sk.SetCenter(Center);
+        var iq = Generate(28, stations, 0.01, 4);
+        int half = 2 * Rate * 9;                                  // 9 s, apoi QSY pe prima statie
+        Run(sk, iq[..half]);
+        var a = Assert.Single(sk.Stations, f => Math.Abs(f.MarkHz - (Center - 12_000 + 85)) <= 5);
+        var b = Assert.Single(sk.Stations, f => Math.Abs(f.MarkHz - (Center + 3_300 + 85)) <= 5);
+        Assert.Equal(sk.DeepHop, a.Hop);
+        long mark = a.MarkHz;
+        sk.Priority = m => Math.Abs(m - mark) <= 60;
+        bool sawTurbo = false, sawProvisional = false;
+        const int block = 2 * 1920;
+        for (int p = half; p < iq.Length; p += block)
+        {
+            Run(sk, iq[p..Math.Min(iq.Length, p + block)]);
+            sawTurbo |= a.Hop == sk.FastHop;
+            sawProvisional |= a.ProvisionalText.Length > 0;
+        }
+        Assert.True(sawTurbo, $"hop={a.Hop} probe={a.Probe != null} need={a.NeedsHistory} mixer={a.Mixer != null} idle={a.Idle} text={a.Text}");
+        Assert.True(sawProvisional);
+        Assert.NotEqual(sk.FastHop, b.Hop);                      // celelalte raman pe pasul lor
+        // schimbarea pasului nu dubleaza si nu pierde text
+        Assert.True(Synthetic.Cer(stations[0].Text, a.Text) < 0.1, a.Text);
+        Assert.True(Synthetic.Cer(stations[1].Text, b.Text) < 0.1, b.Text);
     }
 
     [Fact]

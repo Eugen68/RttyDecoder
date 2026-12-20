@@ -5,6 +5,8 @@ using System.Windows.Threading;
 using HamCallsign;
 using HamRig;
 using HamSdr;
+using RttyDecoder.Audio;
+using RttyDecoder.Core;
 using RttyDecoder.Core.DeepRtty;
 using RttyDecoder.Core.Skimmer;
 
@@ -35,6 +37,12 @@ public interface ISkimmerHost
 
     /// <summary>Indicativul propriu (semnatura spoturilor: "YO9VA-#").</summary>
     string MyCall { get; }
+
+    /// <summary>
+    /// Click pe un cuvant din textul unei statii: un indicativ merge in campul Indicativ al formularului Contest,
+    /// restul (numar, zona, nume...) in campul potrivit, ca la click in terminalul decodorului. False = nimic preluat.
+    /// </summary>
+    bool TakeWord(string word, CallsignMatch? call) => false;
 }
 
 /// <summary>Skimmer-ul RTTY: receptorul IQ, statiile gasite si decodate, urmarirea VFO-ului.</summary>
@@ -63,6 +71,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         _host = host ?? throw new ArgumentNullException(nameof(host));
         Settings = settings ?? new SkimmerSettings();
         Settings.Sanitize();
+        _plan = PlanOf(Settings.Segments);
         _sourceFactory = sourceFactory ?? CreateSource;
         _dispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
         _timer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromMilliseconds(TickMs) };
@@ -298,6 +307,32 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         set { value = Math.Clamp(value, 4, 30); if (Settings.DetectDb == value) return; Settings.DetectDb = value; OnPropertyChanged(); if (_skimmer != null) _skimmer.DetectDb = value; }
     }
 
+    /// <summary>Pasii DeepRTTY pentru statiile obisnuite (cea acordata si Pile Up merg mereu pe Turbo).</summary>
+    public IReadOnlyList<DeepRttyLatency> DeepLatencies { get; } = [DeepRttyLatency.Rapid, DeepRttyLatency.Normal];
+
+    /// <summary>Pasul DeepRTTY al statiilor obisnuite: Rapid (~3,5 s, implicit) sau Normal (~6,5 s, jumatate din procesor).</summary>
+    public DeepRttyLatency DeepLatency
+    {
+        get => Settings.DeepLatency;
+        set
+        {
+            if (value != DeepRttyLatency.Normal) value = DeepRttyLatency.Rapid;
+            if (Settings.DeepLatency == value) return;
+            Settings.DeepLatency = value;
+            OnPropertyChanged();
+            if (_skimmer != null) _skimmer.DeepHop = DeepRttyConst.HopFor(value);   // decodoarele trec pe noul pas din mers
+        }
+    }
+
+    // Mark-ul statiei pe care e acordat decodorul (0 = niciuna), pentru firul skimmer-ului: ea merge pe Turbo
+    private long _priorityMark;
+
+    private bool IsPriority(long markHz)
+    {
+        long m = Volatile.Read(ref _priorityMark);
+        return m != 0 && Math.Abs(markHz - m) <= 60;
+    }
+
     public int MaxDecoders
     {
         get => Settings.MaxDecoders;
@@ -402,8 +437,10 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
             OnPropertyChanged();
             if (_skimmer != null && !PileupOn)   // cu Pile Up se cauta oricum doar fereastra DX-ului
             {
+                // lista ramane: bifat pleaca doar statiile din afara segmentelor, debifat nu pleaca nimic
                 ApplyFilterZones();
-                _skimmer.Clear();
+                _skimmer.RemoveOutsideAllowed("in afara segmentelor RTTY");
+                SyncRows();
             }
             CheckBandPlan();
         }
@@ -427,9 +464,9 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     /// <summary>Frecventa de emisie la split (VFO-B, linia rosie punctata din banda); null fara split sau fara statie.</summary>
     public double? VfoBHz => _host.RigState is { Connected: true, Split: true, VfoBHz: > 0 } rig ? rig.TxFrequencyHz : null;
 
-    /// <summary>Segmentele RTTY din banda vazuta acum (pentru banda din fereastra).</summary>
+    /// <summary>Segmentele RTTY din banda vazuta acum (cele salvate; nu cele inca in editare).</summary>
     public IReadOnlyList<RttySegment> VisibleSegments =>
-        RttyBandPlan.Within(CenterHz - SampleRate / 2.0, CenterHz + SampleRate / 2.0).ToList();
+        RttyBandPlan.Within(_plan, CenterHz - SampleRate / 2.0, CenterHz + SampleRate / 2.0).ToList();
 
     private long _checkedCenter;
 
@@ -513,7 +550,9 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
                 Mirror = Settings.Mirror,
                 DetectDb = Settings.DetectDb,
                 MaxDecoders = Settings.MaxDecoders,
-                Allowed = Settings.BandPlanOnly ? RttyBandPlan.Contains : null,
+                Allowed = Settings.BandPlanOnly ? InPlan : null,
+                DeepHop = DeepRttyConst.HopFor(Settings.DeepLatency),
+                Priority = IsPriority,
             };
             skimmer.SetCenter(source.CenterHz);
             skimmer.SpectrumRow += row => _spectrum = row;
@@ -523,13 +562,24 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
             // receptorul acordat de program isi stie centrul; la WAV / cablu virtual il da utilizatorul (si il poate
             // corecta din mers, cand muta LO-ul in programul SDR)
             Interlocked.Exchange(ref _manualCenter, Settings.CenterHz);
-            source.Iq += (iq, pairs, rate) =>
+            void Deliver(float[] iq, int pairs, int rate)
             {
                 long c = src is ITunableIqSource ? src.CenterHz : Interlocked.Read(ref _manualCenter);
                 s.Feed(iq, pairs, c);
                 Record(iq, pairs, rate, c);
                 if (SkimmerIqTap.HasListeners) SkimmerIqTap.Publish(iq, pairs, rate, c, Settings.Mirror);
-            };
+            }
+            // SDRplay: firul driverului doar copiaza IQ-ul; skimmer-ul, inregistrarea, receptorul SDR al decodorului,
+            // decodorul si Monitor-ul lucreaza pe firul predarii (prioritate peste normal). O intarziere a lor (GC,
+            // procesor ocupat) nu mai tine pe loc driverul, care altfel arunca esantioane: goluri in sunet.
+            // (Cablul virtual are deja predarea lui.)
+            if (source is RspIqSource)
+            {
+                var handoff = _handoff = new IqHandoff(source.SampleRate, Deliver,
+                    text => _dispatcher.BeginInvoke(() => Message = text), label: "SDRplay");
+                source.Iq += (iq, pairs, rate) => handoff.Write(iq.AsSpan(0, 2 * pairs), pairs);
+            }
+            else source.Iq += Deliver;
             source.Log += text => _dispatcher.BeginInvoke(() => Message = text);
             if (source is WavIqSource wav)
                 wav.Finished += () => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(_source, src)) WavFinished(); });
@@ -573,6 +623,8 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
 
     private string? _lastJournal;
 
+    private IqHandoff? _handoff;
+
     public void Stop() => Stop("oprit");
 
     private void Stop(string why)
@@ -587,6 +639,9 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         _skimmer = null;
         try { source?.Stop(); } catch { }
         try { source?.Dispose(); } catch { }
+        var handoff = _handoff;
+        _handoff = null;
+        try { handoff?.Dispose(); } catch { }
         skimmer?.Dispose();
         if (IsRunning) Message = "Skimmer oprit (receptorul eliberat).";
         StopRecording();   // dupa sursa: tot IQ-ul primit ajunge in fisier; mesajul arata unde
@@ -1002,11 +1057,14 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         if (_skimmer == null) { if (Rows.Count > 0) ClearRows(); return; }
         var stations = _skimmer.Stations;
         bool changed = false;
+        bool hold = HoldRows;
         var alive = new HashSet<int>();
         foreach (var s in stations) alive.Add(s.Id);
+        int waiting = 0;
         for (int i = Rows.Count - 1; i >= 0; i--)
         {
             if (alive.Contains(Rows[i].Id)) continue;
+            if (hold) { waiting++; continue; }   // lista tinuta: randul ramane pe loc pana pleaca mouse-ul
             _rows.Remove(Rows[i].Id);
             Rows.RemoveAt(i);
             changed = true;
@@ -1017,6 +1075,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         {
             if (!_rows.TryGetValue(s.Id, out var row))
             {
+                if (hold) { if (s.Verified) waiting++; continue; }
                 row = new SkimmerRow(s);
                 _rows[s.Id] = row;
                 row.Refresh(_host.Recognize, rigMark);
@@ -1028,7 +1087,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
             }
             long before = row.MarkHz;
             bool callChanged = row.Refresh(_host.Recognize, rigMark);
-            if (row.MarkHz != before)
+            if (row.MarkHz != before && !hold && !InOrder(row))
             {
                 Rows.Remove(row);
                 Insert(row);
@@ -1039,8 +1098,43 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         }
         changed |= UpdateReportMarks(DateTime.UtcNow);
         changed |= UpdatePileup();
-        changed |= ApplyFilters();
+        Volatile.Write(ref _priorityMark, Rows.FirstOrDefault(r => r.Tuning == SkimmerTuning.Exact)?.MarkHz
+                                          ?? Rows.FirstOrDefault(r => r.Tuning == SkimmerTuning.Near)?.MarkHz ?? 0);
+        if (!hold) changed |= ApplyFilters();   // un filtru ar ascunde randuri de sub mouse
+        if (HeldChanges != waiting) { HeldChanges = waiting; OnPropertyChanged(nameof(HeldChanges)); OnPropertyChanged(nameof(HoldText)); }
         if (changed) RowsChanged?.Invoke();
+    }
+
+    private bool _holdRows;
+
+    /// <summary>
+    /// Mouse-ul e pe lista: randurile nu se adauga, nu se scot si nu se reordoneaza (textul lor se actualizeaza), ca
+    /// statia pe care dai click sa nu fuga de sub mouse. La plecarea mouse-ului lista se pune la zi.
+    /// </summary>
+    public bool HoldRows
+    {
+        get => _holdRows;
+        set
+        {
+            if (_holdRows == value) return;
+            _holdRows = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HoldText));
+            if (!value) SyncRows();
+        }
+    }
+
+    /// <summary>Statii noi sau plecate care asteapta sa intre / sa iasa din lista tinuta.</summary>
+    public int HeldChanges { get; private set; }
+
+    /// <summary>"lista tinuta" in bara de jos cat sta mouse-ul pe lista.</summary>
+    public string HoldText => !_holdRows ? "" : HeldChanges > 0 ? $"lista tinuta pe loc ({HeldChanges} schimbari in asteptare)" : "lista tinuta pe loc";
+
+    /// <summary>Randul e tot intre vecinii lui (frecventa urmarita s-a miscat putin): nu se muta.</summary>
+    private bool InOrder(SkimmerRow row)
+    {
+        int i = Rows.IndexOf(row);
+        return i >= 0 && (i == 0 || Rows[i - 1].MarkHz <= row.MarkHz) && (i == Rows.Count - 1 || Rows[i + 1].MarkHz >= row.MarkHz);
     }
 
     // ------------------------------------------------------------------
@@ -1125,6 +1219,16 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     // ------------------------------------------------------------------
     // Actiuni pe o statie
     // ------------------------------------------------------------------
+
+    /// <summary>Click pe un cuvant din textul statiei <paramref name="row"/>: in formularul Contest (prin gazda).</summary>
+    public void TakeWord(SkimmerRow? row, string word)
+    {
+        word = word.Trim().Trim('/');
+        if (word.Length == 0) return;
+        var call = _host.Recognize(word) is { } m && m.Length == word.Length ? m : null;
+        if (_host.TakeWord(word, call))
+            Message = $"{(call != null ? "Indicativ" : "Cuvant")} preluat in Contest: {word.ToUpperInvariant()}" + (row != null ? $" (de la {row.FrequencyText} kHz)" : "");
+    }
 
     public void Qsy(SkimmerRow? row)
     {

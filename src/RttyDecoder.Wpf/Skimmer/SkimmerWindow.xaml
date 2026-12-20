@@ -99,8 +99,15 @@
                 <Button x:Name="VfoBButton" Content="{Binding VfoBText}" Click="OnVfoB" MinWidth="70" Margin="0,0,10,0"
                         Visibility="{Binding PileupOn, Converter={StaticResource Visible}}"
                         ToolTip="Pune VFO-B (emisia la split) unde e bine sa chemi acum: la tiparul fix putin alaturi (60 Hz) de frecventa pe care asculta DX-ul, la urca / coboara / zigzag unde va asculta la urmatorul QSO (urm?), altfel unde a ascultat ultima oara. Receptia (VFO-A) si split-ul raman cum sunt: porneste SPLIT pe statie." />
-                <CheckBox Content="doar segmente RTTY" IsChecked="{Binding BandPlanOnly}"
-                          ToolTip="Cauta statii doar in segmentele RTTY: 1.838-1.843, 3.570-3.600, 7.040-7.060 si 7.080-7.100, 10.140-10.150, 14.080-14.099, 18.100-18.109, 21.080-21.149, 24.920-24.929, 28.080-28.199 MHz (Mark-ul)" />
+                <CheckBox Content="doar segmente RTTY" IsChecked="{Binding BandPlanOnly}" ToolTip="{Binding SegmentsToolTip}" />
+                <Button x:Name="EditSegmentsButton" Content="Segmente..." Click="OnEditSegments" Margin="0,0,10,0"
+                        ToolTip="Editeaza segmentele RTTY pe banda: trage de marginile lor (linia verde cu maner) sau de bara verde de pe scara ca sa muti tot segmentul, apoi SALVEAZA. IMPLICIT revine la segmentele implicite." />
+                <StackPanel x:Name="SegmentEditBar" Orientation="Horizontal" Margin="0,0,10,0"
+                            Visibility="{Binding EditingSegments, Converter={StaticResource Visible}}">
+                    <Button Content="Salveaza" Click="OnSaveSegments" FontWeight="Bold" ToolTip="Pastreaza segmentele trase (si la urmatoarea pornire)" />
+                    <Button Content="Renunta" Click="OnCancelSegments" ToolTip="Segmentele raman cum erau salvate" />
+                    <Button Content="Implicit" Click="OnDefaultSegments" ToolTip="Revine la segmentele implicite (apoi Salveaza)" />
+                </StackPanel>
                 <CheckBox Content="doar CQ" IsChecked="{Binding OnlyCq}"
                           ToolTip="Arata doar statiile care cheama CQ (in ultimul lor text). Statia pe care esti acordat ramane mereu." />
                 <CheckBox Content="doar noi" IsChecked="{Binding OnlyNew}"
@@ -113,6 +120,9 @@
                 <TextBox Width="34" Text="{Binding DetectDb, UpdateSourceTrigger=LostFocus}" ToolTip="Cat de mult peste zgomot trebuie sa fie o statie ca sa fie gasita (implicit 6)" />
                 <TextBlock Text="Decodoare" Style="{StaticResource Lbl}" />
                 <TextBox Width="34" Text="{Binding MaxDecoders, UpdateSourceTrigger=LostFocus}" ToolTip="Cate statii se decodeaza simultan (cele mai puternice). Fiecare foloseste DeepRTTY." />
+                <TextBlock Text="Pas" Style="{StaticResource Lbl}" />
+                <ComboBox Width="72" ItemsSource="{Binding DeepLatencies}" SelectedItem="{Binding DeepLatency}"
+                          ToolTip="Cat de repede se confirma textul statiilor: Rapid ~3,5 s (implicit) sau Normal ~6,5 s (jumatate din procesor). Statia pe care esti acordat si cele din fereastra Pile Up merg mereu pe Turbo (~1,3 s). Textul gri de la coada randului e provizoriu." />
             </WrapPanel>
         </Border>
 
@@ -120,7 +130,7 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Foreground="#9A9A9A" />
                 <TextBlock x:Name="CpuLabel" DockPanel.Dock="Right" Text="{Binding CpuText}" Margin="0,0,16,0"
-                           ToolTip="CPU: tot programul (fereastra, waterfall, skimmer), din toate nucleele.&#10;Skimmer: cat din timpul real ia procesarea IQ-ului si decodarea statiilor. Sub 100% tine pasul; peste 80% (portocaliu) e aproape de limita: scade Decodoare sau inchide alte programe.">
+                           ToolTip="CPU: tot programul (fereastra, waterfall, skimmer), din toate nucleele.&#10;Skimmer: cat din timpul real ia procesarea IQ-ului si decodarea statiilor. Sub 100% tine pasul; peste 80% (portocaliu) e aproape de limita: pune Pas pe Normal, scade Decodoare sau inchide alte programe.">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="#9A9A9A" />
@@ -132,6 +142,8 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding HoldText}" Foreground="#FFB74D" Margin="0,0,16,0"
+                           ToolTip="Cat sta mouse-ul pe lista, statiile nu se adauga, nu se scot si nu se muta, ca sa nimeresti randul dorit. La plecarea mouse-ului lista se pune la zi." />
                 <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
@@ -146,9 +158,9 @@
             <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{DynamicResource Rtty.Border}" />
             <DataGrid x:Name="Grid" Grid.Row="2" Style="{StaticResource Rtty.Grid}" ItemsSource="{Binding Rows}" FontSize="12" RowHeight="18" SelectionMode="Single"
                       MouseDoubleClick="OnRowDoubleClick" PreviewMouseRightButtonDown="OnRowRightButtonDown"
-                      MouseMove="OnGridMouseMove" MouseLeave="OnGridMouseLeave" PreviewMouseLeftButtonUp="OnRowClick">
+                      MouseMove="OnGridMouseMove" MouseEnter="OnGridMouseEnter" MouseLeave="OnGridMouseLeave" PreviewMouseLeftButtonUp="OnRowClick">
                 <DataGrid.ContextMenu>
-                    <ContextMenu Opened="OnMenuOpened">
+                    <ContextMenu Opened="OnMenuOpened" Closed="OnMenuClosed">
                         <MenuItem x:Name="QsyItem" Header="_QSY pe frecventa lui (copiaza indicativul)" Click="OnQsy" />
                         <MenuItem x:Name="QrzItem" Header="_Look-up QRZ.com" Click="OnQrz" />
                         <Separator />
@@ -199,7 +211,23 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="kHz" Binding="{Binding FrequencyText}" Width="Auto" SortMemberPath="MarkHz" />
+                    <DataGridTextColumn Header="kHz" Binding="{Binding FrequencyText}" Width="Auto" SortMemberPath="MarkHz">
+                        <DataGridTextColumn.ElementStyle>
+                            <!-- frecventa pe care esti acordat (dupa QSY): galbena, ingrosata -->
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Tuning}" Value="Exact">
+                                        <Setter Property="Foreground" Value="#FFE040" />
+                                        <Setter Property="FontWeight" Value="Bold" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Tuning}" Value="Near">
+                                        <Setter Property="Foreground" Value="#FFE040" />
+                                        <Setter Property="FontWeight" Value="Bold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
                     <DataGridTextColumn Header="Indicativ" Binding="{Binding Call}" Width="Auto" MinWidth="86">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
@@ -236,7 +264,7 @@
                     <DataGridTemplateColumn Header="Text" Width="*" SortMemberPath="Text">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <sk:SkimmerTextBlock Source="{Binding Text}" Call="{Binding Call}"
+                                <sk:SkimmerTextBlock Source="{Binding Text}" Pending="{Binding Provisional}" Call="{Binding Call}"
                                                      MyCall="{Binding DataContext.MyCall, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>

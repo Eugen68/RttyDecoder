@@ -89,6 +89,11 @@ public sealed class SkimmerRow : ObservableObject
     /// <summary>Ultimul text decodat, pe un singur rand.</summary>
     public string Text { get => _text; private set => Set(ref _text, value); }
 
+    private string _provisional = "";
+
+    /// <summary>Textul inca neconfirmat de DeepRTTY (gri, dupa <see cref="Text"/>); se inlocuieste la fiecare pas.</summary>
+    public string Provisional { get => _provisional; private set => Set(ref _provisional, value); }
+
     private ContestCallState _contestState;
     public ContestCallState ContestState { get => _contestState; internal set => Set(ref _contestState, value); }
 
@@ -123,6 +128,7 @@ public sealed class SkimmerRow : ObservableObject
         Decoding = Station.Decoding;
         Idle = Station.Idle;
         Tuning = TuningFor(decoderMarkRfHz, MarkHz);
+        Provisional = Station.ProvisionalText.Replace('\r', ' ').Replace('\n', ' ');
         bool callChanged = false;
         if (Station.CharCount != _charCount)
         {
@@ -132,7 +138,7 @@ public sealed class SkimmerRow : ObservableObject
             _seenText = text;
             OnPropertyChanged(nameof(ToolTip));   // doar cand vine text nou, nu la fiecare pas al listei
             string flat = text.Replace('\r', ' ').Replace('\n', ' ');
-            Text = flat.Length > TextTail ? flat[^TextTail..] : flat;
+            Text = flat.Length > TextTail - 24 ? flat[^(TextTail - 24)..] : flat;   // loc si pentru textul provizoriu
             IsCq = SkimmerCalls.IsCalling(text);
             if (SkimmerCalls.Best(text, recognize) is { } pick)
             {

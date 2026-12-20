@@ -131,7 +131,7 @@ public sealed partial class SkimmerViewModel
         }
         else
         {
-            k.Allowed = Settings.BandPlanOnly ? RttyBandPlan.Contains : null;
+            k.Allowed = Settings.BandPlanOnly ? InPlan : null;
             k.Focus = null;
         }
     }
