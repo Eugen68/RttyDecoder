@@ -117,6 +117,15 @@ public sealed class SkimmerStation
         }
         return false;
     }
+    /// <summary>Statia a emis (sau poate emite inca) undeva intre tic-urile date: marginile din <see cref="Transmitting"/>, largite.</summary>
+    internal bool TransmittingBetween(long a, long b)
+    {
+        if (a < CreatedTick) return true;
+        lock (_spans)
+            foreach (var (from, to) in _spans)
+                if (from - 15 <= b && to + 5 >= a) return true;
+        return false;
+    }
     internal bool PolarityKnown;
     /// <summary>Tic-ul ultimului caracter (si LTRS) al statiei, pentru pauzele dintre emisii.</summary>
     internal long LastCharTick;
@@ -629,12 +638,31 @@ public sealed class RttySkimmer : IDisposable
     }
 
 
+    /// <summary>
+    /// Fara inferenta pe ferestrele in care statia n-a emis: caracterele lor ar fi aruncate oricum (vezi
+    /// <see cref="SkimmerStation.Transmitting"/>), iar reteaua e aproape tot timpul de procesor al skimmer-ului.
+    /// </summary>
+    internal static bool GateWindows = true;
+
+    private DeepRttyStream NewDeep(SkimmerStation s, int hop)
+    {
+        var d = new DeepRttyStream(_inference!, hop);
+        if (GateWindows)
+            d.Gate = (a, b) => s.TransmittingBetween(
+                s.DeepStartTick + (long)Math.Floor(a / (double)DeepRttyConst.SampleRate / TickSeconds),
+                s.DeepStartTick + (long)Math.Ceiling(b / (double)DeepRttyConst.SampleRate / TickSeconds));
+        return d;
+    }
+
     /// <summary>Tic-ul skimmer-ului la care a fost transmis caracterul.</summary>
     private static long TokenTick(SkimmerStation st, CtcToken t) =>
         st.DeepStartTick + (long)Math.Round(t.Sample / (double)DeepRttyConst.SampleRate / TickSeconds);
 
     /// <summary>Cate caractere trebuie sa dea fiecare polaritate inainte de decizie.</summary>
     private const int ProbeTokens = 40;
+
+    /// <summary>Caracterele polaritatii normale de la care o proba fara raspuns (sub un sfert din ele) se incheie.</summary>
+    private const int ProbeSettleTokens = 2 * ProbeTokens;
 
     /// <summary>Polaritatea opusa, pe acelasi audio (sub lacatul decodorului principal).</summary>
     private void Probe(SkimmerStation st, ChannelMixer mixer)
@@ -653,7 +681,18 @@ public sealed class RttySkimmer : IDisposable
             if (c != '\0') pr.Text.Append(c);
         }
         // pana se aduna destule caractere (o statie poate tacea intre doua transmisii)
-        if (pr.Tokens < ProbeTokens) return;
+        if (pr.Tokens < ProbeTokens)
+        {
+            // Polaritatea gresita da foarte putine caractere (mai ales zgomot): cand cea normala are de cateva ori
+            // pragul, iar cea inversata nici un sfert din ea, e decis - altfel proba ar dubla inferenta statiei minute
+            // intregi (pe inregistrarile din concurs, aproape jumatate din procesorul skimmer-ului).
+            if (st.NormalTokens >= ProbeSettleTokens && pr.Tokens * 4 < st.NormalTokens)
+            {
+                st.Probe = null;
+                st.PolarityKnown = true;
+            }
+            return;
+        }
         st.Probe = null;
         st.PolarityKnown = true;
         string normal, opposite = pr.Text.ToString();
@@ -1221,12 +1260,12 @@ public sealed class RttySkimmer : IDisposable
                 s.Mixer = new ChannelMixer(SampleRate, s.OffsetHz) { Invert = s.Inverted };
                 if (_inference != null)
                 {
-                    s.Deep = new DeepRttyStream(_inference, HopOf(s));
+                    s.Deep = NewDeep(s, HopOf(s));
                     s.DecoderTick = _tick;
                     s.NormalTokens = 0; s.NormalScore = 0;
                     s.Probe = s.PolarityKnown ? null : new PolarityProbe
                     {
-                        Deep = new DeepRttyStream(_inference, s.Deep.Hop), Codec = { UsTty = UsTty },
+                        Deep = NewDeep(s, s.Deep.Hop), Codec = { UsTty = UsTty },
                     };
                 }
                 s.NeedsHistory = true;
@@ -1251,9 +1290,9 @@ public sealed class RttySkimmer : IDisposable
         Decoded(s, rest);
         s.SkipUntilTick = s.LastTokenTick + 1;
         s.ProvisionalText = "";
-        s.Deep = new DeepRttyStream(_inference!, HopOf(s));
+        s.Deep = NewDeep(s, HopOf(s));
         // proba o ia de la capat pe acelasi istoric
-        if (s.Probe != null) s.Probe = new PolarityProbe { Deep = new DeepRttyStream(_inference!, s.Deep.Hop), Codec = { UsTty = UsTty } };
+        if (s.Probe != null) s.Probe = new PolarityProbe { Deep = NewDeep(s, s.Deep.Hop), Codec = { UsTty = UsTty } };
         s.NeedsHistory = true;
     }
 

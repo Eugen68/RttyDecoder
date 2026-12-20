@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace RttyDecoder.Core.DeepRtty;
 
 /// <summary>Inferenta: primeste [1, 1, T, 13] si intoarce log-probabilitatile [1, T', 33] cu forma lor.</summary>
@@ -10,29 +12,63 @@ public delegate (float[] Data, long[] Dims)? RttyInference(float[] input, long[]
 /// </summary>
 public static class DeepRttySpectrogram
 {
-    private static readonly float[][] CosTab;
-    private static readonly float[][] SinTab;
+    // Fereastra Hann (96) e centrata in cadrul de 128: doar esantioanele [Offset, Offset + 96) conteaza.
+    private const int Offset = (DeepRttyConst.FftLength - DeepRttyConst.WinLength) / 2;
+    private const int Taps = DeepRttyConst.WinLength;
+
+    /// <summary>Pentru fiecare bin: cos apoi sin (inmultite cu fereastra), cate <see cref="Taps"/> valori.</summary>
+    private static readonly float[] Table;
 
     static DeepRttySpectrogram()
     {
-        var fereastra = new double[DeepRttyConst.FftLength];
-        int off = (DeepRttyConst.FftLength - DeepRttyConst.WinLength) / 2;
-        for (int i = 0; i < DeepRttyConst.WinLength; i++)
-            fereastra[off + i] = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / DeepRttyConst.WinLength);
-
-        CosTab = new float[DeepRttyConst.Bins][];
-        SinTab = new float[DeepRttyConst.Bins][];
+        Table = new float[DeepRttyConst.Bins * 2 * Taps];
         for (int b = 0; b < DeepRttyConst.Bins; b++)
         {
             int k = DeepRttyConst.StartBin + b;
-            CosTab[b] = new float[DeepRttyConst.FftLength];
-            SinTab[b] = new float[DeepRttyConst.FftLength];
-            for (int n = 0; n < DeepRttyConst.FftLength; n++)
+            for (int i = 0; i < Taps; i++)
             {
-                CosTab[b][n] = (float)(fereastra[n] * Math.Cos(2 * Math.PI * k * n / DeepRttyConst.FftLength));
-                SinTab[b][n] = (float)(fereastra[n] * Math.Sin(2 * Math.PI * k * n / DeepRttyConst.FftLength));
+                int n = Offset + i;
+                double w = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / DeepRttyConst.WinLength);
+                Table[(2 * b) * Taps + i] = (float)(w * Math.Cos(2 * Math.PI * k * n / DeepRttyConst.FftLength));
+                Table[(2 * b + 1) * Taps + i] = (float)(w * Math.Sin(2 * Math.PI * k * n / DeepRttyConst.FftLength));
             }
         }
+    }
+
+    private static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
+    {
+        int n = a.Length, i = 0;
+        float sum = 0f;
+        if (Vector.IsHardwareAccelerated && n >= Vector<float>.Count)
+        {
+            var acc = Vector<float>.Zero;
+            for (; i <= n - Vector<float>.Count; i += Vector<float>.Count)
+                acc += new Vector<float>(a.Slice(i)) * new Vector<float>(b.Slice(i));
+            sum = Vector.Sum(acc);
+        }
+        for (; i < n; i++) sum += a[i] * b[i];
+        return sum;
+    }
+
+    /// <summary>Elementul de rang <paramref name="k"/> (ca dupa sortare), prin selectie (Hoare); amesteca vectorul.</summary>
+    private static float Select(float[] a, int k)
+    {
+        int lo = 0, hi = a.Length - 1;
+        while (lo < hi)
+        {
+            float pivot = a[lo + (hi - lo) / 2];
+            int i = lo, j = hi;
+            while (i <= j)
+            {
+                while (a[i] < pivot) i++;
+                while (a[j] > pivot) j--;
+                if (i <= j) { (a[i], a[j]) = (a[j], a[i]); i++; j--; }
+            }
+            if (k <= j) hi = j;
+            else if (k >= i) lo = i;
+            else break;
+        }
+        return a[k];
     }
 
     /// <returns>datele [1, 1, cadre, 13] si dimensiunile, sau null daca audio-ul e prea scurt.</returns>
@@ -51,20 +87,14 @@ public static class DeepRttySpectrogram
         const int bins = DeepRttyConst.Bins;
         int cadre = (p.Length - DeepRttyConst.FftLength) / DeepRttyConst.HopLength + 1;
         var mag = new float[cadre * bins];
+        var table = Table.AsSpan();
         for (int t = 0; t < cadre; t++)
         {
-            int o = t * DeepRttyConst.HopLength;
+            var seg = p.AsSpan(t * DeepRttyConst.HopLength + Offset, Taps);
             for (int b = 0; b < bins; b++)
             {
-                float[] c = CosTab[b];
-                float[] s = SinTab[b];
-                float re = 0f, im = 0f;
-                for (int n = 0; n < DeepRttyConst.FftLength; n++)
-                {
-                    float v = p[o + n];
-                    re += v * c[n];
-                    im -= v * s[n];
-                }
+                float re = Dot(seg, table.Slice(2 * b * Taps, Taps));
+                float im = Dot(seg, table.Slice((2 * b + 1) * Taps, Taps));
                 mag[t * bins + b] = MathF.Sqrt(re * re + im * im);
             }
         }
@@ -80,9 +110,7 @@ public static class DeepRttySpectrogram
             Array.Sort(tmp);
             niveluri[t] = tmp[rangCadru];
         }
-        var sortate = (float[])niveluri.Clone();
-        Array.Sort(sortate);
-        float referinta = sortate[(int)Math.Floor(DeepRttyConst.SilentFrameReferenceQuantile * (cadre - 1))];
+        float referinta = Select((float[])niveluri.Clone(), (int)Math.Floor(DeepRttyConst.SilentFrameReferenceQuantile * (cadre - 1)));
         float pragActiv = referinta * DeepRttyConst.SilentFrameRelativeLevel;
 
         int activeCount = 0;
@@ -100,8 +128,7 @@ public static class DeepRttySpectrogram
                 if (activ) sursa[j++] = v;
             }
         }
-        Array.Sort(sursa);
-        float q25 = sursa.Length == 0 ? 0f : sursa[(int)Math.Floor(DeepRttyConst.NoiseLevelQuantile * (sursa.Length - 1))];
+        float q25 = sursa.Length == 0 ? 0f : Select(sursa, (int)Math.Floor(DeepRttyConst.NoiseLevelQuantile * (sursa.Length - 1)));
         float zgomot = Math.Max(Math.Max(q25 / DeepRttyConst.NoiseLevelRayleighFactor,
             maxim * DeepRttyConst.NoiseLevelMinRelativeToPeak), DeepRttyConst.NoiseLevelMin);
         for (int i = 0; i < mag.Length; i++) mag[i] = (float)Math.Log(1.0 + mag[i] / zgomot);
@@ -138,6 +165,15 @@ public sealed class DeepRttyStream
     /// <summary>Pasul ferestrelor (esantioane la 3200 Hz).</summary>
     public int Hop => _hop;
 
+    /// <summary>
+    /// Optional: primeste inceputul si sfarsitul ferestrei (esantioane in stream) si spune daca merita inferenta.
+    /// O fereastra sarita nu da niciun caracter (ca una goala), iar fereastra urmatoare e crezuta singura.
+    /// </summary>
+    public Func<long, long, bool>? Gate { get; set; }
+
+    /// <summary>Ferestre sarite de <see cref="Gate"/> (pentru masuratori).</summary>
+    public int SkippedWindows { get; private set; }
+
     private static OverlapMerger NewMerger() => new(DeepRttyConst.EdgeGuard, DeepRttyConst.Tolerance);
 
     public long Total => _bufStart + _buf.Length;
@@ -167,8 +203,17 @@ public sealed class DeepRttyStream
         {
             int off = (int)(_nextWindow - _bufStart);
             var fereastra = _buf.AsSpan(off, DeepRttyConst.Window).ToArray();
-            var tokeni = Decode(fereastra, _nextWindow) ?? new List<CtcToken>();
-            var c = _merger.Push(_nextWindow, DeepRttyConst.Window, tokeni);
+            List<CtcToken> c;
+            if (Gate != null && !Gate(_nextWindow, _nextWindow + DeepRttyConst.Window))
+            {
+                c = _merger.Skip();
+                SkippedWindows++;
+            }
+            else
+            {
+                var tokeni = Decode(fereastra, _nextWindow) ?? new List<CtcToken>();
+                c = _merger.Push(_nextWindow, DeepRttyConst.Window, tokeni);
+            }
             if (c.Count > 0) _ultimulConfirmat = c[^1].Sample;
             confirmate.AddRange(c);
             _lastWindowStart = _nextWindow;
