@@ -1062,6 +1062,9 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     /// <summary>Mark-ul (Hz pe RF) perechilor inca in verificare (spectrul le coloreaza altfel).</summary>
     public IReadOnlyList<long> PendingMarks => _skimmer?.PendingMarks ?? (IReadOnlyList<long>)Array.Empty<long>();
 
+    /// <summary>Mai departe de atat (Hz) e alta statie, nu banda laterala / dublura aceleiasi.</summary>
+    private const long OtherStationHz = 300;
+
     /// <summary>Lista dupa statiile skimmer-ului (pe firul UI).</summary>
 
     internal void SyncRows()
@@ -1083,6 +1086,13 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         }
         double? rigMark = _host.DecoderMarkRfHz;
         bool contest = _tick % 8 == 0;
+        // cuvintele din ultimul minut al fiecarei statii: un indicativ auzit si pe alta frecventa e al unui corespondent
+        var band = stations.Select(s =>
+        {
+            string t = s.Text;
+            return (Mark: s.MarkHz, Words: SkimmerCalls.Words(t.Length > RunnerCall.RepeatTail ? t[^RunnerCall.RepeatTail..] : t).ToHashSet());
+        }).ToList();
+        Func<string, bool> Elsewhere(long mark) => c => band.Any(b => Math.Abs(b.Mark - mark) > OtherStationHz && b.Words.Contains(c));
         foreach (var s in stations)
         {
             if (!_rows.TryGetValue(s.Id, out var row))
@@ -1090,7 +1100,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
                 if (hold) { if (s.Verified) waiting++; continue; }
                 row = new SkimmerRow(s);
                 _rows[s.Id] = row;
-                row.Refresh(_host.Recognize, rigMark);
+                row.Refresh(_host.Recognize, rigMark, Elsewhere(s.MarkHz));
                 Insert(row);
                 JournalCall(row);
                 row.ContestState = row.Call.Length > 0 ? _host.ContestStateOf(row.Call) : ContestCallState.None;
@@ -1098,7 +1108,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
                 continue;
             }
             long before = row.MarkHz;
-            bool callChanged = row.Refresh(_host.Recognize, rigMark);
+            bool callChanged = row.Refresh(_host.Recognize, rigMark, Elsewhere(s.MarkHz));
             if (row.MarkHz != before && !hold && !InOrder(row))
             {
                 Rows.Remove(row);

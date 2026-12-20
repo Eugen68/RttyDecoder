@@ -29,6 +29,10 @@ public readonly record struct CallWord(string Call, bool Known);
 /// doua ori): un CQ citit gresit o data nu muta randul.</item>
 /// <item>Indicativul de pe rand nu mai apare deloc in ultimele ~25 s de text (<see cref="StaleTail"/>): statia a
 /// plecat si alta tine frecventa; atunci ultimul candidat (TU) sau ultimul CQ ii ia locul, oricat de sigur era.</item>
+/// <item>CQ-ul se recunoaste si stricat de zgomot ("CQCT X", "CQ1I X", "Q TEST X"), iar intre el si indicativ pot sta si
+/// 1-3 cuvinte scurte stricate.</item>
+/// <item>Fara nimic de mai sus: un indicativ dat de cel putin 3 ori in ultimul minut (nu ca al celui lucrat) si pe niciun
+/// alt rand din banda e candidat gri; pleaca daca apare si pe alt rand (era un corespondent).</item>
 /// <item>Orice alt indicativ din text (corespondentii, schimburile) nu schimba nimic.</item>
 /// </list>
 /// Textul statiei se reciteste intreg la fiecare schimbare (e scurtat la inceput); ce s-a stabilit ramane, chiar daca
@@ -53,8 +57,60 @@ public sealed class RunnerCall
     /// <summary>Cat text (~50 s) fara indicativ si fara altul in loc pana randul ramane fara indicativ.</summary>
     public const int GoneTail = 300;
 
-    /// <summary>Reciteste textul statiei; true daca s-a schimbat indicativul sau nivelul lui.</summary>
-    public bool Update(string text, Func<string, CallWord?> recognize)
+    /// <summary>Cat text (~1 minut) se numara aparitiile indicativului pentru candidatul "doar al randului".</summary>
+    public const int RepeatTail = 360;
+
+    /// <summary>De cate ori trebuie sa apara indicativul (nu ca al celui lucrat) pentru candidatul "doar al randului".</summary>
+    public const int MinRepeats = 3;
+
+    /// <summary>Candidatul vine din repetari (nu din TU X CQ): pleaca daca indicativul apare si pe alt rand.</summary>
+    public bool FromRepeats { get; private set; }
+
+    /// <summary>
+    /// Reciteste textul statiei; true daca s-a schimbat indicativul sau nivelul lui. <paramref name="elsewhere"/>: indicativul
+    /// apare si in textul recent al altei statii din banda (un corespondent raspunde mai multor statii; cel care cheama
+    /// isi da indicativul doar pe frecventa lui); null = fara candidatul "doar al randului".
+    /// </summary>
+    public bool Update(string text, Func<string, CallWord?> recognize, Func<string, bool>? elsewhere = null)
+    {
+        bool changed = Apply(text, recognize);
+        if (changed) FromRepeats = false;
+        if (elsewhere == null) return changed;
+        // candidatul din repetari, auzit acum si pe alt rand: era un corespondent
+        if (FromRepeats && Level == RunnerCallLevel.Candidate && elsewhere(Call)) { Reset(); changed = true; }
+        if (Level == RunnerCallLevel.None && Repeated(text, recognize, elsewhere) is { } w)
+        {
+            Call = w.Call;
+            Known = w.Known;
+            Level = RunnerCallLevel.Candidate;
+            FromRepeats = true;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// Indicativul dat de cel putin <see cref="MinRepeats"/> ori in ultimul minut, nu ca al celui lucrat (urmat de raport,
+    /// dupa DE) si pe niciun alt rand; null daca nu e unul singur clar.
+    /// </summary>
+    private static CallWord? Repeated(string text, Func<string, CallWord?> recognize, Func<string, bool> elsewhere)
+    {
+        if (text.Length > RepeatTail) text = text[^RepeatTail..];
+        var (words, _) = Tokens(text);
+        var count = new Dictionary<string, (CallWord Word, int N)>(StringComparer.Ordinal);
+        for (int i = 0; i < words.Length; i++)
+        {
+            if (CallAt(words, i, recognize) is not { } x) continue;
+            if (i > 0 && words[i - 1] == "DE") continue;                                   // DE DL1ABC: asa cheama corespondentul
+            if (i + 1 < words.Length && PileupTracker.IsReport(words[i + 1])) continue;    // DL1ABC 599: cel lucrat
+            count[x.Call] = (x, count.TryGetValue(x.Call, out var c) ? c.N + 1 : 1);
+        }
+        var best = count.Values.Where(c => c.N >= MinRepeats).OrderByDescending(c => c.N).ToList();
+        if (best.Count == 0 || best.Count > 1 && best[1].N == best[0].N) return null;
+        return elsewhere(best[0].Word.Call) ? null : best[0].Word;
+    }
+
+    private bool Apply(string text, Func<string, CallWord?> recognize)
     {
         var (call, known, level, pending) = Fold(Events(text, recognize));
         // indicativul de pe rand nu mai apare deloc in textul recent: statia a plecat, alta tine acum frecventa
@@ -97,6 +153,7 @@ public sealed class RunnerCall
 
     public void Reset()
     {
+        FromRepeats = false;
         Call = "";
         Known = false;
         Level = RunnerCallLevel.None;
@@ -154,24 +211,18 @@ public sealed class RunnerCall
     {
         var (words, seg) = Tokens(text);
         var events = new List<Event>();
-        CallWord? Call(int i)
-        {
-            if (i < 0 || i >= words.Length) return null;
-            string w = words[i];
-            if (w.Length < 3 || !w.Any(char.IsDigit) || !w.Any(char.IsLetter)) return null;
-            try { return recognize(w); }
-            catch (Exception) { return null; }
-        }
+        CallWord? Call(int i) => CallAt(words, i, recognize);
         bool Same(int i, int j) => j >= 0 && j < words.Length && seg[j] == seg[i];
         for (int i = 0; i < words.Length; i++)
         {
             string w = words[i];
             // CQ / TEST dupa un indicativ ("TU X CQ", "TEST X X CQ"): sfarsitul emisiei, nu o chemare cu indicativ dupa
             var before = i > 0 && Same(i, i - 1) ? Call(i - 1) : null;
-            if (w == "CQ" && before == null)
+            if (before == null && IsCq(words, seg, i, recognize))
             {
+                // dupa CQ: cuvinte fara cifre (TEST, DE, numele concursului) sau stricate de zgomot, apoi indicativul
                 int j = i + 1, fillers = 0;
-                while (Same(i, j) && !words[j].Any(char.IsDigit) && fillers < MaxFillers) { j++; fillers++; }
+                while (Same(i, j) && fillers < MaxFillers && Call(j) == null && Filler(words[j])) { j++; fillers++; }
                 if (Same(i, j) && Call(j) is { } x) events.Add(new Event(Kind.Cq, x));
             }
             else if (w is "CQ" or "TEST" && before is { } x)
@@ -185,6 +236,34 @@ public sealed class RunnerCall
             }
         }
         return events;
+    }
+
+    /// <summary>
+    /// CQ, si stricat de zgomot: "CQCT", "CQ1I" (CQ lipit de 1-2 caractere), "Q TEST" / "C TEST" (o litera pierduta, cu
+    /// TEST dupa ea).
+    /// </summary>
+    private static bool IsCq(string[] words, int[] seg, int i, Func<string, CallWord?> recognize)
+    {
+        string w = words[i];
+        if (w == "CQ") return true;
+        // CQ e si prefixul Portugaliei: "CQ1I" e CQ stricat daca nu e un indicativ cunoscut (CQ7A din MASTER.SCP ramane)
+        if (w.Length is 3 or 4 && w.StartsWith("CQ", StringComparison.Ordinal) && CallAt(words, i, recognize) is not { Known: true }) return true;
+        return w is "Q" or "C" && i + 1 < words.Length && seg[i + 1] == seg[i] && IsTest(words[i + 1]);
+    }
+
+    private static bool IsTest(string w) => w is "TEST" or "TES" or "TST" or "EST";
+
+    /// <summary>Intre CQ si indicativ: un cuvant fara cifre sau unul scurt stricat ("D-3", "1I").</summary>
+    private static bool Filler(string w) => !PileupTracker.IsReport(w) && (!w.Any(char.IsDigit) || w.Length <= 3);
+
+    /// <summary>Cuvantul <paramref name="i"/> ca indicativ (cu litere si cifre), sau null.</summary>
+    private static CallWord? CallAt(string[] words, int i, Func<string, CallWord?> recognize)
+    {
+        if (i < 0 || i >= words.Length) return null;
+        string w = words[i];
+        if (w.Length < 3 || !w.Any(char.IsDigit) || !w.Any(char.IsLetter)) return null;
+        try { return recognize(w); }
+        catch (Exception) { return null; }
     }
 
     private static readonly char[] Separators = [' ', '\t'];

@@ -137,6 +137,35 @@ public class RunnerCallTests
     }
 
     [Theory]
+    [InlineData("CQCT IC8FKB IC8FKB")]          // CQ lipit de zgomot
+    [InlineData("CQ1I IC8FKB")]
+    [InlineData("Q TEST IC8FKB")]               // C-ul pierdut
+    [InlineData("CQ TEST OK D-3 IC8FKB")]       // cuvant scurt stricat intre CQ si indicativ
+    public void CqStricatDeZgomot(string text) => Assert.Equal("IC8FKB", Run(text).Call);
+
+    [Fact]
+    public void RepetatDoarPeRandulAstaECandidat()
+    {
+        string text = "DL1ABC DL1ABC\nYO2XYZ YO2XYZ\nDL1ABC 599 012\nTU YO2XYZ\nOK1AB 599 013\nYO2XYZ K";
+        var r = new RunnerCall();
+        r.Update(text, Recognize, _ => false);
+        Assert.Equal("YO2XYZ", r.Call);                // DL1ABC urmat de raport nu se numara
+        Assert.Equal(RunnerCallLevel.Candidate, r.Level);
+        Assert.True(r.FromRepeats);
+        // auzit si pe alta frecventa: era un corespondent
+        r.Update(text + " ", Recognize, c => c == "YO2XYZ");
+        Assert.Equal("", r.Call);
+        // fara verificarea benzii (null) nu exista candidat din repetari
+        Assert.Equal("", Run(text).Call);
+        // un CQ il trece pe regula CQ (necunoscut: nesigur pana la al doilea)
+        r = new RunnerCall();
+        r.Update(text, Recognize, _ => false);
+        r.Update(text + "\nCQ TEST YO2XYZ", Recognize, _ => false);
+        Assert.Equal(RunnerCallLevel.Unconfirmed, r.Level);
+        Assert.False(r.FromRepeats);
+    }
+
+    [Theory]
     [InlineData("CQ 599 YO2XYZ")]           // intre CQ si indicativ doar cuvinte fara cifre
     [InlineData("CQ TEST\nYO2XYZ")]          // alta emisie
     [InlineData("DE YO2XYZ YO2XYZ K")]       // fara CQ: si cel care raspunde cheama asa

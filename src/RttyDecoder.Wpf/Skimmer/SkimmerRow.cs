@@ -133,7 +133,8 @@ public sealed class SkimmerRow : ObservableObject
     public bool CallInTail => Call.Length > 0 && SkimmerCalls.Words(_heardTail).Contains(Call);
 
     /// <summary>Datele statiei, citite pe firul UI. True daca s-a schimbat indicativul.</summary>
-    internal bool Refresh(Func<string, CallsignMatch?> recognize, double? decoderMarkRfHz)
+    /// <param name="elsewhere">Indicativul apare in textul recent al altei statii din banda (corespondent); null = nu se stie.</param>
+    internal bool Refresh(Func<string, CallsignMatch?> recognize, double? decoderMarkRfHz, Func<string, bool>? elsewhere = null)
     {
         MarkHz = Station.MarkHz;
         SnrDb = Math.Round(Station.SnrDb);
@@ -154,9 +155,14 @@ public sealed class SkimmerRow : ObservableObject
             Text = flat.Length > TextTail - 24 ? flat[^(TextTail - 24)..] : flat;   // loc si pentru textul provizoriu
             IsCq = SkimmerCalls.IsCalling(text);
             // indicativul statiei care cheama: CQ ... X, TU X CQ (gri); cei care raspund nu schimba nimic
-            if (_runner.Update(text, w => SkimmerCalls.Word(w, recognize)))
+            if (_runner.Update(text, w => SkimmerCalls.Word(w, recognize), elsewhere))
             {
-                if (_runner.Call != Call && recognize(_runner.Call) is { } m)
+                if (_runner.Call.Length == 0 && Call.Length > 0)
+                {
+                    ClearCall();   // statia a plecat sau candidatul era un corespondent
+                    callChanged = true;
+                }
+                else if (_runner.Call != Call && recognize(_runner.Call) is { } m)
                 {
                     SetCall(m);
                     callChanged = true;
@@ -170,6 +176,13 @@ public sealed class SkimmerRow : ObservableObject
             _heardTail = tail;
         }
         return callChanged;
+    }
+
+    private void ClearCall()
+    {
+        Callsign = null;
+        Call = "";
+        Country = Prefix = Place = "";
     }
 
     private void SetCall(CallsignMatch m)
