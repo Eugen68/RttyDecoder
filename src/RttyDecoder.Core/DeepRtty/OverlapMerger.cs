@@ -85,13 +85,32 @@ public sealed class OverlapMerger
     /// <summary>Tokenii ultimei ferestre, de dupa <see cref="CommittedUntil"/>, inca neconfirmati.</summary>
     public IReadOnlyList<CtcToken> Pending => _pending;
 
+    /// <summary>
+    /// O fereastra fara inferenta (nimic de decodat in ea): tokenii in asteptare ai ferestrei de dinainte sunt
+    /// confirmati pana la capatul ei sigur, iar fereastra urmatoare e crezuta singura, de la marginea ei sigura.
+    /// </summary>
+    public List<CtcToken> Skip()
+    {
+        var committed = _windows > 0 && !_afterGap
+            ? _pending.Where(t => t.Sample <= _pendingReliableEnd).ToList()
+            : new List<CtcToken>();
+        if (_windows > 0 && !_afterGap) CommittedUntil = Math.Max(CommittedUntil, _pendingReliableEnd);
+        _pending = new List<CtcToken>();
+        _windows++;
+        _afterGap = true;
+        return committed;
+    }
+
+    private bool _afterGap;
+
     public List<CtcToken> Push(long windowStart, long windowLength, IReadOnlyList<CtcToken> windowTokens)
     {
         long reliableStart = windowStart + (_windows > 0 ? _edgeGuard : 0L);
-        var tokens = windowTokens.Where(t => t.Sample >= reliableStart).ToList();
+        var tokens = windowTokens.Where(t => t.Sample >= reliableStart && t.Sample > CommittedUntil).ToList();
         _windows++;
-        if (_windows == 1)
+        if (_windows == 1 || _afterGap)
         {
+            _afterGap = false;
             _pending = tokens;
             _pendingReliableEnd = windowStart + windowLength - _edgeGuard;
             return new List<CtcToken>();

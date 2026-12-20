@@ -14,57 +14,44 @@ public class SkimmerWindowTests
 {
     private static readonly CallsignRecognizer Recognizer = new() { MyCall = "YO9VA" };
 
-    private static string? CallOf(string text) => SkimmerCalls.Best(text, Recognizer.Recognize)?.Match.Callsign.Full;
+    private static string CallOf(params string[] texts)
+    {
+        var r = new RttyDecoder.Core.Skimmer.RunnerCall();
+        foreach (var t in texts) r.Update(t, w => SkimmerCalls.Word(w, Recognizer.Recognize));
+        return r.Call;
+    }
 
     [Fact]
-    public void IndicativulDupaDeSauCq()
+    public void IndicativulDupaCq()
     {
         Assert.Equal("W1AW", CallOf("CQ CQ DE W1AW W1AW K"));
         Assert.Equal("DL1ABC", CallOf("CQ TEST DL1ABC DL1ABC"));
-        // corespondentul pomenit primul nu e statia care emite
-        Assert.Equal("W1AW", CallOf("YO3XYZ DE W1AW TU 73"));
+        // fara CQ (sau TU X CQ) nu se ia niciun indicativ
+        Assert.Equal("", CallOf("YO3XYZ DE W1AW TU 73"));
     }
 
     [Fact]
-    public void CorespondentulCuRaportNuEStatia()
+    public void InPileUpRamaneCelCareCheama()
     {
-        // statia care conduce concursul trimite indicativul celui care a chemat, urmat de raport
-        Assert.Equal("DL1ABC", CallOf("TEST DL1ABC DL1ABC   OK1XYZ 599 012 012   TU DL1ABC"));
-    }
-
-    [Fact]
-    public void InPileUpRamaneCelCareFaceRun()
-    {
-        // corespondentii cheama "DE X X K" si "X X X" (de mai multe ori); cel care face run: CQ / TEST / QRZ in jur
         Assert.Equal("OK2SLS", CallOf(
-            "CQ TEST DE OK2SLS OK2SLS OK2SLS K   DE AE5T AE5T K   AE5T TU 599 039 039 OK2SLS   TU 599 018 018 AE5T   " +
-            "TU AE5T OK2SLS TEST   DE PW2D PW2D K   PW2D PW2D PW2D   DE PW2D PW2D K   PW2D 599 040 040"));
+            "CQ TEST DE OK2SLS OK2SLS OK2SLS K\r\nDE AE5T AE5T K\r\nAE5T TU 599 039 039 OK2SLS\r\nTU 599 018 018 AE5T\r\n" +
+            "TU AE5T OK2SLS TEST\r\nDE PW2D PW2D K\r\nPW2D PW2D PW2D\r\nDE PW2D PW2D K\r\nPW2D 599 040 040"));
     }
 
     [Fact]
-    public void AltRunPeAceeasiFrecventaIaLocul()
+    public void CorespondentulDupaCqNuIaLoculStatiei()
     {
-        // JH0WJE a terminat run-ul; HA8AT cheama CQ pe aceeasi frecventa (emisiile despartite de CR LF)
-        string text = "TU 599 035 035\r\nTU JH0WJE QRZ?\r\nDK1OAX TU 599\r\nCQ TEST DE HA8AT HA8AT HA8AT K\r\nWA1FXK WA1FXK\r\n";
-        Assert.Equal("HA8AT", SkimmerCalls.Handover(text, "JH0WJE", Recognizer.Recognize)?.Match.Callsign.Full);
-        // acelasi run: nimic
-        Assert.Null(SkimmerCalls.Handover(text, "HA8AT", Recognizer.Recognize));
-    }
-
-    [Fact]
-    public void CorespondentulDupaCqNuIaLoculRunului()
-    {
-        // "TU I4DZ CQ" e sfarsitul emisiei run-ului; SP5TWA cheama in emisia lui, nu e run
+        // "TU I4DZ CQ" e sfarsitul emisiei; SP5TWA raspunde
         string text = "TU 599 032 032\r\nTU I4DZ CQ\r\nSP5TWA SP5TWA SP5TWA\r\nSP5TWA 599 009 009\r\nTU 599 017 017 SP5TWA\r\n";
-        Assert.Null(SkimmerCalls.Handover(text, "I4DZ", Recognizer.Recognize));
+        Assert.Equal("I4DZ", CallOf(text));
         Assert.Equal("I4DZ", CallOf("CQ TEST DE I4DZ I4DZ K\r\n" + text));
     }
 
     [Fact]
     public void IndicativulPropriuNiciodata()
     {
-        Assert.Null(CallOf("YO9VA YO9VA 599 001"));
-        Assert.Equal("K1ABC", CallOf("YO9VA DE K1ABC K1ABC"));
+        Assert.Equal("", CallOf("CQ TEST YO9VA YO9VA"));
+        Assert.Equal("K1ABC", CallOf("CQ DE K1ABC K1ABC"));
     }
 
     [Theory]

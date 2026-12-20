@@ -402,14 +402,14 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// O statie se spoteaza cand indicativul ei e sigur (dupa DE / CQ, repetat) sau cunoscut si dat macar o data
-    /// clar, si statia chiar e decodata; acelasi indicativ pe aceeasi frecventa doar o data la 10 minute.
+    /// O statie se spoteaza cand indicativul ei e sigur (<see cref="RunnerCallLevel.Confirmed"/>: CQ cu indicativ
+    /// cunoscut, de doua ori, sau dupa "TU X CQ") si statia chiar e decodata; acelasi indicativ pe aceeasi frecventa doar o data la 10 minute.
     /// </summary>
     /// <summary>Spotul doar cu indicativul auzit de curand: dupa atatea secunde fara el in text nou, nu se mai trimite.</summary>
     public const double SpotFreshSeconds = 30;
 
     public static bool Spottable(SkimmerRow row, DateTime now) =>
-        row.Call.Length > 0 && row.Decoding && (row.CallScore >= SkimmerCalls.Sure || row.IsConfirmed && row.CallScore >= 3 * SkimmerCalls.Sure / 5) &&
+        row.Call.Length > 0 && row.Decoding && row.CallLevel == RunnerCallLevel.Confirmed &&
         row.CallInTail && (now - row.CallHeardUtc).TotalSeconds <= SpotFreshSeconds;
 
     private void SendSpots()
@@ -454,6 +454,18 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         {
             if (Settings.ShowWaterfall == value) return;
             Settings.ShowWaterfall = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Lista fara textul decodat (Setari > Ascunde textul decodat): doar indicativele pe frecventa.</summary>
+    public bool HideText
+    {
+        get => Settings.HideText;
+        set
+        {
+            if (Settings.HideText == value) return;
+            Settings.HideText = value;
             OnPropertyChanged();
         }
     }
@@ -1050,6 +1062,9 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     /// <summary>Mark-ul (Hz pe RF) perechilor inca in verificare (spectrul le coloreaza altfel).</summary>
     public IReadOnlyList<long> PendingMarks => _skimmer?.PendingMarks ?? (IReadOnlyList<long>)Array.Empty<long>();
 
+    /// <summary>Mai departe de atat (Hz) e alta statie, nu banda laterala / dublura aceleiasi.</summary>
+    private const long OtherStationHz = 300;
+
     /// <summary>Lista dupa statiile skimmer-ului (pe firul UI).</summary>
 
     internal void SyncRows()
@@ -1071,6 +1086,13 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         }
         double? rigMark = _host.DecoderMarkRfHz;
         bool contest = _tick % 8 == 0;
+        // cuvintele din ultimul minut al fiecarei statii: un indicativ auzit si pe alta frecventa e al unui corespondent
+        var band = stations.Select(s =>
+        {
+            string t = s.Text;
+            return (Mark: s.MarkHz, Words: SkimmerCalls.Words(t.Length > RunnerCall.RepeatTail ? t[^RunnerCall.RepeatTail..] : t).ToHashSet());
+        }).ToList();
+        Func<string, bool> Elsewhere(long mark) => c => band.Any(b => Math.Abs(b.Mark - mark) > OtherStationHz && b.Words.Contains(c));
         foreach (var s in stations)
         {
             if (!_rows.TryGetValue(s.Id, out var row))
@@ -1078,7 +1100,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
                 if (hold) { if (s.Verified) waiting++; continue; }
                 row = new SkimmerRow(s);
                 _rows[s.Id] = row;
-                row.Refresh(_host.Recognize, rigMark);
+                row.Refresh(_host.Recognize, rigMark, Elsewhere(s.MarkHz));
                 Insert(row);
                 JournalCall(row);
                 row.ContestState = row.Call.Length > 0 ? _host.ContestStateOf(row.Call) : ContestCallState.None;
@@ -1086,7 +1108,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
                 continue;
             }
             long before = row.MarkHz;
-            bool callChanged = row.Refresh(_host.Recognize, rigMark);
+            bool callChanged = row.Refresh(_host.Recognize, rigMark, Elsewhere(s.MarkHz));
             if (row.MarkHz != before && !hold && !InOrder(row))
             {
                 Rows.Remove(row);

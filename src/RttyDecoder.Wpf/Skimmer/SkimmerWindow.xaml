@@ -37,6 +37,8 @@
             </MenuItem>
             <MenuItem Header="S_etari">
                 <MenuItem Header="_SDR..." Click="OnSdrSettings" ToolTip="Receptorul SDR: sursa IQ, centrul, LNA si atenuarea pe banda, AGC, corectia ppm, notch" />
+                <MenuItem Header="Ascunde _textul decodat" IsCheckable="True" IsChecked="{Binding HideText}"
+                          ToolTip="Lista arata doar frecventa, indicativul statiei care cheama, tara, CQ si nivelul, fara textul decodat. Textul ramane in tooltip-ul randului." />
                 <MenuItem Header="_Network..." Click="OnNetworkSettings" ToolTip="Spoturile pentru logger (serverul telnet, portul, accesul din retea): in Setari > Statia mea si loggere" />
                 <Separator />
                 <MenuItem Header="_Clear" Command="{Binding ClearCommand}"
@@ -244,6 +246,11 @@
                                         <Setter Property="Foreground" Value="{StaticResource Call.Dupe}" />
                                         <Setter Property="TextDecorations" Value="Strikethrough" />
                                     </DataTrigger>
+                                    <!-- doar din "TU X CQ / TEST": candidat, gri pana la un CQ -->
+                                    <DataTrigger Binding="{Binding IsCandidate}" Value="True">
+                                        <Setter Property="Foreground" Value="#8C8C8C" />
+                                        <Setter Property="FontWeight" Value="Normal" />
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </DataGridTextColumn.ElementStyle>
@@ -261,7 +268,7 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="dB" Binding="{Binding SnrDb, StringFormat=0}" Width="Auto" />
-                    <DataGridTemplateColumn Header="Text" Width="*" SortMemberPath="Text">
+                    <DataGridTemplateColumn x:Name="TextColumn" Header="Text" Width="*" SortMemberPath="Text">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <sk:SkimmerTextBlock Source="{Binding Text}" Pending="{Binding Provisional}" Call="{Binding Call}"
