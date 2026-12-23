@@ -6,7 +6,7 @@ namespace RttyDecoder.Core.Tests;
 /// <summary>Indicativul statiei care cheama: CQ ... X, TU X CQ (candidat), cei care raspund nu conteaza.</summary>
 public class RunnerCallTests
 {
-    private static readonly HashSet<string> Known = ["IC8FKB", "OK2SLS", "DF8XC", "W1AW", "N4PAN"];
+    private static readonly HashSet<string> Known = ["IC8FKB", "OK2SLS", "DF8XC", "W1AW", "N4PAN", "HF3A", "K4NMR", "K7CB", "W3A", "M2G", "OK1WG", "LY2SA", "OL8R"];
 
     private static CallWord? Recognize(string w) =>
         Regex.IsMatch(w, "^[A-Z0-9]{1,3}[0-9][A-Z]{1,4}$") ? new CallWord(w, Known.Contains(w)) : null;
@@ -96,6 +96,57 @@ public class RunnerCallTests
         // unul cunoscut: imediat
         r.Update("CQ TEST W1AW", Recognize);
         Assert.Equal("W1AW", r.Call);
+    }
+
+    /// <summary>Din inregistrarea de 20 m (OK DX): "CQ" citit din zgomot inaintea corespondentilor, HF3A inca pe frecventa.</summary>
+    [Fact]
+    public void CqDinZgomotInainteaCorespondentuluiNuMutaStatia()
+    {
+        string run = "CQ CQ RTTY OKDX HF3A HF3A K\nTU HF3A CQ\nCQ CQ RTTY OKDX HF3A HF3A K\n";
+        var r = Run(run, run + "CQ K7CB K\nCQ 15 K4NMR");
+        Assert.Equal("HF3A", r.Call);
+        // si citit de la zero, tot textul odata
+        Assert.Equal("HF3A", Run(run + "CQ K7CB K\nCQ 15 K4NMR").Call);
+        // "CQ CQ W3A HF3A" (HF3A cu inceputul stricat, apoi intreg): o singura chemare, nu doua
+        Assert.Equal("HF3A", Run(run, run + "CQ CQ W3A HF3A").Call);
+    }
+
+    /// <summary>Din inregistrarea de 40 m: "CQ OK M2G M2G", apoi "CQ OK1WG" o data, cu M2G auzit in jur.</summary>
+    [Fact]
+    public void CqCititODataNuMutaStatiaAuzita()
+    {
+        string run = "CQ OK M2G M2G\nOK1WG\nOK1WG 599 06\nTU M2G TEST\n";
+        var r = Run(run, run + "CQ OK1WG\nM2G M2G");
+        Assert.Equal("M2G", r.Call);
+    }
+
+    /// <summary>Din inregistrarea de 20 m: LY2SA a trecut pe alta frecventa, iar pe a ei cheama OL8R.</summary>
+    [Fact]
+    public void StatiaMutataPeAltRandLasaLoculUneiChemari()
+    {
+        string run = "CQ TEST LY2SA LY2SA\nON4DN 599 15\nTU LY2SA CQ\n";
+        var r = new RunnerCall();
+        r.Update(run, Recognize, _ => false);
+        r.Update(run + "CQ OL8R TEST", Recognize, c => c == "LY2SA");
+        Assert.Equal("OL8R", r.Call);
+        // nemutata: ramane
+        r = new RunnerCall();
+        r.Update(run, Recognize, _ => false);
+        r.Update(run + "CQ OL8R TEST", Recognize, _ => false);
+        Assert.Equal("LY2SA", r.Call);
+    }
+
+    [Fact]
+    public void StatiaNouaCareChemaCorectIaLocul()
+    {
+        string run = "CQ OK M2G M2G\nOK1WG\nTU M2G TEST\n";
+        // "CQ X X", cu M2G inca in text
+        Assert.Equal("W1AW", Run(run, run + "CQ TEST W1AW W1AW").Call);
+        // doua chemari
+        Assert.Equal("W1AW", Run(run, run + "CQ TEST W1AW\nCQ TEST W1AW").Call);
+        // M2G nu mai apare de mult: o chemare ajunge
+        string gone = run + string.Concat(Enumerable.Repeat("DL1ABC 599 15 15\n", 12));
+        Assert.Equal("W1AW", Run(run, gone + "CQ TEST W1AW").Call);
     }
 
     [Fact]

@@ -26,7 +26,9 @@ public readonly record struct CallWord(string Call, bool Known);
 /// <item>"TU X CQ" / "TU X TEST" (si "TU DL1ABC X TEST", cu cel lucrat intre ele): X e doar candidat (gri) si
 /// asteapta un CQ; "CQ ... X" dupa el il confirma direct.</item>
 /// <item>"CQ ... Y" dupa X: Y ia locul lui X. Un X deja sigur se schimba doar cu un Y sigur (cunoscut sau dat de
-/// doua ori): un CQ citit gresit o data nu muta randul.</item>
+/// doua ori): un CQ citit gresit o data nu muta randul. Cat timp X inca se aude (in ~25 s de text), si un Y cunoscut
+/// trebuie dat de doua ori ("CQ Y Y", doua chemari sau TU Y CQ inainte): un "CQ" citit din zgomot inaintea unui
+/// corespondent nu muta randul. Daca X se aude acum pe alt rand din banda (a facut QSY), o chemare ajunge.</item>
 /// <item>Indicativul de pe rand nu mai apare deloc in ultimele ~25 s de text (<see cref="StaleTail"/>): statia a
 /// plecat si alta tine frecventa; atunci ultimul candidat (TU) sau ultimul CQ ii ia locul, oricat de sigur era.</item>
 /// <item>CQ-ul se recunoaste si stricat de zgomot ("CQCT X", "CQ1I X", "Q TEST X"), iar intre el si indicativ pot sta si
@@ -46,7 +48,15 @@ public sealed class RunnerCall
 
     private enum Kind { Cq, Tu }
 
-    private readonly record struct Event(Kind Kind, CallWord Word);
+    /// <param name="Pos">Pozitia cuvantului (indicativul) in text.</param>
+    /// <param name="Repeated">"CQ X X": indicativul dat de doua ori in aceeasi chemare.</param>
+    private readonly record struct Event(Kind Kind, CallWord Word, int Pos, bool Repeated = false);
+
+    /// <summary>
+    /// Cate cuvinte (~25 s de RTTY) inaintea unui CQ conteaza ca "statia de pe rand inca se aude": atunci un alt indicativ
+    /// o inlocuieste doar dat de doua ori (in chemare sau in doua chemari).
+    /// </summary>
+    public const int HeardWords = 30;
 
     /// <summary>
     /// Cat de la sfarsitul textului (~25 s de RTTY) trebuie sa mai apara indicativul ca statia sa fie tot acolo: un
@@ -73,7 +83,7 @@ public sealed class RunnerCall
     /// </summary>
     public bool Update(string text, Func<string, CallWord?> recognize, Func<string, bool>? elsewhere = null)
     {
-        bool changed = Apply(text, recognize);
+        bool changed = Apply(text, recognize, elsewhere);
         if (changed) FromRepeats = false;
         if (elsewhere == null) return changed;
         // candidatul din repetari, auzit acum si pe alt rand: era un corespondent
@@ -110,9 +120,13 @@ public sealed class RunnerCall
         return elsewhere(best[0].Word.Call) ? null : best[0].Word;
     }
 
-    private bool Apply(string text, Func<string, CallWord?> recognize)
+    private bool Apply(string text, Func<string, CallWord?> recognize, Func<string, bool>? elsewhere)
     {
-        var (call, known, level, pending) = Fold(Events(text, recognize));
+        var (words, _) = Tokens(text);
+        var events = Events(text, recognize);
+        // statia de pe rand se aude acum pe alt rand: a facut QSY, nu mai tine frecventa asta
+        bool Moved(string c) => elsewhere != null && c.Length > 0 && elsewhere(c);
+        var (call, known, level, pending) = Fold(events, words, Moved);
         // indicativul de pe rand nu mai apare deloc in textul recent: statia a plecat, alta tine acum frecventa
         bool stale = Call.Length > 0 && !InTail(text, Call, StaleTail);
         if (stale && call == Call && pending is { } z) { call = z.Call; known = z.Known; level = RunnerCallLevel.Candidate; }
@@ -136,6 +150,8 @@ public sealed class RunnerCall
         {
             if (Level >= RunnerCallLevel.Unconfirmed && level == RunnerCallLevel.Candidate) return false;
             if (Level == RunnerCallLevel.Confirmed && level != RunnerCallLevel.Confirmed) return false;
+            // statia sigura inca se aude: un CQ citit o data (din zgomot, inaintea unui corespondent) n-o muta
+            if (Level == RunnerCallLevel.Confirmed && !Strong(events, call) && !Moved(Call)) return false;
         }
         Call = call;
         Known = known;
@@ -160,7 +176,7 @@ public sealed class RunnerCall
     }
 
     /// <summary>Rezultatul regulilor pe evenimentele din text, in ordine, pornind de la zero.</summary>
-    private static (string Call, bool Known, RunnerCallLevel Level, CallWord? Pending) Fold(List<Event> events)
+    private static (string Call, bool Known, RunnerCallLevel Level, CallWord? Pending) Fold(List<Event> events, string[] words, Func<string, bool> moved)
     {
         string call = "";
         bool known = false;
@@ -184,6 +200,8 @@ public sealed class RunnerCall
                 // un sigur se schimba doar cu un sigur: Y necunoscut si dat o data nu inlocuieste
                 bool sure = e.Word.Known || tu.Contains(x);
                 if (level == RunnerCallLevel.Confirmed && x != call && !sure && !SeenTwice(events, e)) continue;
+                // si unul sigur, cat timp statia de pe rand inca se aude (aici, nu mutata pe alt rand), trebuie dat de doua ori
+                if (level == RunnerCallLevel.Confirmed && x != call && Heard(words, call, e.Pos) && !moved(call) && !e.Repeated && !SeenTwice(events, e)) continue;
                 call = x;
                 cqs = 1;
             }
@@ -193,6 +211,20 @@ public sealed class RunnerCall
         }
         return (call, known, level, pending);
     }
+
+    /// <summary>Indicativul apare in cele <see cref="HeardWords"/> cuvinte dinaintea pozitiei sau oriunde dupa ea.</summary>
+    private static bool Heard(string[] words, string call, int pos)
+    {
+        for (int i = Math.Max(0, pos - HeardWords); i < words.Length; i++)
+            if (i != pos && words[i] == call) return true;
+        return false;
+    }
+
+    /// <summary>"CQ X X", doua chemari "CQ ... X" sau "TU X CQ" urmat de "CQ ... X", in text.</summary>
+    private static bool Strong(List<Event> events, string call) =>
+        events.Any(e => e.Kind == Kind.Cq && e.Word.Call == call && e.Repeated) ||
+        events.Any(e => e.Kind == Kind.Tu && e.Word.Call == call) ||
+        events.Count(e => e.Kind == Kind.Cq && e.Word.Call == call) >= 2;
 
     /// <summary>Acelasi "CQ ... X" mai apare dupa <paramref name="e"/> (al doilea CQ il face sigur).</summary>
     private static bool SeenTwice(List<Event> events, Event e)
@@ -223,7 +255,9 @@ public sealed class RunnerCall
                 // dupa CQ: cuvinte fara cifre (TEST, DE, numele concursului) sau stricate de zgomot, apoi indicativul
                 int j = i + 1, fillers = 0;
                 while (Same(i, j) && fillers < MaxFillers && Call(j) == null && Filler(words[j])) { j++; fillers++; }
-                if (Same(i, j) && Call(j) is { } x) events.Add(new Event(Kind.Cq, x));
+                // "CQ CQ X": acelasi X din ambele CQ-uri e o singura chemare
+                if (Same(i, j) && Call(j) is { } x && (events.Count == 0 || events[^1].Pos != j))
+                    events.Add(new Event(Kind.Cq, x, j, Same(i, j + 1) && Call(j + 1) is { } y && y.Call == x.Call));
             }
             else if (w is "CQ" or "TEST" && before is { } x)
             {
@@ -232,7 +266,7 @@ public sealed class RunnerCall
                 int k = i - 1;
                 if (Same(i, k - 1) && words[k - 1] == words[k]) k--;
                 for (int j = k - 1; j >= 0 && j >= k - 3 && Same(i, j); j--)
-                    if (words[j] == "TU") { events.Add(new Event(Kind.Tu, x)); break; }
+                    if (words[j] == "TU") { events.Add(new Event(Kind.Tu, x, i - 1)); break; }
             }
         }
         return events;
