@@ -21,7 +21,7 @@ public sealed class CatJournal : IDisposable
 
     public CatJournal(TextWriter writer, Func<DateTime>? utcNow = null)
     {
-        _w = writer;
+        _w = SafeTextWriter.Wrap(writer);
         _now = utcNow ?? (() => DateTime.UtcNow);
     }
 

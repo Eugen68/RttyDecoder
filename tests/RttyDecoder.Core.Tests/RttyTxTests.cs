@@ -98,8 +98,10 @@ public class RttyTxTests
         public List<(double T, bool On)> Ptt { get; } = new();
         public bool LineNow { get; private set; }
         public bool PttNow { get; private set; }
-        public void SetPtt(bool on) { lock (this) { Ptt.Add((_clock.Now, on)); PttNow = on; } }
-        public void SetLine(bool active) { lock (this) { Line.Add((_clock.Now, active)); LineNow = active; } }
+        /// <summary>Ordinea comenzilor: "ptt1", "ptt0", "line1", "line0".</summary>
+        public List<string> Order { get; } = new();
+        public void SetPtt(bool on) { lock (this) { Ptt.Add((_clock.Now, on)); PttNow = on; Order.Add(on ? "ptt1" : "ptt0"); } }
+        public void SetLine(bool active) { lock (this) { Line.Add((_clock.Now, active)); LineNow = active; Order.Add(active ? "line1" : "line0"); } }
     }
 
     private static (RttyFskTransmitter Tx, Recorder Out, TestClock Clock, ManualResetEventSlim Done, List<string?> Reasons) Create(double speed = 0)
@@ -280,6 +282,24 @@ public class RttyTxTests
         Assert.Equal("YO9VA", Collapse(DecodeLine(rec.Line)));
         Assert.False(tx.IsTransmitting);
         Assert.False(rec.PttNow);
+    }
+
+    /// <summary>
+    /// La sfarsit PTT-ul se opreste inaintea pinului: pinul eliberat e Space la FTX-1, iar statia mai emite pana
+    /// primeste TX0 (un Space pe aer ar fi citit ca bit de start, deci un caracter fals la coada mesajului).
+    /// </summary>
+    [Fact]
+    public void LaSfarsitPttSeOpresteInaintePinului()
+    {
+        var (tx, rec, _, done, _) = Create();
+        tx.Send("TU");
+        Assert.True(done.Wait(5000));
+        lock (rec)
+        {
+            int ptt = rec.Order.LastIndexOf("ptt0"), line = rec.Order.LastIndexOf("line0");
+            Assert.True(ptt >= 0 && line > ptt, string.Join(" ", rec.Order.TakeLast(4)));
+            Assert.Equal("line1", rec.Order[ptt - 1]);   // pana la PTT oprit, pinul ramane pe Mark
+        }
     }
 
     [Fact]

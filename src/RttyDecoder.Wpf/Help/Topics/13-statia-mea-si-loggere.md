@@ -68,6 +68,7 @@ Ce face:
 - volumul, microfonul si VOX-ul (pe care N1MM le citeste mereu) primesc raspuns din ce a pus N1MM, fara sa ajunga la statie;
 - split-ul cerut de N1MM nu se aplica inca; citirile necunoscute primesc "?;", ca de la statie, iar setarile necunoscute nu primesc nimic (un raspuns in plus ar decala toate raspunsurile urmatoare);
 - cu statia deconectata, emulatorul tace (N1MM vede o statie oprita);
+- emisia pornita de N1MM (TX1) se opreste singura dupa **180 s** fara TX0, cand portul emulat da eroare si cand emulatorul e oprit: daca N1MM se blocheaza sau pica, statia nu ramane pe emisie (mesaj in bara de jos si in jurnal);
 - fiecare comanda primita si raspunsul se scriu in **Jurnal\Cat_*.txt** (citirile repetate doar cand se schimba raspunsul; cele necunoscute cu "!" in fata). Trimite fisierul daca ceva nu merge: arata exact ce a cerut N1MM.
 
 ## Spoturi din skimmer pentru logger

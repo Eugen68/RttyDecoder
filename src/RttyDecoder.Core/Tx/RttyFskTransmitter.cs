@@ -278,8 +278,10 @@ public sealed class RttyFskTransmitter : IDisposable
         catch (Exception error) { reason = "eroare: " + error.Message; }
         finally
         {
-            try { if (frames == null) output.SetLine(false); } catch { }
+            // PTT-ul se opreste primul: pinul eliberat inseamna Space la statiile cu pin activ = Mark (FTX-1),
+            // iar cat timp mai emite statia (comanda TX0 face zeci de ms pana la ea) ar pleca un Space pe aer
             try { output.SetPtt(false); } catch { }
+            try { if (frames == null) output.SetLine(false); } catch { }
             _transmitting = false;
             try { if (precise) _clock.EndPrecise(); }
             catch (Exception error) { reason ??= "eroare: " + error.Message; }
