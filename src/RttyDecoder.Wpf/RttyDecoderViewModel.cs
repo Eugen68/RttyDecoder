@@ -397,6 +397,7 @@ public sealed partial class RttyDecoderViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(WaterfallFilterWidthHz));
                 OnPropertyChanged(nameof(IsClassic));
                 OnPropertyChanged(nameof(IsChebyshevDecoder));
+                OnPropertyChanged(nameof(UsesSquelch));
                 OnPropertyChanged(nameof(CanAdjustSnrGate));
                 OnPropertyChanged(nameof(CanAdjustSquelch));
                 OnPropertyChanged(nameof(DecoderHelp));

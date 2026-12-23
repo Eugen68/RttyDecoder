@@ -44,6 +44,14 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
     private RttyInference? _inference;
     private DeepRttyReceiver? _deep;
     private readonly TextSquelch _squelch;
+
+    // ML si Vot: decodorul pe caracter, al doilea demodulator (Matched Filter) si caracterele
+    // recente ale celor doua clasice, cu inceputul in secunde de la Start (pe acelasi ceas)
+    private MlCharDecoder? _ml;
+    private RttyDemodulator? _voteMf;
+    private long _samples, _mlBase, _voteBase;
+    private readonly Queue<(double T, int Code)> _votesCh = new(), _votesMf = new();
+    private const double VoteSpanSec = 0.45 * 7.5 / RttyDemodulator.BaudRtty;
     private Task? _modelLoad;
     private bool _disposed;
     private Task _shutdown = Task.CompletedTask;
@@ -228,6 +236,9 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
             _running = true;
             _runId++;
             _demod.Start(ProcessingSampleRate);
+            _samples = 0;
+            _ml = null;
+            _voteMf = null;
             ApplyToDemod(_settings, null);
             _spectrum.Reset();
             _resampler = null;
@@ -255,6 +266,7 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
         lock (_lock)
         {
             _deep?.Reset();
+            _ml?.Reset();
             lock (_codecLock) _rx.ResetShift();
             _squelch.Reset();
         }
@@ -407,6 +419,8 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
         _blockPeak = 0;
         _spectrum.Process(pcm, count);
         _demod.ProcessBlock(pcm, count);
+        if (_settings.Decoder is RttyDecoderType.ML or RttyDecoderType.Vot) ProcessMl(pcm, count);
+        _samples += count;
         if (_settings.Decoder == RttyDecoderType.DeepRtty && _deep is { IsRunning: true } deep)
         {
             double centru = _demod.frecventaTunedBaza + (_demod.regimReverseSoftware ? -RttySettings.ShiftHz / 2 : RttySettings.ShiftHz / 2);
@@ -418,9 +432,81 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
     // Text
     // ------------------------------------------------------------------
 
+    private void ProcessMl(short[] pcm, int count)
+    {
+        double mark = _demod.frecventaTunedBaza;
+        bool reverse = _demod.regimReverseSoftware;
+        if (_ml == null)
+        {
+            _ml = new MlCharDecoder(ProcessingSampleRate, mark, reverse);
+            _ml.CharDecoded = OnMlChar;
+            _mlBase = _samples;
+        }
+        _ml.Retune(mark, reverse);   // urmeaza AFC-ul demodulatorului clasic
+        if (_settings.Decoder == RttyDecoderType.Vot)
+        {
+            if (_voteMf == null)
+            {
+                _voteMf = new RttyDemodulator();
+                ApplyCommon(_voteMf, _settings);
+                _voteMf.folosesteMatchedFilter = true;
+                _voteMf.modUrmarireFrecventa = 0;
+                _voteMf.frecventaTunedBaza = mark;
+                _voteMf.regimReverseSoftware = reverse;
+                _voteMf.Start(ProcessingSampleRate);
+                _voteMf.SincronizeazaCoeficienti();
+                _voteMf.FrameCompleted = (valid, code, startBits) => AddVote(_votesMf, valid, code, _voteBase, startBits);
+                _voteBase = _samples;
+            }
+            _voteMf.Urmeaza(mark, reverse);
+            _voteMf.ProcessBlock(pcm, count);
+        }
+        _ml.Process(pcm.AsSpan(0, count));
+    }
+
+    private void AddVote(Queue<(double T, int Code)> votes, bool valid, int code, long baseSample, double startBits)
+    {
+        double now = (double)_samples / ProcessingSampleRate;
+        while (votes.Count > 0 && votes.Peek().T < now - 6) votes.Dequeue();
+        if (valid) votes.Enqueue(((double)baseSample / ProcessingSampleRate + startBits / RttyDemodulator.BaudRtty, code));
+    }
+
+    /// <summary>
+    /// Un caracter ML. La Vot: daca Chebyshev si Matched Filter au citit amandoua, cu stop valid, alt
+    /// acelasi caracter la acelasi moment, castiga ele (W6IWI 20 m: 0,99% -> 0,75%; 40 m la fel).
+    /// </summary>
+    private void OnMlChar(int code, double quality)
+    {
+        if (_ml == null) return;
+        if (_settings.Decoder == RttyDecoderType.Vot)
+        {
+            double t = (double)_mlBase / ProcessingSampleRate + _ml.CharTime;
+            if (Near(_votesCh, t) is { } a && Near(_votesMf, t) is { } b && a == b) code = a;
+        }
+        EmitCodes(new[] { code });
+    }
+
+    private static int? Near(Queue<(double T, int Code)> votes, double t)
+    {
+        int? code = null;
+        double best = VoteSpanSec;
+        foreach (var v in votes)
+        {
+            double d = Math.Abs(v.T - t);
+            if (d < best) { best = d; code = v.Code; }
+        }
+        return code;
+    }
+
     private void OnClassicFrame(bool valid, int code, double startBits)
     {
         if (_settings.Decoder == RttyDecoderType.DeepRtty) return; // textul vine de la model
+        if (_settings.Decoder == RttyDecoderType.ML) return;      // textul vine de la decodorul pe caracter
+        if (_settings.Decoder == RttyDecoderType.Vot)
+        {
+            AddVote(_votesCh, valid, code, 0, startBits);
+            return;
+        }
         FrameProbe?.Invoke(valid, startBits);
         _squelch.Frame(valid, code, startBits);
     }
@@ -515,13 +601,9 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
         s.SquelchLevel = Math.Clamp(s.SquelchLevel, 0.1, 0.8);
     }
 
-    /// <summary>Aplica diferentele (sau totul, daca <paramref name="old"/> e null). Sub _lock.</summary>
-    private void ApplyToDemod(RttySettings s, RttySettings? old)
+    /// <summary>Setarile comune ale demodulatoarelor clasice (cel principal si al doilea, al votului).</summary>
+    private static void ApplyCommon(RttyDemodulator d, RttySettings s)
     {
-        var d = _demod;
-        bool all = old == null;
-
-        d.modUrmarireFrecventa = (int)s.Tracking;
         d.folosesteNoiseBlanker = s.NoiseBlanker;
         d.nbFactorPrag = s.NoiseBlankerThreshold;
         d.folosesteSnrGating = s.SnrGating;
@@ -529,6 +611,19 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
         d.folosesteAtc = s.Atc;
         d.folosesteVolant = s.Flywheel;
         d.pragSensibilitate = s.Sensitivity;
+        d.folosesteDnr = s.Dnr;
+        d.latimeDnrHz = s.DnrWidthHz;
+    }
+
+    /// <summary>Aplica diferentele (sau totul, daca <paramref name="old"/> e null). Sub _lock.</summary>
+    private void ApplyToDemod(RttySettings s, RttySettings? old)
+    {
+        var d = _demod;
+        bool all = old == null;
+
+        d.modUrmarireFrecventa = (int)s.Tracking;
+        ApplyCommon(d, s);
+        if (_voteMf != null) ApplyCommon(_voteMf, s);
         lock (_codecLock) _rx.UsTty = s.UsTty;
         _squelch.Enabled = s.Squelch;
         _squelch.Threshold = s.SquelchLevel;
@@ -541,6 +636,14 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
             if (mf && d.mfBuffer == null) d.InitMatchedFilterTemplates(ProcessingSampleRate, RttyDemodulator.BaudRtty);
             d.RecalculeazaSabloaneMf();
             d.solicitaResetFiltre = true;
+        }
+        if (all || old!.Decoder != s.Decoder)
+        {
+            // ML / Vot pornesc de la capat cand sunt alese (si se opresc cand nu)
+            _ml = null;
+            _voteMf = null;
+            _votesCh.Clear();
+            _votesMf.Clear();
         }
 
         double rCheb = 1.0 - s.FilterWidthHz * 2.0 * Math.PI / ProcessingSampleRate;
@@ -558,6 +661,7 @@ public sealed class RttyReceiver : IDisposable, IAsyncDisposable
             d.frecventaTunedBaza = s.MarkFrequencyHz;
             d.regimReverseSoftware = s.Reverse;
             _squelch.Reset();   // alt semnal: se judeca de la capat
+            _ml?.Reset();
         }
 
         d.folosesteDnr = s.Dnr;

@@ -9,7 +9,7 @@ aplicatie mai mare.
 Versiunea apare in titlul ferestrei, in *Ajutor > Despre* (impreuna cu numarul build-ului, commit-ul si
 data) si in proprietatile exe-ului. Se schimba in `src/RttyDecoder.App/RttyDecoder.App.csproj` (`<Version>`).
 
-- trei decodoare: **Chebyshev** (implicit), **Matched Filter** si **DeepRTTY** (model neural ONNX)
+- cinci decodoare: **Chebyshev** (implicit), **Matched Filter**, **ML** (caracter intreg, tine ritmul prin fading), **Vot** (ML corectat de Chebyshev + Matched Filter) si **DeepRTTY** (model neural ONNX)
 - audio **live** de la placa de sunet / interfata radio / cablu virtual (WASAPI), orice rata
 - decodare din **fisiere WAV** (PCM 8/16/24/32 bit sau float, mono/stereo, orice rata), in timp
   real sau cat de repede se poate

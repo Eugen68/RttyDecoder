@@ -41,13 +41,19 @@ public sealed partial class RttyDecoderViewModel
         Set(ref _selectedReceptionProfile, selected, nameof(SelectedReceptionProfile));
     }
 
-    public bool IsClassic => Decoder != RttyDecoderType.DeepRtty;
-    public bool IsChebyshevDecoder => Decoder == RttyDecoderType.Chebyshev;
+    /// <summary>SNR-G, Volant si Sensibilitate conteaza: decodoarele clasice si martorii votului.</summary>
+    public bool IsClassic => Decoder is RttyDecoderType.Chebyshev or RttyDecoderType.MatchedFilter or RttyDecoderType.Vot;
+    /// <summary>ATC: Chebyshev, si Chebyshev-ul din vot.</summary>
+    public bool IsChebyshevDecoder => Decoder is RttyDecoderType.Chebyshev or RttyDecoderType.Vot;
+    /// <summary>SQL: doar textul Chebyshev / Matched Filter; ML, Vot si DeepRTTY au filtrul lor de zgomot.</summary>
+    public bool UsesSquelch => Decoder is RttyDecoderType.Chebyshev or RttyDecoderType.MatchedFilter;
     public bool CanAdjustSnrGate => IsClassic && SnrGating;
-    public bool CanAdjustSquelch => IsClassic && Squelch;
+    public bool CanAdjustSquelch => UsesSquelch && Squelch;
     public string DecoderHelp => Decoder switch
     {
         RttyDecoderType.DeepRtty => "DeepRTTY primeste audio-ul original. NB, DNR si latimea filtrului schimba numai masurarea SNR si urmarirea AFC/PLL, nu filtreaza intrarea modelului. SQL, SNR-G, ATC, Volant si Sensibilitate nu modifica textul neural. NORM/REV si US-TTY se aplica. Confirmarea textului: ~1,3 s (Turbo), ~3,5 s (Rapid, implicit) sau ~6,5 s (Normal) - alegerea de langa decodor.",
+        RttyDecoderType.ML => "ML citeste caracterul intreg (start, 5 biti, stop) la momentul cu cea mai buna potrivire, fara ceas de bit; odata prins semnalul, urmatorul caracter e citit la locul lui chiar daca e slab (fading) si se scrie cand semnalul revine. Pe zgomot nu scrie nimic (fara SQL). SNR-G, ATC, Volant si Sensibilitate nu se aplica; NB/DNR si latimea filtrului schimba doar SNR-ul si AFC-ul. Text aproape imediat (~0,2 s; in fading pana la ~1,6 s).",
+        RttyDecoderType.Vot => "Vot: textul ML, corectat acolo unde Chebyshev si Matched Filter citesc amandoua alt acelasi caracter (cu stop valid) in acelasi moment. Cel mai putine erori dintre decodoarele imediate. ATC, SNR-G, Volant si Sensibilitate se aplica martorilor clasici; SQL nu (ML are filtrul lui).",
         RttyDecoderType.MatchedFilter => "Matched Filter integreaza un bit si normalizeaza automat cele doua tonuri. ATC si latimea filtrului Chebyshev nu se aplica. NB/DNR filtreaza intrarea, SNR-G si Sensibilitate influenteaza decizia, Volant sincronizeaza caracterele. SQL filtreaza numai textul afisat. La flutter rapid incercati Chebyshev sau DeepRTTY.",
         _ => "Chebyshev: NB/DNR filtreaza audio-ul decodorului; ATC compenseaza fading-ul selectiv. SNR-G si Sensibilitate influenteaza decizia, Volant sincronizeaza caracterele. SQL filtreaza numai textul afisat, fara sa schimbe bitii decodati. Profilurile pastreaza acordul, NORM/REV, AFC/PLL si alfabetul."
     };

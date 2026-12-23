@@ -163,7 +163,7 @@
                     ToolTip="Click: acord automat pe cel mai puternic semnal RTTY (Mark-ul real, NORM/REV dupa semnal) si calculul frecventei statiei pentru emisie. Dublu click: muta statia acolo - perechea semnalului pe 2125 / 2295, emisia FSK pe frecventa corespondentului." />
             <TextBlock Text="Decodor:" VerticalAlignment="Center" Margin="12,0,4,0" />
             <ComboBox Width="130" ItemsSource="{Binding Decoders}" SelectedItem="{Binding Decoder}"
-                      ToolTip="Chebyshev (implicit, bun si la flutter), Matched Filter (cel mai bun clasic pe semnal slab si fading lent) sau DeepRTTY (model neural, cel mai bun; text provizoriu cu gri, confirmat dupa cateva secunde - vezi alegerea de alaturi)" />
+                      ToolTip="Chebyshev (implicit, bun si la flutter), Matched Filter (semnal slab, fading lent), ML (caracter intreg: tine ritmul prin fading, tace pe zgomot), Vot (ML corectat de Chebyshev + MF: cele mai putine erori fara intarziere) sau DeepRTTY (model neural, cel mai bun; text provizoriu cu gri, confirmat dupa cateva secunde - vezi alegerea de alaturi)" />
             <ComboBox Width="75" Margin="4,0,0,0" ItemsSource="{Binding DeepLatencies}" SelectedItem="{Binding DeepLatency}"
                       Visibility="{Binding IsDeepRtty, Converter={StaticResource BoolToVis}}"
                       ToolTip="DeepRTTY: cat de repede se confirma textul. Turbo ~1,3 s (textul gri la fiecare 0,5 s; de ~4 ori mai mult procesor), Rapid ~3,5 s (implicit), Normal ~6,5 s - aceeasi precizie in teste, si pe QRN. Textul gri provizoriu apare oricum la fiecare secunda." />
@@ -175,8 +175,8 @@
             <ToggleButton Margin="12,2,2,2" Content="NB" IsChecked="{Binding NoiseBlanker}" ToolTip="NB: reduce impulsurile in decodorul clasic. La DeepRTTY afecteaza numai SNR/AFC, nu audio-ul modelului." />
             <ToggleButton Content="DNR" IsChecked="{Binding Dnr}" ToolTip="DNR: bandpass intre Mark si Space pentru decodorul clasic. La DeepRTTY afecteaza numai SNR/AFC, nu audio-ul modelului." />
             <ToggleButton Content="SNR-G" IsChecked="{Binding SnrGating}" IsEnabled="{Binding IsClassic}" ToolTip="La semnal sub prag, decizia ramane pe Mark (idle)" />
-            <ToggleButton Content="SQL" IsChecked="{Binding Squelch}" IsEnabled="{Binding IsClassic}"
-                          ToolTip="Squelch: textul apare doar cand caracterele vin in ritmul RTTY (semnal real), nu pe zgomot. Nu schimba decodarea; inceputul mesajului nu se pierde. Pragul in Reglaje. (Chebyshev si Matched Filter; DeepRTTY are filtrul lui.)" />
+            <ToggleButton Content="SQL" IsChecked="{Binding Squelch}" IsEnabled="{Binding UsesSquelch}"
+                          ToolTip="Squelch: textul apare doar cand caracterele vin in ritmul RTTY (semnal real), nu pe zgomot. Nu schimba decodarea; inceputul mesajului nu se pierde. Pragul in Reglaje. (Chebyshev si Matched Filter; ML, Vot si DeepRTTY au filtrul lor.)" />
             <ToggleButton Content="ATC" IsChecked="{Binding Atc}" IsEnabled="{Binding IsChebyshevDecoder}" ToolTip="ATC W7AY - pentru fading selectiv (Chebyshev; Matched Filter isi normalizeaza singur tonurile)" />
             <ToggleButton Content="Volant" IsChecked="{Binding Flywheel}" IsEnabled="{Binding IsClassic}" ToolTip="Sincronizare pe caracter la RTTY continuu" />
             <ToggleButton Content="US-TTY" IsChecked="{Binding UsTty}" ToolTip="Tabelul FIGS US-TTY (apostrof, ghilimele, $) in loc de ITA2" />
