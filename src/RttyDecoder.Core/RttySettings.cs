@@ -26,6 +26,15 @@ public enum RttyDecoderType
 
     /// <summary>Modelul neural DeepRTTY (ONNX). Demodulatorul clasic ramane pornit pentru SNR si AFC.</summary>
     DeepRtty = 2,
+
+    /// <summary>
+    /// Decodor pe caracter intreg (maximum likelihood, <see cref="Dsp.MlCharDecoder"/>): fara ceas de
+    /// bit, tine ritmul caracterelor prin fading si nu scrie nimic pe zgomot (are filtrul lui, fara SQL).
+    /// </summary>
+    ML = 3,
+
+    /// <summary>ML corectat de Chebyshev si Matched Filter cand amandoua citesc acelasi alt caracter.</summary>
+    Vot = 4,
 }
 
 /// <summary>Urmarirea frecventei.</summary>

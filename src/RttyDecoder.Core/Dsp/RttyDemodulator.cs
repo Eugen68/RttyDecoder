@@ -329,6 +329,20 @@ public sealed class RttyDemodulator
         solicitaResetFiltre = true;
     }
 
+    /// <summary>
+    /// Muta acordul fara sa reseteze filtrele (ca un pas de AFC): al doilea demodulator al votului
+    /// urmeaza acordul primului.
+    /// </summary>
+    internal void Urmeaza(double mark, bool reverse)
+    {
+        if (Math.Abs(mark - frecventaTunedBaza) < 1e-6 && reverse == regimReverseSoftware) return;
+        frecventaTunedBaza = mark;
+        regimReverseSoftware = reverse;
+        sampleRateFiltre = sampleRate;
+        RecalculeazaCoeficientiFrecventa();
+        if (folosesteMatchedFilter) RecalculeazaSabloaneMf();
+    }
+
     private void RecalculeazaCoeficientiFrecventa()
     {
         afcMark.SetFrecventa(frecventaTunedBaza, sampleRateFiltre);
