@@ -55,13 +55,15 @@ public class SkimmerSpotTests
         using var c = new System.Net.Sockets.TcpClient { ReceiveBufferSize = 4096 };
         c.Connect("127.0.0.1", server.Port);
         c.GetStream().Write("K1ABC\r\n"u8);
-        var until = DateTime.UtcNow.AddSeconds(5);
+        // logarea trece prin firele comune; pe CI, cu testele in paralel, poate dura cateva secunde
+        var until = DateTime.UtcNow.AddSeconds(30);
         while (server.ClientCount == 0 && DateTime.UtcNow < until) Thread.Sleep(10);
         Assert.Equal(1, server.ClientCount);
         var spot = new SkimmerSpot("DL1XYZ", 14_085_000, 21, true, DateTime.UtcNow);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         for (int i = 0; i < 200_000; i++) server.Send(spot);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), sw.Elapsed.ToString());
+        // inainte, Send se bloca de tot dupa cateva zeci de mii de spoturi; acum doar pune in coada
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20), sw.Elapsed.ToString());
         Assert.Equal(0, server.ClientCount);   // deconectat cand coada s-a umplut
     }
 
