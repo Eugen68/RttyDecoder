@@ -91,6 +91,18 @@ public partial class MainWindow : Window
         InitializeContest();
         InitializeSkimmer();
         _callsignData = LoadCallsignDataAsync();
+        // la o eroare netratata: emisia se opreste direct pe statie (fara cozi, fara fire care pot fi chiar cauza)
+        App.EmergencyStop = () =>
+        {
+            if (_rig is { } rig)
+            {
+                try { rig.SetPtt(false); } catch { }
+                try { rig.SetKey(false); } catch { }   // ca la sfarsitul oricarei emisii
+            }
+            // apoi emitatorul (coada golita, firul oprit), ca sa nu mai porneasca PTT-ul la urmatorul caracter
+            try { _vm.Tx.Stop(); } catch { }
+        };
+        if (_settings.LoadProblem is { } problem) Loaded += (_, _) => MessageBox.Show(this, problem, "RTTY Decoder - setari", MessageBoxButton.OK, MessageBoxImage.Warning);
         if (!IsSmoke) Loaded += async (_, _) => await ConnectRigAsync();
         if (!IsSmoke) Loaded += (_, _) => _vm.Message += StartFldigiServer();
 

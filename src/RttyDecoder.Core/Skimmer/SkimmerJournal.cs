@@ -1,3 +1,4 @@
+using RttyDecoder.Core.Logging;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
@@ -20,7 +21,7 @@ public sealed class SkimmerJournal : IDisposable
 
     public SkimmerJournal(TextWriter writer, Func<DateTime>? utcNow = null)
     {
-        _w = writer;
+        _w = SafeTextWriter.Wrap(writer);
         _now = utcNow ?? (() => DateTime.UtcNow);
     }
 

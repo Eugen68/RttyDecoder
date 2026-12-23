@@ -36,6 +36,7 @@ Metoda se alege in **Setari > Setari transmisie**:
 - **Enter** = trimite textul scris.
 - **LIVE**: emisia sta pornita si fiecare caracter pleaca imediat ce il scrii (intre ele, diddle = LTRS).
 - Mesajele trimise in timpul unei emisii se adauga la coada (un singur PTT).
+- La o eroare neasteptata a programului, PTT-ul si pinul FSK se opresc direct pe statie, iar detaliile se scriu in `Erori\` (folderul setarilor).
 - **STOP** sau **Esc** opreste imediat.
 - Textul trimis apare in terminal cu galben. Cat timp emiti, decodarea sta.
 

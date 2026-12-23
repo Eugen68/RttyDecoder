@@ -19,6 +19,9 @@ public sealed class FldigiServer : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly List<TcpClient> _clients = new();
 
+    /// <summary>Cel mai mare corp de cerere acceptat (text.add_tx cu un macro lung are cativa KB).</summary>
+    public const int MaxBody = 1 << 20;
+
     public event Action<FldigiExchange>? Exchanged;
     public event Action<string>? ClientChanged;
 
@@ -85,6 +88,7 @@ public sealed class FldigiServer : IDisposable
                     if (name.Equals("Connection", StringComparison.OrdinalIgnoreCase) && value.Equals("close", StringComparison.OrdinalIgnoreCase)) close = true;
                 }
                 if (head.StartsWith("HTTP/1.0", StringComparison.Ordinal) || head.Contains(" HTTP/1.0", StringComparison.Ordinal)) close = true;
+                if (length is < 0 or > MaxBody) return;   // un apel XML-RPC are cativa KB
                 int bodyStart = headerEnd + 4;
                 while (data.Length - bodyStart < length)
                 {
@@ -121,26 +125,30 @@ public sealed class FldigiServer : IDisposable
     /// <summary>Un corp de cerere XML-RPC -> raspunsul XML (si un rand in jurnal).</summary>
     internal string Handle(string who, string body)
     {
-        string method = "?", args = "";
+        string method = "?", args = "", reply;
+        FldigiExchange x;
         try
         {
             var call = XmlRpc.ParseCall(body);
             method = call.Method;
             args = string.Join(", ", call.Params.Select(Short));
             object? result = _api.Call(call.Method, call.Params, out bool handled);
-            Exchanged?.Invoke(new FldigiExchange(DateTime.UtcNow, who, method, args, Short(result), handled, false));
-            return XmlRpc.Response(result);
+            reply = XmlRpc.Response(result);
+            x = new FldigiExchange(DateTime.UtcNow, who, method, args, Short(result), handled, false);
         }
         catch (XmlRpcFault f)
         {
-            Exchanged?.Invoke(new FldigiExchange(DateTime.UtcNow, who, method, args, "fault " + f.Message, false, true));
-            return XmlRpc.Fault(f.Code, f.Message);
+            reply = XmlRpc.Fault(f.Code, f.Message);
+            x = new FldigiExchange(DateTime.UtcNow, who, method, args, "fault " + f.Message, false, true);
         }
         catch (Exception e)
         {
-            Exchanged?.Invoke(new FldigiExchange(DateTime.UtcNow, who, method, args, "eroare " + e.Message, false, true));
-            return XmlRpc.Fault(-32603, e.Message);
+            reply = XmlRpc.Fault(-32603, e.Message);
+            x = new FldigiExchange(DateTime.UtcNow, who, method, args, "eroare " + e.Message, false, true);
         }
+        // jurnalul nu schimba raspunsul: o comanda executata (main.tx) nu devine fault din cauza discului
+        try { Exchanged?.Invoke(x); } catch { /* jurnalul se descurca singur */ }
+        return reply;
     }
 
     /// <summary>Valoarea pe scurt: textele intre ghilimele, cu \n vizibil; base64 decodat; listele numarate.</summary>

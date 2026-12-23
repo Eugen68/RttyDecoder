@@ -1,5 +1,7 @@
 using System.Text;
 
+using RttyDecoder.Core.Logging;
+
 namespace RttyDecoder.Core.Fldigi;
 
 /// <summary>
@@ -16,7 +18,7 @@ public sealed class FldigiJournal : IDisposable
     private readonly SortedDictionary<string, (int Count, char Mark)> _counts = new(StringComparer.Ordinal);
     private bool _disposed;
 
-    public FldigiJournal(TextWriter writer) => _w = writer;
+    public FldigiJournal(TextWriter writer) => _w = SafeTextWriter.Wrap(writer);
 
     public string? Path { get; private init; }
 
