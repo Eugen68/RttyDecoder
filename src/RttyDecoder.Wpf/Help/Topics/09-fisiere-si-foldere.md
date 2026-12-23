@@ -26,9 +26,14 @@ De obicei `C:\Users\<nume>\AppData\Roaming\YO9VA\RttyDecoder`. Se deschide din *
 | Fisier / folder | Ce contine |
 |---|---|
 | `settings.json` | Toate setarile: audio, decodor, waterfall, statie, transmisie, macro-uri, pozitia ferestrei principale si a ferestrei Contest; parolele QRZ/HamQTH criptate |
+| `settings.bak.json` | Copia de siguranta: setarile de la pornirea anterioara. Daca `settings.json` nu se poate citi, programul porneste cu ea si spune asta |
+| `settings.corupt_*.json` | Un `settings.json` care nu s-a putut citi, pastrat ca sa nu se piarda |
+| `Erori\` | Cate un fisier `eroare_*.txt` pentru fiecare eroare neasteptata (de trimis daca ceva nu merge) |
 | `Contests\MyContests\` | Concursurile proprii `.json` (Fisiere > Concurs al meu) |
 | `Contests\Macros\` | Macro-urile F1-F7 ale fiecarui concurs `.macros.json` |
 | `Contests\Sessions\` | Jurnalele de concurs `.contest.json` |
+
+Setarile se scriu intai intr-un fisier temporar, apoi il inlocuiesc pe cel vechi: o pana de curent in timpul salvarii nu le strica.
 
 Folderele de concurs se deschid si din meniul **Contest**. Exporturile ADIF/Cabrillo se salveaza unde alegi (implicit sugerat `Documente\RttyDecoder\Logs`).
 

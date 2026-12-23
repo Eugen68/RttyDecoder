@@ -17,6 +17,17 @@ public sealed class AppSettings
 
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");
 
+    /// <summary>Ultima versiune buna, de dinaintea primei salvari din sesiunea curenta.</summary>
+    private static readonly string BackupPath = Path.Combine(Folder, "settings.bak.json");
+
+    /// <summary>Ce s-a intamplat la incarcare cand settings.json nu s-a putut citi (null = totul in regula).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? LoadProblem { get; private set; }
+
+    // settings.json citit bine in sesiunea asta: la prima salvare devine copia de siguranta
+    private bool _loadedFromFile;
+    private bool _backedUp;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
@@ -121,26 +132,69 @@ public sealed class AppSettings
 
     public bool Maximized { get; set; }
 
+    /// <summary>
+    /// settings.json; daca e corupt (scris pe jumatate de o versiune veche, editat gresit), il pastram ca
+    /// settings.corupt_*.json si incercam copia de siguranta - nu pornim pe tacute cu setarile pierdute.
+    /// </summary>
     public static AppSettings Load()
     {
+        if (!File.Exists(FilePath)) return new AppSettings();
+        if (TryRead(FilePath, out var settings, out var error))
+        {
+            settings._loadedFromFile = true;
+            return settings;
+        }
+        string? kept = null;
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Json) ?? new AppSettings();
+            kept = Path.Combine(Folder, $"settings.corupt_{DateTime.UtcNow:yyyyMMdd_HHmmss}Z.json");
+            File.Copy(FilePath, kept, overwrite: true);
         }
         catch
         {
-            // fisier corupt: pornim cu valorile implicite
+            kept = null;
         }
-        return new AppSettings();
+        string where = kept != null ? $" Fisierul stricat e pastrat in {kept}." : "";
+        if (File.Exists(BackupPath) && TryRead(BackupPath, out var backup, out _))
+        {
+            backup.LoadProblem = $"Setarile nu s-au putut citi ({error}); am pornit cu copia de siguranta (settings.bak.json).{where}";
+            return backup;
+        }
+        return new AppSettings { LoadProblem = $"Setarile nu s-au putut citi ({error}); am pornit cu valorile implicite.{where}" };
     }
 
+    private static bool TryRead(string path, out AppSettings settings, out string error)
+    {
+        try
+        {
+            settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? throw new JsonException("fisier gol");
+            error = "";
+            return true;
+        }
+        catch (Exception e)
+        {
+            settings = null!;
+            error = e.Message;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Scriere atomica (fisier temporar, apoi inlocuire): o pana de curent in timpul salvarii lasa fie setarile
+    /// vechi, fie pe cele noi, niciodata un fisier taiat. La prima salvare din sesiune, versiunea citita la pornire
+    /// devine settings.bak.json.
+    /// </summary>
     public void Save()
     {
         try
         {
             Directory.CreateDirectory(Folder);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+            if (_loadedFromFile && !_backedUp && File.Exists(FilePath))
+            {
+                File.Copy(FilePath, BackupPath, overwrite: true);
+                _backedUp = true;
+            }
+            RttyDecoder.Wpf.Contest.ContestFiles.AtomicWrite(FilePath, JsonSerializer.Serialize(this, Json));
         }
         catch
         {
