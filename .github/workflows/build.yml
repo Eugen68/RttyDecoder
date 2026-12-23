@@ -46,6 +46,10 @@ jobs:
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
 
+      # fldigi.exe pentru N1MM Logger+ (Configurer > Digital Modes: calea lui fldigi), compilat nativ
+      - name: Publicare fldigi.exe (N1MM)
+        run: dotnet publish tools/FldigiLauncher -c Release -r win-x64 -p:DebugType=none -o publish
+
       # ONNX Runtime (DeepRTTY) cere runtime-ul Visual C++. Il punem langa exe (deployment "app-local",
       # permis de licenta VC++ Redistributable), ca DeepRTTY sa mearga si pe PC-uri fara el instalat.
       - name: Runtime Visual C++ langa exe

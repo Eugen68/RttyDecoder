@@ -92,6 +92,7 @@ public partial class MainWindow : Window
         InitializeSkimmer();
         _callsignData = LoadCallsignDataAsync();
         if (!IsSmoke) Loaded += async (_, _) => await ConnectRigAsync();
+        if (!IsSmoke) Loaded += (_, _) => _vm.Message += StartFldigiServer();
 
         if (_settings.Width > 0 && _settings.Height > 0)
         {
@@ -271,9 +272,10 @@ public partial class MainWindow : Window
         if (l.Log4OmOn)
             parts.Add($"Log4OM pe {l.Log4OmHost}" + (l.Log4OmQsoOn ? $" (QSO-uri {l.Log4OmQsoPort}" : " (fara QSO-uri") +
                       (l.Log4OmCallOn ? $", indicativ {l.Log4OmCallPort})" : ")"));
-        if (l.N1mmOn) parts.Add(l.CatEmulatorOn ? $"N1MM Logger+ (emulator CAT pe {l.CatEmulatorPort})" : "N1MM Logger+ (in pregatire)");
+        if (l.N1mmOn) parts.Add($"N1MM Logger+ (fldigi pe portul {l.N1mmPort}" + (l.CatEmulatorOn ? $", emulator CAT pe {l.CatEmulatorPort})" : ")"));
         _vm.Message = parts.Count == 0 ? "Setarile statiei salvate; niciun program de log." : "Setarile statiei salvate; loggere: " + string.Join(", ", parts) + ".";
         if (!IsSmoke) RestartCatEmulatorIfChanged(loggerBefore);
+        if (!IsSmoke) RestartFldigiServerIfChanged(loggerBefore);
     }
 
     private RttyDecoder.Wpf.Settings.StationSettingsModel NewStationSettingsModel()
@@ -463,6 +465,7 @@ public partial class MainWindow : Window
         // emisia oprita prima (PTT, FSK), apoi skimmer-ul (foloseste acelasi model DeepRTTY), statia si decodorul
         if (_vm.IsTransmitting || _vm.Tx.IsTransmitting) _vm.StopTx();
         CloseSkimmer();
+        StopFldigiServer();
         DisconnectRig();
         _vm.Dispose();
         base.OnClosing(e);

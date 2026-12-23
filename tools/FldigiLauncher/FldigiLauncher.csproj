@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    fldigi.exe pentru N1MM Logger+: N1MM porneste "fldigi" din calea data in Configurer; acesta porneste
+    RttyDecoder.exe de langa el (sau aduce in fata fereastra celui pornit), care raspunde ca fldigi pe XML-RPC.
+    Compilat nativ (AOT): un exe mic, fara .NET instalat.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>fldigi</AssemblyName>
+    <RootNamespace>FldigiLauncher</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot>true</PublishAot>
+    <Product>RTTY Decoder - fldigi pentru N1MM</Product>
+    <Version>1.0.0</Version>
+    <ApplicationIcon>..\..\src\RttyDecoder.App\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+</Project>

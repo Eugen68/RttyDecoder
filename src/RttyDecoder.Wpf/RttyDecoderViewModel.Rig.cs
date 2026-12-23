@@ -256,6 +256,9 @@ public sealed partial class RttyDecoderViewModel
         UpdateRigText();
     });
 
+    /// <summary>Frecventa afisata de statie (Hz), 0 fara statie conectata.</summary>
+    public long RigDialHz => _rigState.Connected ? _rigState.FrequencyHz : 0;
+
     private bool CanQsy() =>
         _rig != null && _rigState.Connected && RigMath.QsyDial(_rigState.FrequencyHz, _rigState.Mode, 1000, 2000) != null;
 

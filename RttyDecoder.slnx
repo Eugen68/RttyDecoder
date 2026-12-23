@@ -14,6 +14,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/RttyDecoder.Benchmarks/RttyDecoder.Benchmarks.csproj" />
+    <Project Path="tools/FldigiLauncher/FldigiLauncher.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/RttyDecoder.Core.Tests/RttyDecoder.Core.Tests.csproj" />
