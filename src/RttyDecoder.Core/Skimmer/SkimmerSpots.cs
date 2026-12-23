@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
@@ -45,13 +46,24 @@ public sealed class SkimmerSpotServer : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private int _nextId;
 
+    /// <summary>Cate randuri asteapta cel mult la un client; peste atat clientul nu mai citeste si e deconectat.</summary>
+    public const int MaxQueuedLines = 500;
+
+    /// <summary>
+    /// Un client: ce i se trimite intra intr-o coada, iar firul lui scrie pe retea. Cine trimite spoturi (firul
+    /// ferestrei) nu asteapta niciodata dupa un client care nu mai citeste (N1MM blocat, legatura moarta).
+    /// </summary>
     private sealed class Client(TcpClient tcp)
     {
         public TcpClient Tcp { get; } = tcp;
         public NetworkStream Stream { get; } = tcp.GetStream();
         public string Call { get; set; } = "";
-        public bool LoggedIn { get; set; }
-        public readonly object WriteLock = new();
+        public volatile bool LoggedIn;
+        public Channel<byte[]> Out { get; } = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(MaxQueuedLines)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.Wait,   // cu TryWrite: plin = refuzat, nu asteptare
+        });
     }
 
     /// <param name="spotter">Cine semneaza spoturile (de obicei indicativul propriu + "-#", ca la skimmere).</param>
@@ -93,6 +105,7 @@ public sealed class SkimmerSpotServer : IDisposable
             var client = new Client(tcp);
             int id = Interlocked.Increment(ref _nextId);
             _clients[id] = client;
+            _ = Pump(id, client);
             _ = Serve(id, client);
         }
     }
@@ -118,7 +131,12 @@ public sealed class SkimmerSpotServer : IDisposable
                     continue;
                 }
                 string cmd = line.ToUpperInvariant();
-                if (cmd is "BYE" or "QUIT" or "EXIT" or "B" or "Q") { Write(c, "73!\r\n"); break; }
+                if (cmd is "BYE" or "QUIT" or "EXIT" or "B" or "Q")
+                {
+                    Write(c, "73!\r\n");
+                    c.Out.Writer.TryComplete();   // firul de scriere trimite ce a ramas, apoi inchide
+                    return;
+                }
                 // comenzile de cluster (SET/..., SH/DX) nu au sens aici: doar promptul
                 Write(c, Prompt(c));
             }
@@ -126,8 +144,9 @@ public sealed class SkimmerSpotServer : IDisposable
         catch (Exception) { /* legatura picata */ }
         finally
         {
-            _clients.TryRemove(id, out _);
-            try { c.Tcp.Close(); } catch { }
+            // firul de scriere trimite ce a ramas in coada, apoi inchide legatura (Drop)
+            c.Out.Writer.TryComplete();
+            if (_stop.IsCancellationRequested) Drop(id, c);
             if (c.LoggedIn) Log?.Invoke($"Spoturi: {c.Call} deconectat.");
         }
     }
@@ -141,10 +160,26 @@ public sealed class SkimmerSpotServer : IDisposable
         return b.ToString().Trim();
     }
 
-    private void Write(Client c, string text)
+    /// <summary>Pune textul in coada clientului; false = coada plina (clientul nu mai citeste).</summary>
+    private static bool Write(Client c, string text) => c.Out.Writer.TryWrite(Encoding.ASCII.GetBytes(text));
+
+    /// <summary>Firul de scriere al unui client: coada pe retea, pana se inchide.</summary>
+    private async Task Pump(int id, Client c)
     {
-        byte[] data = Encoding.ASCII.GetBytes(text);
-        lock (c.WriteLock) c.Stream.Write(data, 0, data.Length);
+        try
+        {
+            await foreach (var data in c.Out.Reader.ReadAllAsync(_stop.Token))
+                await c.Stream.WriteAsync(data, _stop.Token);
+        }
+        catch (Exception) { /* legatura picata sau server oprit */ }
+        finally { Drop(id, c); }
+    }
+
+    private void Drop(int id, Client c)
+    {
+        _clients.TryRemove(id, out _);
+        c.Out.Writer.TryComplete();
+        try { c.Tcp.Close(); } catch { }
     }
 
     /// <summary>Spotul la toti clientii conectati (un client care nu mai raspunde e deconectat).</summary>
@@ -154,11 +189,10 @@ public sealed class SkimmerSpotServer : IDisposable
         foreach (var (id, c) in _clients)
         {
             if (!c.LoggedIn) continue;
-            try { Write(c, line); }
-            catch (Exception)
+            if (!Write(c, line))
             {
-                _clients.TryRemove(id, out _);
-                try { c.Tcp.Close(); } catch { }
+                Log?.Invoke($"Spoturi: {c.Call} nu mai citeste ({MaxQueuedLines} randuri in asteptare) - deconectat.");
+                Drop(id, c);
             }
         }
         Interlocked.Increment(ref _spotCount);

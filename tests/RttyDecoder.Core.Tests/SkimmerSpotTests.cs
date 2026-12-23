@@ -21,6 +21,50 @@ public class SkimmerSpotTests
         Assert.DoesNotContain(" CQ", SkimmerSpotServer.Format("YO9VA-#", new SkimmerSpot("W1AW", 14_083_270, 25, false, T0))[26..]);
     }
 
+    private static string ReadUntil(System.Net.Sockets.NetworkStream s, string text, int ms = 5000)
+    {
+        var sb = new System.Text.StringBuilder();
+        var buf = new byte[4096];
+        s.ReadTimeout = ms;
+        while (!sb.ToString().Contains(text)) sb.Append(System.Text.Encoding.ASCII.GetString(buf, 0, s.Read(buf)));
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void ClientulPrimesteSpoturile()
+    {
+        using var server = new SkimmerSpotServer("YO9VA-#", 0);
+        server.Start();
+        using var c = new System.Net.Sockets.TcpClient("127.0.0.1", server.Port);
+        var s = c.GetStream();
+        ReadUntil(s, "call:");
+        s.Write("K1ABC\r\n"u8);
+        ReadUntil(s, "K1ABC de YO9VA-# >");
+        server.Send(new SkimmerSpot("DL1XYZ", 14_085_000, 21, true, new DateTime(2026, 12, 23, 12, 34, 0, DateTimeKind.Utc)));
+        Assert.Contains("DL1XYZ", ReadUntil(s, "1234Z"));
+        s.Write("BYE\r\n"u8);
+        Assert.Contains("73!", ReadUntil(s, "73!"));
+    }
+
+    /// <summary>Un client care nu mai citeste (N1MM blocat) nu blocheaza cine trimite spoturile (firul ferestrei).</summary>
+    [Fact]
+    public void ClientulCareNuCitesteNuBlocheazaTrimiterea()
+    {
+        using var server = new SkimmerSpotServer("YO9VA-#", 0);
+        server.Start();
+        using var c = new System.Net.Sockets.TcpClient { ReceiveBufferSize = 4096 };
+        c.Connect("127.0.0.1", server.Port);
+        c.GetStream().Write("K1ABC\r\n"u8);
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (server.ClientCount == 0 && DateTime.UtcNow < until) Thread.Sleep(10);
+        Assert.Equal(1, server.ClientCount);
+        var spot = new SkimmerSpot("DL1XYZ", 14_085_000, 21, true, DateTime.UtcNow);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 200_000; i++) server.Send(spot);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), sw.Elapsed.ToString());
+        Assert.Equal(0, server.ClientCount);   // deconectat cand coada s-a umplut
+    }
+
     [Fact]
     public void AcelasiIndicativDoarOdataLaZeceMinute()
     {
