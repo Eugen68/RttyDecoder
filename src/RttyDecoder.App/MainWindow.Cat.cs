@@ -58,6 +58,8 @@ public partial class MainWindow
             journal?.Note("eroare port: " + ex.Message);
             Dispatcher.BeginInvoke(() => _vm.Message = $"Emulatorul CAT ({emu.PortName}): {ex.Message}");
         };
+        // N1MM a lasat emisia pornita (blocat, port pierdut) sau emulatorul s-a oprit in emisie: PTT oprit de emulator
+        emu.PttReleased += why => Dispatcher.BeginInvoke(() => _vm.Message = "Emulatorul CAT: emisia pornita de N1MM a fost oprita - " + why + ".");
         _catEmulator = emu;
         _catJournal = journal;
         return $" Emulator CAT FTDX10 pe {emu.PortName}.";
