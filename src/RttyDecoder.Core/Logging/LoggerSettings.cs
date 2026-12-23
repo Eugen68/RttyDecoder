@@ -26,7 +26,7 @@ public sealed class LoggerSettings
     /// </summary>
     public bool Log4OmOn { get; set; } = true;
 
-    /// <summary>N1MM Logger+: RttyDecoder asculta ca fldigi (XML-RPC) si N1MM se conecteaza cand porneste (in pregatire).</summary>
+    /// <summary>N1MM Logger+: RttyDecoder asculta ca fldigi (XML-RPC) si N1MM se conecteaza cand porneste.</summary>
     public bool N1mmOn { get; set; } = true;
 
     /// <summary>Adresa calculatorului cu Log4OM (de obicei acesta).</summary>

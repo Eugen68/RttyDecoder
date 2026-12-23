@@ -89,7 +89,7 @@
                         <TextBlock Text="Portul (ca fldigi)" Style="{StaticResource Lbl}" Width="173" />
                         <TextBox Width="60" Text="{Binding N1mmPort, UpdateSourceTrigger=PropertyChanged}" ToolTip="Portul XML-RPC al fldigi (implicit 7362)" />
                     </StackPanel>
-                    <TextBlock Style="{StaticResource Note}" Text="In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra Digital Interface a N1MM (in locul fldigi). Deocamdata nu se trimite nimic pe acest port." />
+                    <TextBlock Style="{StaticResource Note}" Text="RttyDecoder raspunde ca fldigi (XML-RPC) in fereastra Digital Interface a N1MM. In N1MM Configurer, la calea lui fldigi pui fldigi.exe din folderul RttyDecoder. Vezi Help > Statia mea si loggere." />
                     <StackPanel Orientation="Horizontal" IsEnabled="{Binding N1mmOn}" Margin="0,4,0,0">
                         <CheckBox Content="Emulator CAT FTDX10 pe portul" IsChecked="{Binding CatEmulatorOn}" Width="200" VerticalAlignment="Center"
                                   ToolTip="N1MM comanda statia prin RttyDecoder: RttyDecoder ramane legat la statia reala si ii arata lui N1MM un FTDX10 pe un port virtual" />

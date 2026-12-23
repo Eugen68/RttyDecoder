@@ -225,7 +225,7 @@ public sealed partial class RttyDecoderViewModel
         set { _station = value ?? new(); OnPropertyChanged(); RefreshMacroPreviews(); }
     }
 
-    /// <summary>Legatura cu programul de log (Log4OM; N1MM in pregatire).</summary>
+    /// <summary>Legatura cu programul de log (Log4OM, N1MM).</summary>
     public RttyDecoder.Core.Logging.LoggerLink Logger { get; } = new();
 
     /// <summary>Tooltip-urile macro-urilor: textul exact care pleaca acum.</summary>

@@ -32,7 +32,27 @@
 
 ### N1MM Logger+
 
-In pregatire: RttyDecoder va lucra ca motor RTTY in fereastra **Digital Interface** a N1MM (ca fldigi, prin XML-RPC pe portul **7362**), iar N1MM va comanda statia. Deocamdata nu se trimite nimic pe acest port.
+RttyDecoder lucreaza ca motor RTTY in fereastra **Digital Interface** a N1MM, in locul fldigi: raspunde ca fldigi prin XML-RPC pe portul **7362**. N1MM citeste de aici textul decodat si trimite aici textul de emis (macro-urile F1-F12, Enter/Esc); emisia pleaca prin RttyDecoder (FSK sau AFSK, ca de la butonul LIVE).
+
+#### fldigi.exe
+
+N1MM porneste el "fldigi", din calea data in Configurer. In folderul RttyDecoder este un **fldigi.exe** mic: cand il porneste N1MM, el porneste RttyDecoder (sau ii aduce fereastra in fata, daca e deja deschis) si ramane pornit cat ruleaza RttyDecoder.
+
+1. Pune folderul RttyDecoder in afara lui *Program Files* (N1MM cere asta si pentru fldigi), de exemplu `C:\Radio\RttyDecoder`.
+2. In N1MM, *Configurer > Digital Modes*: la **Fldigi Program Path** alegi `fldigi.exe` din folderul RttyDecoder. Nu bifezi nimic pentru controlul statiei in fldigi: statia o tine RttyDecoder, iar N1MM o comanda prin emulatorul CAT de mai jos.
+3. In N1MM: *Window > Digital Interface*, apoi *Interface > Fldigi*. N1MM porneste fldigi.exe si se conecteaza.
+4. In RttyDecoder, bifa **N1MM Logger+** porneste serverul la fiecare pornire; pornit din fldigi.exe, serverul merge si fara bifa.
+
+Daca fldigi adevarat e pornit, portul 7362 e ocupat: RttyDecoder spune asta in bara de jos.
+
+Ce face serverul:
+- **text receptionat**: acelasi text ca in terminal (N1MM il citeste si face din indicative click-uri);
+- **emisie**: textul de la N1MM porneste LIVE si pleaca in ordine; la sfarsitul macro-ului (`^r` in fldigi) RttyDecoder trece pe receptie dupa ultimul caracter; **Esc** in N1MM opreste emisia imediat;
+- **tonul**: N1MM poate citi si muta tonul (mijlocul perechii Mark/Space), NORM/REV, AFC si SQL;
+- frecventa si modul statiei cerute de N1MM pe XML-RPC doar se noteaza (statia o muta N1MM prin emulatorul CAT);
+- metodele fldigi care nu au rost aici (RSID, WEFAX, NAVTEX, alte moduri) primesc un raspuns neutru.
+
+Fiecare pornire a serverului scrie in folderul **Jurnal** un fisier `Fldigi_<data>_<ora>Z.txt`: ce metode a cerut N1MM si ce i-am raspuns. Citirile repetate apar doar cand se schimba raspunsul; metodele doar acceptate au `~` in fata, cele necunoscute `!`. La oprire, cate apeluri a avut fiecare metoda. Daca ceva nu merge cu N1MM, fisierul acesta arata ce lipseste.
 
 #### Emulatorul CAT (FTDX10)
 
