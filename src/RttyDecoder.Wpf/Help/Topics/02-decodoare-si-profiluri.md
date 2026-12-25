@@ -48,6 +48,7 @@ Pe inregistrarile de concurs, diferenta fata de textul DeepRTTY scade de la 29-3
 Cu modelul actual, precizia e practic aceeasi la toate trei (masurat pe W6IWI: 0,19% / 0,16% erori la Turbo / Rapid; pe QRN 11,5% / 10,9%, cu aceleasi mesaje intregi; pe inregistrarile de concurs textul Turbo coincide ~99% cu cel Rapid); Normal ramane pentru cine prefera textul mai rar actualizat. Setarea veche "Precis" trece pe Normal.
 
 Schimbarea in timpul decodarii reporneste DeepRTTY (textul gri de atunci se pierde).
+- **Acordul**: AFC/PLL si o corectie de acord de pana la 60 Hz (un click langa semnal) nu repornesc DeepRTTY - modelul tolereaza ~30 Hz dezacord (W6IWI: 0,16% erori acordat, 0,14% la 30 Hz, 0,66% la 45 Hz), deci textul gri nu se pierde (W6IWI cu o corectie de 25 Hz la fiecare 10 s: 0,16% erori, inainte 50%). Un salt mai mare (alt semnal, QSY) sau schimbarea NORM/REV il pornesc de la capat.
 - Modelul primeste **audio-ul original**, prin propriul front-end. NB, DNR si latimea filtrului schimba doar masurarea SNR si urmarirea AFC/PLL, nu intrarea modelului.
 - SQL, SNR-G, ATC, Volant si Sensibilitate nu modifica textul neural (DeepRTTY are filtrul lui de zgomot). NORM/REV si US-TTY se aplica.
 - Sub terminal apare cat audio asteapta decodarea si cate recuperari dupa suprasarcina au fost (daca procesorul nu tine pasul pe live, decodorul renunta la audio-ul vechi si reia de la semnalul nou).

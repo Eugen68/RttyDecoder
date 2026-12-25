@@ -221,6 +221,27 @@ public sealed class RttySkimmer : IDisposable
     public double DetectDb { get; set; } = 6;
 
     /// <summary>
+    /// Descarcarile (QRN, scantei) ridica toate liniile spectrului deodata; un semnal ingust, oricat de tare, nu muta
+    /// mediana liniilor. Un cadru FFT cu mediana de peste <see cref="ImpulseFactor"/> ori mediana obisnuita nu intra in
+    /// media din care se detecteaza statiile (altfel ar ridica zgomotul ~1,5 s si statiile slabe ar disparea).
+    /// </summary>
+    public bool ImpulseBlanker { get; set; } = true;
+
+    /// <summary>De cate ori peste mediana obisnuita e un cadru cu descarcare (4 = 6 dB).</summary>
+    public double ImpulseFactor { get; set; } = 4;
+
+    /// <summary>Cadre FFT scoase din medie de <see cref="ImpulseBlanker"/> de la pornire.</summary>
+    public long BlankedFrames => Interlocked.Read(ref _blanked);
+
+    /// <summary>Dupa atatea cadre la rand peste prag nu mai e o descarcare, ci zgomotul a crescut (castig, QRN continuu).</summary>
+    private const int BlankMaxRun = 12;
+    private const int MedianStep = 8;   // mediana pe fiecare a 8-a linie: la 8192 de linii, 1024 de valori
+    private float[] _medBuf = Array.Empty<float>();
+    private double _medRef;
+    private int _blankRun;
+    private long _blanked;
+
+    /// <summary>
     /// Cat din latimea benzii IQ nu se cauta la fiecare capat (filtrul receptorului slabeste acolo si statiile de
     /// dincolo se pot oglindi inauntru): 3%, la 96 kHz cate 2,9 kHz.
     /// </summary>
@@ -404,6 +425,8 @@ public sealed class RttySkimmer : IDisposable
             _rejected.Clear();
             _decoding = Array.Empty<SkimmerStation>();
             Array.Clear(_avg);
+            _medRef = 0;
+            _blankRun = 0;
         }
         Raise(events);
         foreach (var s in removed) if (s.Verified) try { StationRemoved?.Invoke(s); } catch { }
@@ -889,11 +912,14 @@ public sealed class RttySkimmer : IDisposable
             if (++j == n) j = 0;
         }
         _fft.Forward(_re, _im);
-        const float a = (float)(TickSeconds / 1.5);   // medie pe ~1,5 s
-        for (int k = 0; k < n; k++)
+        if (!Impulse(n))
         {
-            float pw = _re[k] * _re[k] + _im[k] * _im[k];
-            _avg[k] += (pw - _avg[k]) * a;
+            const float a = (float)(TickSeconds / 1.5);   // medie pe ~1,5 s
+            for (int k = 0; k < n; k++)
+            {
+                float pw = _re[k] * _re[k] + _im[k] * _im[k];
+                _avg[k] += (pw - _avg[k]) * a;
+            }
         }
         long tick = Interlocked.Increment(ref _tick);
         if (tick % 2 == 0 && SpectrumRow != null)
@@ -903,6 +929,37 @@ public sealed class RttySkimmer : IDisposable
             try { SpectrumRow(row); } catch { }
         }
         if (tick % 5 == 0) Detect(tick);
+    }
+
+    /// <summary>
+    /// Cadrul FFT curent are o descarcare: mediana puterii pe linii mult peste cea obisnuita. Referinta urmareste incet
+    /// cadrele curate; dupa <see cref="BlankMaxRun"/> cadre la rand peste prag se muta pe nivelul nou.
+    /// </summary>
+    private bool Impulse(int n)
+    {
+        if (!ImpulseBlanker) return false;
+        int m = n / MedianStep;
+        if (_medBuf.Length != m) _medBuf = new float[m];
+        for (int i = 0; i < m; i++)
+        {
+            int k = i * MedianStep;
+            _medBuf[i] = _re[k] * _re[k] + _im[k] * _im[k];
+        }
+        Array.Sort(_medBuf);
+        double med = _medBuf[m / 2];
+        if (_medRef <= 0) { _medRef = med; return false; }
+        if (med > ImpulseFactor * _medRef)
+        {
+            if (++_blankRun <= BlankMaxRun)
+            {
+                Interlocked.Increment(ref _blanked);
+                return true;
+            }
+            _medRef = med;   // nivel nou, nu o descarcare
+        }
+        _blankRun = 0;
+        _medRef += (med - _medRef) * 0.03;
+        return false;
     }
 
     /// <summary>Linia FFT (0...N-1) -&gt; frecventa fata de centru (Hz, negativa sub centru), fara oglindire.</summary>

@@ -18,7 +18,13 @@ public sealed class DeepRttyReceiver : IDisposable
     public const int MaxFeedSamples = 3840; // PCM 48 kHz, 80 ms
     private const int MaxReducedSamples = MaxFeedSamples / 15;
     private const int BatchSamples = 4 * DeepRttyConst.SampleRate;
-    private const double SaltAcordHz = 20;
+    /// <summary>
+    /// Re-acord mai mare decat atat = alt semnal: sesiunea porneste de la capat. Sub prag (AFC, o corectie de acord
+    /// cu un click langa semnal) sesiunea continua: mixerul are faza continua, audio-ul deja coborat ramane centrat pe
+    /// semnalul de atunci, iar DeepRTTY tolereaza ~30 Hz dezacord (W6IWI 14086: CER 0,16% acordat, 0,14% la 30 Hz,
+    /// 0,66% la 45 Hz). Cu 20 Hz, fiecare corectie de 25 Hz arunca textul neconfirmat (pana la 6,5 s in Normal).
+    /// </summary>
+    internal const double SaltAcordHz = 60;
     private readonly object _gate = new();
     private readonly RttyInference _inference;
     private readonly int _capacity;

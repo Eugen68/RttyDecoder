@@ -17,11 +17,12 @@ public class RttyVerifierTests
     }
 
     /// <summary>RTTY 45,45 Bd pe 715 / 885 Hz (faza continua), textul repetat.</summary>
-    internal static float[] Rtty(double seconds, string text, double amp, double sigma, int seed = 1)
+    internal static float[] Rtty(double seconds, string text, double amp, double sigma, int seed = 1,
+        double markHz = 715, double spaceHz = 885, int skipHalves = 0, Func<double, double>? fade = null)
     {
         var bits = new List<bool>();
         var codec = new BaudotCodec();
-        int need = (int)(seconds * 45.45 * 2) + 20;
+        int need = (int)(seconds * 45.45 * 2) + 20 + skipHalves;
         while (bits.Count < need)
             foreach (char ch in text)
                 foreach (int c in codec.Encode(ch))
@@ -35,8 +36,8 @@ public class RttyVerifierTests
         double ph = 0, half = Fs / 45.45 / 2;
         for (int i = 0; i < n; i++)
         {
-            ph += 2 * Math.PI * (bits[(int)(i / half)] ? 715 : 885) / Fs;
-            x[i] += (float)(amp * Math.Sin(ph));
+            ph += 2 * Math.PI * (bits[(int)(i / half) + skipHalves] ? markHz : spaceHz) / Fs;
+            x[i] += (float)(amp * (fade?.Invoke((double)i / Fs) ?? 1) * Math.Sin(ph));
         }
         return x;
     }
@@ -144,5 +145,45 @@ public class RttyVerifierTests
             x[i] += (float)(0.1 * neighbour * ((a ? Math.Sin(2 * Math.PI * 545 * i / Fs) : 0) + (b ? Math.Sin(2 * Math.PI * 1055 * i / Fs) : 0)));
         }
         Assert.Equal(RttyVerdict.Rtty, Run(x).Verdict);
+    }
+
+    /// <summary>QSB adanc (20 dB, 0,7 Hz) ridica si coboara ambele tonuri deodata: tot RTTY e.</summary>
+    [Fact]
+    public void RttyCuQsbAdancEsteRtty()
+    {
+        var v = Run(Rtty(12, "CQ TEST DE YO9VA YO9VA ", 0.1, 0.002, fade: t => 0.55 + 0.45 * Math.Sin(2 * Math.PI * 0.7 * t)));
+        Assert.True(v.Verdict == RttyVerdict.Rtty, v.Last.ToString());
+    }
+
+    /// <summary>
+    /// Banda plina: pe Mark-ul perechii tonul unei statii tari, pe Space tonul alteia, mai slaba (~8 dB), fiecare
+    /// manipulat de textul ei. Cu niveluri inegale dominanta iese mare (cand sunt amandoua, tot cel tare domina) si
+    /// golurile lipsesc (scurgerile vecinilor), dar tonurile nu se alterneaza: corelatia ~0, deci nu e RTTY.
+    /// </summary>
+    [Fact]
+    public void TonurileADouaStatiiCuNiveluriInegaleNuSuntRtty()
+    {
+        const int n = RttyVerifier.WindowBlocks;
+        var r = new JavaRandom(11);
+        var mark = new float[n]; var space = new float[n]; var noise = new float[n];
+        bool a = true, b = true;
+        for (int i = 0; i < n; i++)
+        {
+            if (i % 2 == 0) { a = r.NextGaussian() > 0; b = r.NextGaussian() > 0; }   // un bit = ~1,8 blocuri
+            mark[i] = a ? 1f : 0.03f;
+            space[i] = b ? 0.15f : 0.03f;
+            noise[i] = 0.005f;
+        }
+        var w = RttyVerifier.Judge(mark, space, noise);
+        Assert.True(w.Dominance >= 0.55 && w.FlipsPerSecond >= 10 && w.GapFraction <= 0.05, w.ToString());   // restul ar trece
+        Assert.NotEqual(RttyVerdict.Rtty, w.Verdict);
+    }
+
+    /// <summary>Aceeasi masura pe RTTY adevarat cu QSB: tonurile se alterneaza, corelatia e clar negativa.</summary>
+    [Fact]
+    public void RttyAreCorelatieNegativa()
+    {
+        var v = Run(Rtty(2.1, "CQ TEST DE YO9VA YO9VA ", 0.1, 0.002, fade: t => 0.55 + 0.45 * Math.Sin(2 * Math.PI * 0.7 * t)));
+        Assert.True(v.Last.Correlation <= RttyVerifier.MaxCorrelation, v.Last.ToString());
     }
 }
