@@ -32,6 +32,13 @@ public sealed class RttyVerifier
     /// <summary>Ferestre rele (fara nicio fereastra buna) dupa care semnalul nu e RTTY.</summary>
     public const int BadToReject = 3;
 
+    /// <summary>
+    /// Corelatia maxima intre puterile pe Mark si pe Space (impartite la anvelopa lenta) pentru RTTY: la un semnal FSK
+    /// cand urca unul coboara celalalt. Peste prag fereastra ramane nehotarata (nu respinge statia). -0,3 pierdea
+    /// statii in benzile foarte dense (25 in 3 kHz), unde tonurile vecinilor cad in filtrele scurte ale blocurilor.
+    /// </summary>
+    public const double MaxCorrelation = -0.2;
+
     private static readonly double[] Freqs = [715, 885, 545, 1055];   // Mark, Space, zgomot sub si peste pereche
     private static readonly float[,] Cos = new float[Freqs.Length, Block], Sin = new float[Freqs.Length, Block];
 
@@ -59,7 +66,7 @@ public sealed class RttyVerifier
     /// <summary>Rezultatul ultimei ferestre (pentru teste si diagnostic).</summary>
     public WindowStats Last { get; private set; }
 
-    public readonly record struct WindowStats(double OnFraction, double Dominance, double FlipsPerSecond, double GapFraction, RttyVerdict Verdict);
+    public readonly record struct WindowStats(double OnFraction, double Dominance, double FlipsPerSecond, double GapFraction, RttyVerdict Verdict, double Correlation = 0);
 
     public void Push(ReadOnlySpan<float> audio)
     {
@@ -141,6 +148,12 @@ public sealed class RttyVerifier
                 state = s;
             }
         }
+        // tonurile se alterneaza: corelatia puterilor pe Mark si pe Space, impartite la anvelopa lenta (+-8 blocuri,
+        // ~200 ms; fara impartire QSB-ul, comun celor doua tonuri, o face pozitiva si la RTTY). Langa o statie mult mai
+        // tare, clicurile manipularii ei cad deodata pe ambele tonuri, dar si pe frecventele zgomotului: atunci ajuta
+        // puterile fara zgomot. Intr-o banda plina zgomotul e chiar tonul vecinilor: acolo ajuta puterile ca atare.
+        // Conteaza cea mai negativa dintre cele doua.
+        double corr = Math.Min(Correlation(mark, space, noise, pause, false), Correlation(mark, space, noise, pause, true));
         double onFrac = on / (double)n;
         if (on == 0) return new WindowStats(0, 0, 0, 0, RttyVerdict.Unknown);
         dom /= on;
@@ -149,9 +162,36 @@ public sealed class RttyVerifier
         RttyVerdict v;
         if (onFrac < 0.4) v = RttyVerdict.Unknown;                         // mai mult oprit: nu se poate spune
         // masurat: RTTY 18-25 schimbari/s (diddle ~13), dominanta 0,8-0,9, fara pauze; CW 0-5/s si 15-40 % pauze
-        else if (dom >= 0.55 && rate >= 10 && gapFrac <= 0.05) v = RttyVerdict.Rtty;
+        // si tonurile se alterneaza (corelatia de mai sus). Doua statii vecine, cu Mark-ul uneia si Space-ul alteia la
+        // 170 Hz, trec de restul: pe 15 min de concurs (20 m / 40 m) erau 281 / 327 de perechi confirmate fara niciun
+        // caracter; cu corelatia 108 / 111, cu aceleasi indicative (149 / 148 si 72 / 71) si acelasi text
+        else if (dom >= 0.55 && rate >= 10 && gapFrac <= 0.05 && corr <= MaxCorrelation) v = RttyVerdict.Rtty;
         else if (rate < 5 || dom < 0.35 || gapFrac > 0.12) v = RttyVerdict.NotRtty;
         else v = RttyVerdict.Unknown;
-        return new WindowStats(onFrac, dom, rate, gapFrac, v);
+        return new WindowStats(onFrac, dom, rate, gapFrac, v, corr);
+    }
+
+    /// <summary>Corelatia puterilor pe Mark si pe Space in blocurile cu semnal, impartite la anvelopa lenta.</summary>
+    private static double Correlation(float[] mark, float[] space, float[] noise, float pause, bool minusNoise)
+    {
+        int n = mark.Length;
+        double M(int i) => minusNoise ? Math.Max(mark[i] - noise[i], 0) : mark[i];
+        double S(int i) => minusNoise ? Math.Max(space[i] - noise[i], 0) : space[i];
+        double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+        int cn = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (mark[i] + space[i] < pause) continue;
+            double env = 0;
+            int k = 0;
+            for (int j = Math.Max(0, i - 8); j <= Math.Min(n - 1, i + 8); j++)
+                if (mark[j] + space[j] >= pause) { env += M(j) + S(j); k++; }
+            env = Math.Max(env / k, 1e-30);
+            double a = M(i) / env, b = S(i) / env;
+            sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; cn++;
+        }
+        if (cn < 2) return 0;
+        double va = saa / cn - sa * sa / cn / cn, vb = sbb / cn - sb * sb / cn / cn, cv = sab / cn - sa * sb / cn / cn;
+        return va > 0 && vb > 0 ? cv / Math.Sqrt(va * vb) : 0;
     }
 }

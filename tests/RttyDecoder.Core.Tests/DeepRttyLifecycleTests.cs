@@ -218,4 +218,30 @@ public class DeepRttyLifecycleTests
         }
         finally { slow.Release.Set(); receiver.Dispose(); await receiver.Completion.WaitAsync(TimeSpan.FromSeconds(10)); }
     }
+
+    [Fact]
+    public void CorectiaMicaDeAcordPastreazaSesiuneaSemnalNouOReporneste()
+    {
+        using var receiver = new DeepRttyReceiver((_, _) => null);
+        receiver.Start();
+        try
+        {
+            var pcm = new short[DeepRttyReceiver.MaxFeedSamples];
+            receiver.Feed(pcm, pcm.Length, 2210, false);
+            object? first = receiver.SessionToken;
+            Assert.NotNull(first);
+            // AFC si un click langa semnal (40 Hz): textul neconfirmat nu se pierde
+            receiver.Feed(pcm, pcm.Length, 2250, false);
+            receiver.Feed(pcm, pcm.Length, 2210 + DeepRttyReceiver.SaltAcordHz - 1, false);
+            Assert.Same(first, receiver.SessionToken);
+            // alt semnal: de la capat
+            receiver.Feed(pcm, pcm.Length, 2600, false);
+            Assert.NotSame(first, receiver.SessionToken);
+            object? second = receiver.SessionToken;
+            // polaritatea schimbata: de la capat
+            receiver.Feed(pcm, pcm.Length, 2600, true);
+            Assert.NotSame(second, receiver.SessionToken);
+        }
+        finally { receiver.Stop(); }
+    }
 }
