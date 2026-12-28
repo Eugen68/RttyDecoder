@@ -244,6 +244,16 @@ public partial class SkimmerWindow : Window
         UpdateSourceItems();
     }
 
+    private void OnSourceHpsdr(object sender, RoutedEventArgs e)
+    {
+        _vm.Source = SkimmerSourceKind.Hpsdr;
+        if (!_vm.IsRunning)
+            _vm.Message = string.IsNullOrEmpty(_vm.HpsdrHost)
+                ? "TRX-duo / HPSDR: se cauta in retea la PORNESTE (adresa se poate scrie in Setari > SDR)."
+                : $"TRX-duo / HPSDR la {_vm.HpsdrHost}: PORNESTE.";
+        UpdateSourceItems();
+    }
+
     private void OnSourceWav(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "WAV IQ (*.wav)|*.wav|Toate fisierele|*.*", Title = "WAV IQ (stereo: I stanga, Q dreapta)" };
@@ -297,6 +307,7 @@ public partial class SkimmerWindow : Window
     {
         SourceRspItem.IsChecked = _vm.Source == SkimmerSourceKind.Rsp;
         SourceWavItem.IsChecked = _vm.Source == SkimmerSourceKind.Wav;
+        SourceHpsdrItem.IsChecked = _vm.Source == SkimmerSourceKind.Hpsdr;
         SourceSoundItem.IsChecked = _vm.Source == SkimmerSourceKind.SoundCard;
     }
 

@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>HamSdr</RootNamespace>
     <Version>0.1.0</Version>
-    <Description>IQ de la receptoare SDR pentru skimmere (SDRplay RSP prin SDRplay API 3.x, fisiere WAV IQ).</Description>
+    <Description>IQ de la receptoare SDR pentru skimmere (SDRplay RSP prin SDRplay API 3.x, TRX-duo / Red Pitaya / HPSDR prin retea, fisiere WAV IQ).</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
