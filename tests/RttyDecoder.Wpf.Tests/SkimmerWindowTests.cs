@@ -144,6 +144,21 @@ public class SkimmerWindowTests
     }
 
     [Fact]
+    public void TrxDuoPornesteLangaVfoSiSetarileSeRepara()
+    {
+        var s = new SkimmerSettings { Source = SkimmerSourceKind.Hpsdr, SampleRate = 96000, CenterHz = 7_040_000, HpsdrHost = " 192.168.1.100 ", HpsdrProtocol = 7 };
+        var rig = new RigState(true, 14_080_000, RigMode.RttyL, false, "");
+        Assert.True(s.Tunable);
+        Assert.Equal(14_104_000, SkimmerViewModel.StartCenter(s, rig));
+        s.Sanitize();
+        Assert.Equal("192.168.1.100", s.HpsdrHost);
+        Assert.Equal(0, s.HpsdrProtocol);
+        var json = System.Text.Json.JsonSerializer.Serialize(s);
+        Assert.DoesNotContain("Tunable", json);
+        Assert.Contains("HpsdrHost", json);
+    }
+
+    [Fact]
     public void SetarileStricateSeRepara()
     {
         var s = new SkimmerSettings { SampleRate = 12345, Lna = 99, GainReductionDb = 5, Ppm = double.NaN, CenterHz = 5, DetectDb = 0, MaxDecoders = 0, Serial = null! };

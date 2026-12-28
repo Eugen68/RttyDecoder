@@ -19,6 +19,8 @@
         <Menu DockPanel.Dock="Top">
             <MenuItem Header="_Sursa">
                 <MenuItem Header="_SDRplay (RSP)" IsCheckable="True" x:Name="SourceRspItem" Click="OnSourceRsp" />
+                <MenuItem Header="_TRX-duo / HPSDR (retea)" IsCheckable="True" x:Name="SourceHpsdrItem" Click="OnSourceHpsdr"
+                          ToolTip="IQ prin retea de la TRX-duo / Red Pitaya (aplicatia SDR receiver compatible with HPSDR) sau alt receptor openHPSDR. Adresa si protocolul in Setari > SDR." />
                 <MenuItem Header="_Cablu virtual / placa de sunet (IQ stereo)" x:Name="SourceSoundItem" SubmenuOpened="OnSoundMenuOpened"
                           ToolTip="IQ de la alt program SDR (SDRuno, HDSDR, SDR Console...) prin VAC / VB-Cable: stanga = I, dreapta = Q. Scrie centrul (LO-ul) in Setari > SDR > Centru.">
                     <MenuItem Header="(se cauta intrarile...)" IsEnabled="False" />
@@ -73,6 +75,10 @@
                 <TextBlock Text="Centru kHz" Style="{StaticResource Lbl}" />
                 <TextBox Width="78" Margin="0,0,10,0" Text="{Binding CenterKhzText, UpdateSourceTrigger=LostFocus}" KeyDown="OnCenterKeyDown"
                          ToolTip="Centrul benzii IQ fara statie conectata (la fel ca in Setari > SDR): la WAV frecventa la care a fost inregistrat, la cablu virtual LO-ul din programul SDR. Enter il aplica." />
+                <Border CornerRadius="3" Padding="6,1" Margin="0,0,10,0" VerticalAlignment="Center" Background="#3A1F15"
+                        Visibility="{Binding HpsdrOverload, Converter={StaticResource Visible}}" ToolTip="TRX-duo / HPSDR: convertorul saturat, semnal prea tare. Pune un atenuator pe intrarea receptorului.">
+                    <TextBlock Text="OVL" Foreground="#FF8A65" FontWeight="Bold" />
+                </Border>
                 <StackPanel Orientation="Horizontal" Visibility="{Binding IsRsp, Converter={StaticResource Visible}}">
                     <TextBlock Text="LNA" Style="{StaticResource Lbl}" />
                     <Button Content="−" Command="{Binding LnaDownCommand}" ToolTip="Mai putina atenuare (mai mult castig)" />

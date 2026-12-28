@@ -70,7 +70,7 @@ Un DX rar lucreaza split: emite pe frecventa lui si asculta mai sus ("UP 1-3", "
 
 In bara skimmer-ului raman **LNA − / +** si indicatorul **OVL** (suprasarcina). Restul e in **Setari > SDR...**, o fereastra care poate ramane deschisa cat reglezi (se aplica imediat):
 
-- **SDR IQ (RF tap)**: SDRplay RSP direct, cablu virtual / placa de sunet sau fisier WAV IQ (la fel ca meniul Sursa).
+- **SDR IQ (RF tap)**: SDRplay RSP direct, TRX-duo / HPSDR prin retea, cablu virtual / placa de sunet sau fisier WAV IQ (la fel ca meniul Sursa).
 - **Banda IQ**: 48, 96 sau 192 kHz. **Seria receptorului**, daca sunt mai multe.
 - **Receptorul dupa VFO**: receptorul se muta singur cand VFO-ul statiei iese din banda vazuta, cu VFO-ul la un sfert de banda sub centru (departe de linia de continuu din mijloc). Cat timp VFO-ul ramane in banda, lista nu se pierde.
 - **Spectru inversat**: daca statiile apar oglindite (I si Q inversate pe drum).
@@ -96,6 +96,16 @@ In **Setari > Statia mea si loggere** (din skimmer: **Setari > Network...** desc
 - **Din retea**: si alte calculatoare (de ex. logger-ul pe alt PC); altfel doar acest calculator.
 
 Serverul porneste si se opreste odata cu skimmer-ul.
+
+## TRX-duo / Red Pitaya / HPSDR prin retea
+
+**Sursa > TRX-duo / HPSDR (retea)** ia IQ-ul prin retea de la un TRX-duo (sau Red Pitaya) cu aplicatia **SDR receiver compatible with HPSDR**, ori de la alt receptor openHPSDR (Hermes, Angelia...). Doar receptie: programul nu aprinde niciodata MOX / PTT pe SDR.
+
+- **Adresa receptorului** (Setari > SDR): gol = cautat in retea, pe fiecare placa de retea (si pe un cablu direct PC - TRX-duo). Cu adresa scrisa, daca TRX-duo nu raspunde, programul porneste singur aplicatia HPSDR din pagina lui web si asteapta pana la 15 s.
+- **Protocolul HPSDR**: 1 (pana la 384 kHz), 2 (pana la 192 kHz) sau cel in care raspunde. Pe TRX-duo alege si aplicatia pornita. Dupa o aplicatie de protocol 2, TRX-duo nu mai schimba aplicatia pana e oprit si pornit: programul ramane atunci pe 2 si spune.
+- Receptorul e acordat de program, ca RSP-ul: **Receptorul dupa VFO** si **Banda IQ** merg la fel. LNA si atenuarea IF sunt doar ale SDRplay.
+- Pachetele pierdute (reteaua, PC-ul) si convertorul saturat (semnal prea tare: pune un atenuator) se spun in linia de mesaje; la saturatie apare si **OVL**.
+- Firewall-ul Windows trebuie sa lase programul sa primeasca UDP in reteaua locala (la prima pornire Windows intreaba).
 
 ## IQ din cablu virtual sau placa de sunet
 

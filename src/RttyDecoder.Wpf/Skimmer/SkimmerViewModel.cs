@@ -138,6 +138,11 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
 
     public bool IsRsp => Settings.Source == SkimmerSourceKind.Rsp;
 
+    public bool IsHpsdr => Settings.Source == SkimmerSourceKind.Hpsdr;
+
+    /// <summary>Receptor acordat de program (RSP sau HPSDR): banda IQ si urmarirea VFO-ului se pot alege.</summary>
+    public bool IsTunable => Settings.Tunable;
+
     // ------------------------------------------------------------------
     // Setarile din fereastra (cele care se pot schimba din mers se aplica imediat)
     // ------------------------------------------------------------------
@@ -145,7 +150,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     public SkimmerSourceKind Source
     {
         get => Settings.Source;
-        set { if (Settings.Source == value) return; Settings.Source = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsRsp)); NeedsRestart(); }
+        set { if (Settings.Source == value) return; Settings.Source = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsRsp)); OnPropertyChanged(nameof(IsHpsdr)); OnPropertyChanged(nameof(IsTunable)); NeedsRestart(); }
     }
 
     public int[] SampleRates => SkimmerSettings.SampleRates;
@@ -247,6 +252,25 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     {
         get => Settings.Serial;
         set { value = (value ?? "").Trim(); if (Settings.Serial == value) return; Settings.Serial = value; OnPropertyChanged(); NeedsRestart(); }
+    }
+
+    public string HpsdrHost
+    {
+        get => Settings.HpsdrHost;
+        set { value = (value ?? "").Trim(); if (Settings.HpsdrHost == value) return; Settings.HpsdrHost = value; OnPropertyChanged(); NeedsRestart(); }
+    }
+
+    public static IReadOnlyList<KeyValuePair<int, string>> HpsdrProtocols { get; } =
+    [
+        new(0, "cel in care raspunde"),
+        new(1, "1 (Metis, pana la 384 kHz)"),
+        new(2, "2 (pana la 192 kHz)"),
+    ];
+
+    public int HpsdrProtocol
+    {
+        get => Settings.HpsdrProtocol;
+        set { if (Settings.HpsdrProtocol == value) return; Settings.HpsdrProtocol = value; OnPropertyChanged(); NeedsRestart(); }
     }
 
     public bool Mirror
@@ -513,7 +537,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
     /// <summary>Unde porneste receptorul: langa VFO-ul statiei (un sfert de banda sub centru) sau centrul din setari.</summary>
     public static long StartCenter(SkimmerSettings s, RigState rig)
     {
-        if (s.Source == SkimmerSourceKind.Rsp && s.FollowVfo && rig.Connected && rig.FrequencyHz > 0)
+        if (s.Tunable && s.FollowVfo && rig.Connected && rig.FrequencyHz > 0)
             return SdrFollow.FollowCenter(0, rig.FrequencyHz, s.SampleRate);
         return s.CenterHz;
     }
@@ -523,6 +547,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         SkimmerSourceKind.SoundCard => new RttyDecoder.Audio.WasapiIqSource(s.AudioDeviceId, center),
         SkimmerSourceKind.Wav => new WavIqSource(
             string.IsNullOrWhiteSpace(s.WavPath) ? throw new InvalidOperationException("alege un fisier WAV IQ") : s.WavPath, center, realTime: true),
+        SkimmerSourceKind.Hpsdr => new HpsdrIqSource(s.SampleRate, center, s.HpsdrHost, s.HpsdrProtocol),
         _ => new RspIqSource(s.SampleRate, center, RspOptionsFor(s, 0)),
     };
 
@@ -585,10 +610,11 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
             // decodorul si Monitor-ul lucreaza pe firul predarii (prioritate peste normal). O intarziere a lor (GC,
             // procesor ocupat) nu mai tine pe loc driverul, care altfel arunca esantioane: goluri in sunet.
             // (Cablul virtual are deja predarea lui.)
-            if (source is RspIqSource)
+            // HPSDR la fel: firul care citeste reteaua nu trebuie tinut pe loc (pachetele UDP s-ar pierde)
+            if (source is RspIqSource or HpsdrIqSource)
             {
                 var handoff = _handoff = new IqHandoff(source.SampleRate, Deliver,
-                    text => _dispatcher.BeginInvoke(() => Message = text), label: "SDRplay");
+                    text => _dispatcher.BeginInvoke(() => Message = text), label: source is HpsdrIqSource ? "HPSDR" : "SDRplay");
                 source.Iq += (iq, pairs, rate) => handoff.Write(iq.AsSpan(0, 2 * pairs), pairs);
             }
             else source.Iq += Deliver;
@@ -596,7 +622,13 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
             if (source is WavIqSource wav)
                 wav.Finished += () => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(_source, src)) WavFinished(); });
             _autoLna.Reset();
-            source.Start();
+            // HPSDR: cautarea in retea (si pornirea aplicatiei pe TRX-duo, pana la 15 s) nu tine fereastra pe loc
+            if (source is HpsdrIqSource)
+            {
+                Message = string.IsNullOrEmpty(Settings.HpsdrHost) ? "Caut receptorul HPSDR in retea..." : $"Caut receptorul HPSDR la {Settings.HpsdrHost}...";
+                await Task.Run(source.Start);
+            }
+            else source.Start();
             _source = source;
             _skimmer = skimmer;
             ClearRows();
@@ -661,6 +693,8 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         if (journal != null) Message += $" Jurnal: {journal}";
         IsRunning = false;
         Overload = false;
+        _hpsdrOverloads = 0;
+        if (HpsdrOverload) { HpsdrOverload = false; OnPropertyChanged(nameof(HpsdrOverload)); }
         RspStatusText = "SDRplay nu e pornit (porneste skimmer-ul)";
         Status = "";
     }
@@ -969,8 +1003,22 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
         UpdateGain();
     }
 
+    private long _hpsdrOverloads;
+    private DateTime _hpsdrOverloadUtc;
+
+    /// <summary>Receptorul HPSDR a semnalat convertorul saturat (in ultimele 2 s).</summary>
+    public bool HpsdrOverload { get; private set; }
+
     private void UpdateAutoLna()
     {
+        if (_source is HpsdrIqSource hp)
+        {
+            // tinut 2 s dupa ultimul pachet saturat, ca sa se vada si o saturatie scurta
+            if (hp.Overloads != _hpsdrOverloads) { _hpsdrOverloads = hp.Overloads; _hpsdrOverloadUtc = DateTime.UtcNow; }
+            bool ovl = hp.Overloaded || DateTime.UtcNow - _hpsdrOverloadUtc < TimeSpan.FromSeconds(2);
+            if (ovl != HpsdrOverload) { HpsdrOverload = ovl; OnPropertyChanged(nameof(HpsdrOverload)); }
+            return;
+        }
         if (_source is not RspIqSource rsp) return;
         var now = DateTime.UtcNow;
         Overload = RspIqSource.Overloaded || now - RspIqSource.LastOverloadUtc < TimeSpan.FromSeconds(2);

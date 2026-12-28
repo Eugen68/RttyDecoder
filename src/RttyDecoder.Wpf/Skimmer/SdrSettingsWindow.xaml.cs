@@ -14,6 +14,7 @@ public partial class SdrSettingsWindow : Window
         SourceBox.ItemsSource = new[]
         {
             new KeyValuePair<SkimmerSourceKind, string>(SkimmerSourceKind.Rsp, "SDRplay RSP direct (SDRplay API)"),
+            new KeyValuePair<SkimmerSourceKind, string>(SkimmerSourceKind.Hpsdr, "TRX-duo / Red Pitaya / HPSDR (retea)"),
             new KeyValuePair<SkimmerSourceKind, string>(SkimmerSourceKind.SoundCard, "Cablu virtual / placa de sunet (IQ stereo)"),
             new KeyValuePair<SkimmerSourceKind, string>(SkimmerSourceKind.Wav, "Fisier WAV IQ"),
         };

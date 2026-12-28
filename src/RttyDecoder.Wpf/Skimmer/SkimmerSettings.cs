@@ -11,6 +11,8 @@ public enum SkimmerSourceKind
     Wav,
     /// <summary>Intrare audio stereo cu IQ: cablu virtual (de la SDRuno, HDSDR, SDR Console...) sau placa de sunet.</summary>
     SoundCard,
+    /// <summary>Receptor HPSDR prin retea: TRX-duo / Red Pitaya (aplicatiile "SDR receiver compatible with HPSDR"), Hermes...</summary>
+    Hpsdr,
 }
 
 /// <summary>Setarile ferestrei Skimmer (salvate in settings.json).</summary>
@@ -73,6 +75,16 @@ public sealed class SkimmerSettings
 
     /// <summary>Seria receptorului dorit (gol = primul gasit).</summary>
     public string Serial { get; set; } = "";
+
+    /// <summary>Adresa TRX-duo / a receptorului HPSDR (gol = cautat in retea; cu adresa, aplicatia HPSDR se porneste singura).</summary>
+    public string HpsdrHost { get; set; } = "";
+
+    /// <summary>Protocolul HPSDR: 0 = cel in care raspunde receptorul, 1 sau 2.</summary>
+    public int HpsdrProtocol { get; set; }
+
+    /// <summary>Receptorul e acordat de program (RSP, HPSDR): centrul se muta dupa VFO.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Tunable => Source is SkimmerSourceKind.Rsp or SkimmerSourceKind.Hpsdr;
 
     /// <summary>Spectru inversat (alt tap / mixer care inverseaza I si Q).</summary>
     public bool Mirror { get; set; }
@@ -173,6 +185,8 @@ public sealed class SkimmerSettings
         DetectDb = Math.Clamp(DetectDb, 4, 30);
         MaxDecoders = Math.Clamp(MaxDecoders, 1, 80);
         Serial ??= "";
+        HpsdrHost = (HpsdrHost ?? "").Trim();
+        if (HpsdrProtocol is not (0 or 1 or 2)) HpsdrProtocol = 0;
         IqFolder ??= "";
         JournalFolder ??= "";
         BandGain ??= new();

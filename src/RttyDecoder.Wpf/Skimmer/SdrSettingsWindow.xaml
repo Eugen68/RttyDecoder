@@ -25,19 +25,31 @@
             <ComboBox x:Name="SourceBox" Grid.Column="1" DisplayMemberPath="Value" SelectedValuePath="Key" SelectedValue="{Binding Source}"
                       ToolTip="De unde vine IQ-ul: SDRplay direct (RSP1A pe iesirea RF a FTDX10), alt program SDR prin cablu virtual, sau un fisier WAV IQ" />
             <TextBlock Grid.Row="1" Text="Banda IQ (Hz)" Style="{StaticResource Lbl}" />
-            <ComboBox Grid.Row="1" Grid.Column="1" MinWidth="110" ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SampleRateSetting}" IsEnabled="{Binding IsRsp}"
+            <ComboBox Grid.Row="1" Grid.Column="1" MinWidth="110" ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SampleRateSetting}" IsEnabled="{Binding IsTunable}"
                       ToolTip="Latimea benzii IQ. 96 kHz acopera tot segmentul RTTY al unei benzi; 192 kHz cere mai mult procesor. Se aplica la urmatoarea pornire." />
             <TextBlock Grid.Row="2" Text="Seria receptorului" Style="{StaticResource Lbl}" />
             <TextBox Grid.Row="2" Grid.Column="1" Width="160" HorizontalAlignment="Left" Text="{Binding Serial, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding IsRsp}"
                      ToolTip="Seria SDRplay-ului dorit, daca sunt mai multe (gol = primul gasit)" />
             <TextBlock Grid.Row="3" Text="Receptorul dupa VFO" Style="{StaticResource Lbl}" />
-            <CheckBox Grid.Row="3" Grid.Column="1" IsChecked="{Binding FollowVfo}" IsEnabled="{Binding IsRsp}"
+            <CheckBox Grid.Row="3" Grid.Column="1" IsChecked="{Binding FollowVfo}" IsEnabled="{Binding IsTunable}"
                       Content="se muta singur cand VFO-ul statiei iese din banda vazuta" />
             <TextBlock Grid.Row="4" Text="Spectru inversat" Style="{StaticResource Lbl}" />
             <CheckBox Grid.Row="4" Grid.Column="1" IsChecked="{Binding Mirror}" Content="statiile apar oglindite (I si Q inversate pe drum)" />
             <TextBlock Grid.Row="5" Text="Centru fara statie (kHz)" Style="{StaticResource Lbl}" />
             <TextBox Grid.Row="5" Grid.Column="1" Width="100" HorizontalAlignment="Left" Text="{Binding CenterKhzText, UpdateSourceTrigger=LostFocus}"
                      ToolTip="Centrul benzii IQ fara statie conectata; la WAV frecventa la care a fost inregistrat, la cablu virtual LO-ul din programul SDR" />
+        </Grid>
+
+        <TextBlock Text="TRX-duo / HPSDR (retea)" Style="{StaticResource Head}" />
+        <Grid IsEnabled="{Binding IsHpsdr}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+            <TextBlock Text="Adresa receptorului" Style="{StaticResource Lbl}" />
+            <TextBox Grid.Column="1" Width="160" HorizontalAlignment="Left" Text="{Binding HpsdrHost, UpdateSourceTrigger=LostFocus}"
+                     ToolTip="Adresa IP a TRX-duo (de ex. 192.168.1.100). Gol = cautat in retea (si pe un cablu direct). Cu adresa scrisa, daca nu raspunde, programul porneste singur aplicatia HPSDR din pagina web a TRX-duo." />
+            <TextBlock Grid.Row="1" Text="Protocolul HPSDR" Style="{StaticResource Lbl}" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding HpsdrProtocols}" DisplayMemberPath="Value" SelectedValuePath="Key" SelectedValue="{Binding HpsdrProtocol}"
+                      ToolTip="Pe TRX-duo alege si aplicatia pornita: 1 = SDR receiver compatible with HPSDR, 2 = ... HPSDR Protocol 2. Dupa protocolul 2 TRX-duo trebuie repornit ca sa treaca inapoi pe 1." />
         </Grid>
 
         <TextBlock Text="SDRplay" Style="{StaticResource Head}" />
