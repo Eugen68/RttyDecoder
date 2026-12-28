@@ -42,6 +42,7 @@ jobs:
         if: always()
         with:
           name: RttyDecoder-benchmark
+          retention-days: 7
           path: benchmark-results
           if-no-files-found: warn
       - name: Rapoarte in rezumatul rularii
