@@ -37,6 +37,7 @@ jobs:
         if: always()
         with:
           name: RttyDecoder-UI-previews
+          retention-days: 7
           path: ui-artifacts
           if-no-files-found: ignore
 
@@ -98,6 +99,7 @@ jobs:
         if: always()
         with:
           name: RttyDecoder-Contest-previews
+          retention-days: 7
           path: contest-artifacts
           if-no-files-found: ignore
 
@@ -133,6 +135,7 @@ jobs:
         if: always()
         with:
           name: RttyDecoder-Skimmer-previews
+          retention-days: 7
           path: |
             skimmer-artifacts/*.png
             skimmer-artifacts/*.txt
@@ -145,6 +148,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: RttyDecoder-win-x64
+          retention-days: 7
           path: RttyDecoder-win-x64.zip
 
       - name: Release (doar pe tag v*)
