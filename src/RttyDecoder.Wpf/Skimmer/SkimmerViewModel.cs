@@ -262,7 +262,7 @@ public sealed partial class SkimmerViewModel : ObservableObject, IDisposable
 
     public static IReadOnlyList<KeyValuePair<int, string>> HpsdrProtocols { get; } =
     [
-        new(0, "cel in care raspunde"),
+        new(0, "AUTO"),
         new(1, "1 (Metis, pana la 384 kHz)"),
         new(2, "2 (pana la 192 kHz)"),
     ];

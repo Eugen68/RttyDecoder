@@ -101,8 +101,8 @@ Serverul porneste si se opreste odata cu skimmer-ul.
 
 **Sursa > TRX-duo / HPSDR (retea)** ia IQ-ul prin retea de la un TRX-duo (sau Red Pitaya) cu aplicatia **SDR receiver compatible with HPSDR**, ori de la alt receptor openHPSDR (Hermes, Angelia...). Doar receptie: programul nu aprinde niciodata MOX / PTT pe SDR.
 
-- **Adresa receptorului** (Setari > SDR): gol = cautat in retea, pe fiecare placa de retea (si pe un cablu direct PC - TRX-duo). Cu adresa scrisa, daca TRX-duo nu raspunde, programul porneste singur aplicatia HPSDR din pagina lui web si asteapta pana la 15 s.
-- **Protocolul HPSDR**: 1 (pana la 384 kHz), 2 (pana la 192 kHz) sau cel in care raspunde. Pe TRX-duo alege si aplicatia pornita. Dupa o aplicatie de protocol 2, TRX-duo nu mai schimba aplicatia pana e oprit si pornit: programul ramane atunci pe 2 si spune.
+- **Adresa receptorului** (Setari > SDR): butonul **Cauta** gaseste TRX-duo in retea si scrie adresa lui (cu mai multe receptoare arata un meniu). Gol = cautat in retea la pornire, pe fiecare placa de retea (si pe un cablu direct PC - TRX-duo). Cu adresa scrisa, daca TRX-duo nu raspunde, programul porneste singur aplicatia HPSDR din pagina lui web si asteapta pana la 15 s.
+- **Protocolul HPSDR**: AUTO (cel in care raspunde receptorul), 1 (pana la 384 kHz) sau 2 (pana la 192 kHz). Pe TRX-duo alege si aplicatia pornita. Dupa o aplicatie de protocol 2, TRX-duo nu mai schimba aplicatia pana e oprit si pornit: programul ramane atunci pe 2 si spune.
 - Receptorul e acordat de program, ca RSP-ul: **Receptorul dupa VFO** si **Banda IQ** merg la fel. LNA si atenuarea IF sunt doar ale SDRplay.
 - Pachetele pierdute (reteaua, PC-ul) si convertorul saturat (semnal prea tare: pune un atenuator) se spun in linia de mesaje; la saturatie apare si **OVL**.
 - Firewall-ul Windows trebuie sa lase programul sa primeasca UDP in reteaua locala (la prima pornire Windows intreaba).

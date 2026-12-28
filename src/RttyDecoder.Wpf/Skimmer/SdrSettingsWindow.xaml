@@ -45,8 +45,13 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
             <TextBlock Text="Adresa receptorului" Style="{StaticResource Lbl}" />
-            <TextBox Grid.Column="1" Width="160" HorizontalAlignment="Left" Text="{Binding HpsdrHost, UpdateSourceTrigger=LostFocus}"
-                     ToolTip="Adresa IP a TRX-duo (de ex. 192.168.1.100). Gol = cautat in retea (si pe un cablu direct). Cu adresa scrisa, daca nu raspunde, programul porneste singur aplicatia HPSDR din pagina web a TRX-duo." />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <TextBox Width="160" Text="{Binding HpsdrHost, UpdateSourceTrigger=LostFocus}"
+                         ToolTip="Adresa IP a TRX-duo (de ex. 192.168.1.100). Gol = cautat in retea (si pe un cablu direct). Cu adresa scrisa, daca nu raspunde, programul porneste singur aplicatia HPSDR din pagina web a TRX-duo." />
+                <Button x:Name="SearchButton" Content="Cauta" MinWidth="70" Margin="6,3,0,3" Click="OnHpsdrSearch"
+                        ToolTip="Cauta TRX-duo / receptoarele HPSDR in retea (pe toate placile de retea) si scrie adresa gasita. TRX-duo raspunde doar cu aplicatia HPSDR pornita." />
+                <TextBlock x:Name="SearchResult" Foreground="#9A9A9A" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="260" />
+            </StackPanel>
             <TextBlock Grid.Row="1" Text="Protocolul HPSDR" Style="{StaticResource Lbl}" />
             <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding HpsdrProtocols}" DisplayMemberPath="Value" SelectedValuePath="Key" SelectedValue="{Binding HpsdrProtocol}"
                       ToolTip="Pe TRX-duo alege si aplicatia pornita: 1 = SDR receiver compatible with HPSDR, 2 = ... HPSDR Protocol 2. Dupa protocolul 2 TRX-duo trebuie repornit ca sa treaca inapoi pe 1." />
